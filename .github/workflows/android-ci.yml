@@ -53,7 +53,21 @@ jobs:
         run: ./gradlew testDebugUnitTest --stacktrace
 
       - name: Run Android Lint Verification
-        run: ./gradlew lintDebug --stacktrace
+        run: |
+          if ! ./gradlew lintDebug --stacktrace; then
+            python3 - << 'EOF'
+          import glob, xml.etree.ElementTree as ET, sys
+          for path in glob.glob("app/build/reports/lint-results-*.xml"):
+              tree = ET.parse(path)
+              for issue in tree.getroot().findall("issue"):
+                  if issue.attrib.get("severity") in ("Error", "Fatal"):
+                      loc = issue.find("location")
+                      loc_str = f"{loc.attrib.get('file')}:{loc.attrib.get('line')}" if loc is not None else "?"
+                      msg = issue.attrib.get("message", "")[:240]
+                      print(f"::error file={loc_str}::{issue.attrib.get('id')}: {msg}")
+          EOF
+            exit 1
+          fi
 
       - name: Assemble Debug & Release APKs (with Oboe + C++17 NDK)
         run: ./gradlew assembleDebug assembleRelease --stacktrace
