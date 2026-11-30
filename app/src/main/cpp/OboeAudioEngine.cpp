@@ -215,14 +215,20 @@ void OboeAudioEngine::updateLatencyAndXRunsLocked() {
     }
     totalXRuns_.store(xruns, std::memory_order_relaxed);
 
-    auto latRes = playStream_->calculateLatencyMillis();
+    auto outLatRes = playStream_->calculateLatencyMillis();
     const double sr = static_cast<double>(std::max(activeSampleRate_.load(), 8000));
-    const double inMs = (static_cast<double>(framesPerBurst_.load()) * 1.5 / sr) * 1000.0;
+    double inMs = (static_cast<double>(framesPerBurst_.load()) * 1.5 / sr) * 1000.0;
+    if (recordStream_) {
+        auto inLatRes = recordStream_->calculateLatencyMillis();
+        if (inLatRes && inLatRes.value() > 0.2 && inLatRes.value() < 250.0) {
+            inMs = inLatRes.value();
+        }
+    }
     // DSP internal lookback: 5.3 ms Bark denoiser + 10.0 ms PSOLA center tap = ~15.3 ms
     const double dspLookbackMs = dspPipeline_.isDenoiserEnabled() ? 15.3 : 10.0;
 
-    if (latRes && latRes.value() > 0.5 && latRes.value() < 400.0) {
-        const double outMs = latRes.value();
+    if (outLatRes && outLatRes.value() > 0.5 && outLatRes.value() < 400.0) {
+        const double outMs = outLatRes.value();
         const double totalRoundTripMs = outMs + inMs + dspLookbackMs;
         estimatedLatencyMs_.store(outMs + inMs, std::memory_order_relaxed);
         dspPipeline_.setRoundTripLatencyMs(static_cast<float>(totalRoundTripMs));

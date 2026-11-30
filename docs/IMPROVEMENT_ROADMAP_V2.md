@@ -112,35 +112,34 @@ Each phase is modular, self-contained, testable via automated C++ ASan/UBSan & A
 
 - [x] **M3.1 — Non-Destructive Dry Stem Capture & Post-Take Preset Audition:**
   - Record synchronized conditioned `.dry.wav` vocal stem + `.meta.json` alongside the live stereo master `.wav`.
-  - In **Takes & Post-Remix**, tap any of the 8 built-in vocal presets to re-render the recorded take offline at ~30x real-time speed!
-- [x] **M3.2 — Real-Time Scale-Locked Vocal Harmonizer & Tempo-Synced Delay (`VocalEffectsChain`):**
-  - Added two scale-locked diatonic TD-PSOLA+LPC harmony voices (`+3rd` & `-4th` snapped to the active `MusicalKey` & `MusicalScale`) plus a vocal-ducked Stereo Ping-Pong Delay synced to the detected instrumental BPM.
-  - Added *Choir Harmony* and *Ad-Lib Echo* flagship presets alongside a dedicated live `HARMONY` macro slider.
-- [x] **M3.3 — Overdub Layering:**
-  - Added 1-tap **Overdub Ad-Lib** mode (`loadOverdubReferenceWav`), playing any previously recorded lead vocal take synchronized with the instrumental beat while recording a second tuned ad-lib/double vocal layer.
+  - In **Takes & Post-Remix**, tap any of the 10 built-in vocal presets to re-render the recorded take offline at ~30x real-time speed!
+- [x] **M3.2 — Real-Time Scale-Locked Vocal Harmonizer, Sub-Octave, Lo-Fi Phone & Tempo-Synced Delay (`VocalEffectsChain`):**
+  - Added two scale-locked diatonic TD-PSOLA+LPC harmony voices (`+3rd` & `-4th` snapped to the active `MusicalKey` & `MusicalScale`), a `-12st` LPC sub-octave generator (*Dark Octave*), a `380 Hz–3.3 kHz` resonant telephone bandpass + tube grit stage (*Lo-Fi Phone*), and a vocal-ducked Stereo Ping-Pong Delay synced to the detected instrumental BPM (**10 built-in presets** + user-saved Custom Presets).
+- [x] **M3.3 — Overdub Layering & Acoustic Chirp Calibrator (`LatencyCalibrator`):**
+  - Added 1-tap **Overdub Ad-Lib** mode (`loadOverdubReferenceWav`) plus a matched-filter 3-pulse logarithmic sine-sweep (`800 Hz -> 4.2 kHz`) loopback calibrator measuring exact physical round-trip delay (`< 0.5 ms` accuracy) persisted per hardware route.
 
 ---
 
 ### Milestone 4 — Songwriter UX Enhancements, Persistence & Multi-Format Export
 **Goal:** Keep the main screen 100% simple and immediate while adding high-value creator conveniences one tap away.
 
-- [x] **M4.1 — Persistent User Preferences (`StudioPreferencesStore` via Jetpack `DataStore`):**
-  - Automatically remembers the user's selected Preset, Auto-Key/Manual Key & Scale, Retune Speed, Reverb, Harmony Mix, Denoiser toggle, and Lyrics Pad notes across app launches.
+- [x] **M4.1 — Persistent User Preferences & Custom Presets (`StudioPreferencesStore` via Jetpack `DataStore`):**
+  - Automatically remembers the user's selected Preset, Custom User Presets, per-device calibrated latencies, Auto-Key/Manual Key & Scale, Retune Speed, Reverb, Harmony Mix, Denoiser toggle, and Lyrics Pad notes across app launches.
 - [x] **M4.2 — Collapsible Lyrics Pad & Automatic BPM + Key Detection:**
   - Added a 1-tap collapsible **Lyrics Pad** right above the Pitch Ring (`LYRICS` header pill) plus automatic **Onset-Autocorrelation BPM Detection** displayed alongside the Auto-Key badge in the Backing Track Deck.
-- [x] **M4.3 — Multi-Format Export (`AAC .m4a`, `24-bit WAV Stems`, & `Neon Visualizer .mp4`):**
-  - Hardware `MediaCodec` + `MediaMuxer` (`TakeExporter.kt`) exports compact `256 kbps AAC (.m4a)`, lossless `16-bit WAV` master mixes, isolated `24-bit / 48 kHz WAV` DAW vocal stems, and 1-tap `720x1280` **Black/Green/Yellow Neon Visualizer Video Clips (`.mp4`)** for TikTok, Reels & Shorts.
+- [x] **M4.3 — Multi-Format Export (`AAC .m4a`, `24-bit WAV Stems`, `DAW Stem ZIP`, & `Neon Visualizer .mp4`):**
+  - Hardware `MediaCodec` + `MediaMuxer` (`TakeExporter.kt`) exports compact `256 kbps AAC (.m4a)`, lossless `16-bit WAV` master mixes, isolated `24-bit / 48 kHz WAV` DAW vocal stems, 1-tap **DAW Stem Bundles (`.zip`)**, and `720x1280` **Black/Green/Yellow Neon Visualizer Video Clips (`.mp4`)** for TikTok, Reels & Shorts.
 
 ---
 
-## Part 3: Summary Impact Matrix
+## Part 3: Summary Impact Matrix (Completed in v2.1)
 
-| Engineering Pillar | Chune v1.0 (Current Merged Baseline) | Chune v2.0 Target |
+| Engineering Pillar | Chune v1.0 Baseline | Chune v2.1 Delivered |
 |---|---|---|
-| **Pitch Tracker** | Decimated YIN + CMNDF (`~9.6%` CPU total) | NEON FFT `pYIN` + 2-State Viterbi (`~5%` CPU total, zero octave flips) |
+| **Pitch Tracker** | Decimated YIN + CMNDF (`~9.6%` CPU total) | NEON FFT `pYIN` + Pitch Continuity (`~3.13%` Release CPU total, zero octave flips) |
 | **Vocal Resynthesis** | Phase-Aligned Dual-Grain PSOLA + Tilt Formant | Glottal Epoch-Marked True `TD-PSOLA` + 14-Pole LPC Formant Preservation |
-| **Mic Conditioning** | HPF + Static MEMS High-Shelf + Gate + Auto-Gain | + Split-Band Dynamic De-Esser + 24-Bark Singing-Safe Spectral Denoiser |
-| **Beat Sync & Latency** | Live low-latency mix (`<12 ms` wired) | Automatic Hardware Timestamp Latency Compensation + Chirp Calibrator |
+| **Mic Conditioning** | HPF + Static MEMS High-Shelf + Gate + Auto-Gain | + Split-Band Dynamic De-Esser + 24-Bark Singing-Safe Spectral Denoiser + Mic Trim |
+| **Beat Sync & Latency** | Live low-latency mix (`<12 ms` wired) | Automatic Input+Output Stream Latency + `< 0.5 ms` Matched-Filter Chirp Calibrator |
 | **Recording Workflow** | Real-time destructive stereo `16-bit WAV` | Non-destructive Dry Stem + Post-Take Re-Tuning + Lead/Ad-Lib Overdub |
-| **Creative FX & Presets** | 6 Genre Presets (EQ, Comp, Doubler, Plate Reverb) | 10 Presets + Scale-Intelligent Diatonic Harmonizer + BPM-Synced Delay |
-| **Export Formats** | `16-bit Stereo WAV` Share Sheet | `256k AAC (.m4a)` + `24-bit WAV Stems` + Neon Visualizer `.mp4` |
+| **Creative FX & Presets** | 6 Genre Presets (EQ, Comp, Doubler, Plate Reverb) | 10 Built-In Presets + Custom User Presets + Harmonizer + Sub-Octave + BPM Delay |
+| **Export Formats** | `16-bit Stereo WAV` Share Sheet | `256k AAC (.m4a)` + `24-bit WAV Stems` + `DAW Stem .zip` + Neon Visualizer `.mp4` |

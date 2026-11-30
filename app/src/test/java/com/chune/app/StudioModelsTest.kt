@@ -1,8 +1,10 @@
 package com.chune.app
 
 import com.chune.app.audio.InstrumentalDecoder
+import com.chune.app.data.StudioPreferencesStore
 import com.chune.app.model.AudioRouteState
 import com.chune.app.model.BuiltInPresets
+import com.chune.app.model.CustomUserPreset
 import com.chune.app.model.ExportFormat
 import com.chune.app.model.MicProfileType
 import com.chune.app.model.MusicalKey
@@ -49,10 +51,10 @@ class StudioModelsTest {
     }
 
     @Test
-    fun `all 8 v2 genre main presets cover unique native ordinals and valid DSP bounds`() {
-        assertEquals(8, BuiltInPresets.all.size)
+    fun `all 10 v2_1 genre main presets cover unique native ordinals and valid DSP bounds`() {
+        assertEquals(10, BuiltInPresets.all.size)
         val ordinals = BuiltInPresets.all.map { it.nativeOrdinal }.toSet()
-        assertEquals(setOf(0, 1, 2, 3, 4, 5, 6, 7), ordinals)
+        assertEquals(setOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9), ordinals)
 
         for (preset in BuiltInPresets.all) {
             assertTrue(preset.title.isNotBlank())
@@ -76,10 +78,25 @@ class StudioModelsTest {
             sizeBytes = 256_000L
         )
         assertTrue(takeWithStem.hasNonDestructiveStem)
-        assertEquals(4, ExportFormat.entries.size)
+        assertEquals(5, ExportFormat.entries.size)
 
         val legacyTake = takeWithStem.copy(dryStemPath = null)
         assertFalse(legacyTake.hasNonDestructiveStem)
+    }
+
+    @Test
+    fun `custom user presets and calibrated device latency maps parse cleanly`() {
+        val presetsJson = """[{"id":"usr_1","name":"My Trap Hook","basePresetOrdinal":0,"retuneSpeedMs":0.0,"reverbMix":0.25,"harmonyMix":0.18}]"""
+        val parsed = StudioPreferencesStore.parseCustomPresets(presetsJson)
+        assertEquals(1, parsed.size)
+        assertEquals("My Trap Hook", parsed[0].name)
+        assertEquals(0, parsed[0].basePresetOrdinal)
+        assertEquals(0.18f, parsed[0].harmonyMix, 0.001f)
+
+        val latencyJson = """{"Phone Mic|Wired Headphones":26.4,"USB Audio|USB Audio":11.8}"""
+        val latMap = StudioPreferencesStore.parseLatencyMap(latencyJson)
+        assertEquals(26.4f, latMap["Phone Mic|Wired Headphones"] ?: 0f, 0.01f)
+        assertEquals(11.8f, latMap["USB Audio|USB Audio"] ?: 0f, 0.01f)
     }
 
     @Test

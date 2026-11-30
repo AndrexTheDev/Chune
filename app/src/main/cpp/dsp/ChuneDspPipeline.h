@@ -2,6 +2,7 @@
 
 #include "BackingTrackPlayer.h"
 #include "BarkSpectralDenoiser.h"
+#include "LatencyCalibrator.h"
 #include "PitchCorrectorPsola.h"
 #include "Presets.h"
 #include "ScaleQuantizer.h"
@@ -114,11 +115,29 @@ public:
     void setHarmonyMix(float harmony01);
     void setVocalVolume(float gain01) { vocalVolume_.store(clampf(gain01, 0.0f, 1.8f), std::memory_order_relaxed); }
 
-    // Round-trip latency compensation (ms) applied automatically during post-take stem alignment
+    // Round-trip latency compensation (ms) + 2-second Acoustic Chirp Loopback Calibrator (M2.1)
     void setRoundTripLatencyMs(float latencyMs) {
         roundTripLatencyMs_.store(clampf(latencyMs, 0.0f, 350.0f), std::memory_order_relaxed);
     }
-    float getRoundTripLatencyMs() const { return roundTripLatencyMs_.load(std::memory_order_relaxed); }
+    void setManualLatencyOverrideMs(float latencyMs) {
+        manualLatencyOverrideMs_.store(latencyMs, std::memory_order_relaxed);
+    }
+    float getEffectiveRoundTripLatencyMs() const {
+        const float manual = manualLatencyOverrideMs_.load(std::memory_order_relaxed);
+        return (manual >= 0.0f) ? manual : roundTripLatencyMs_.load(std::memory_order_relaxed);
+    }
+    float getRoundTripLatencyMs() const { return getEffectiveRoundTripLatencyMs(); }
+
+    void startChirpLatencyCalibration() { latencyCalibrator_.triggerCalibration(); }
+    bool isCalibratingLatency() const { return latencyCalibrator_.isActive(); }
+    bool hasCalibrationResult() const { return latencyCalibrator_.hasResult(); }
+    float getCalibratedLatencyMs() const { return latencyCalibrator_.getMeasuredLatencyMs(); }
+    float getCalibrationConfidence() const { return latencyCalibrator_.getConfidence(); }
+
+    void setInputTrimDb(float trimDb) {
+        inputTrimDb_.store(clampf(trimDb, -12.0f, 18.0f), std::memory_order_relaxed);
+        inputTrimDirty_.store(true, std::memory_order_release);
+    }
 
     // Instrumental Backing Track API
     AutoKeyDetector::DetectedKey loadInstrumentalTrack(const float* interleavedPcm,
@@ -160,6 +179,7 @@ private:
 
     UniversalMicConditioner micConditioner_;
     BarkSpectralDenoiser spectralDenoiser_;
+    LatencyCalibrator latencyCalibrator_;
     YinPitchDetector pitchDetector_;
     ScaleQuantizer scaleQuantizer_;
     AutoKeyDetector autoKeyDetector_;
@@ -204,6 +224,9 @@ private:
     std::atomic<float> detectedBpm_{120.0f};
     std::atomic<bool> bpmDirty_{false};
     std::atomic<float> roundTripLatencyMs_{14.0f};
+    std::atomic<float> manualLatencyOverrideMs_{-1.0f};
+    std::atomic<float> inputTrimDb_{0.0f};
+    std::atomic<bool> inputTrimDirty_{false};
     std::atomic<double> lastRecordingBackingStartFrame_{0.0};
 
     // Atomic telemetry read by UI @ 60 Hz

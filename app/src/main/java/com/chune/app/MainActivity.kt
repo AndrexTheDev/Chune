@@ -70,7 +70,13 @@ class MainActivity : ComponentActivity() {
                         micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     },
                     onSelectInputDevice = studioViewModel::selectInputDevice,
+                    onInputTrimChange = studioViewModel::setInputTrimDb,
+                    onStartLatencyCalibration = studioViewModel::startLatencyCalibration,
+                    onResetLatencyCalibration = studioViewModel::resetLatencyCalibrationToAuto,
                     onSelectPreset = studioViewModel::selectPreset,
+                    onSaveCustomPreset = studioViewModel::saveCurrentAsCustomPreset,
+                    onSelectCustomPreset = studioViewModel::selectCustomPreset,
+                    onDeleteCustomPreset = studioViewModel::deleteCustomPreset,
                     onToggleAutoKey = studioViewModel::setAutoKeyEnabled,
                     onSelectKey = studioViewModel::selectKey,
                     onSelectScale = studioViewModel::selectScale,

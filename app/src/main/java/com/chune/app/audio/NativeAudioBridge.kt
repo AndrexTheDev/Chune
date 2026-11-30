@@ -24,6 +24,9 @@ interface AudioEngineController {
     fun setReverbMix(reverb01: Float)
     fun setHarmonyMix(harmony01: Float)
     fun setVocalVolume(gain01: Float)
+    fun setInputTrimDb(trimDb: Float)
+    fun startLatencyCalibration()
+    fun setManualLatencyOverrideMs(latencyMs: Float)
     fun loadInstrumental(
         pcmData: FloatArray,
         numFrames: Int,
@@ -65,7 +68,7 @@ object NativeAudioBridge : AudioEngineController {
         System.loadLibrary("chune_audio")
     }
 
-    private val telemetryBuffer = FloatArray(26)
+    private val telemetryBuffer = FloatArray(28)
 
     external fun nativeInit()
     external fun nativeStartEngine(): Boolean
@@ -86,6 +89,9 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetReverbMix(reverb01: Float)
     external fun nativeSetHarmonyMix(harmony01: Float)
     external fun nativeSetVocalVolume(gain01: Float)
+    external fun nativeSetInputTrimDb(trimDb: Float)
+    external fun nativeStartLatencyCalibration()
+    external fun nativeSetManualLatencyOverrideMs(latencyMs: Float)
     external fun nativeLoadInstrumental(
         pcmData: FloatArray,
         numFrames: Int,
@@ -143,6 +149,9 @@ object NativeAudioBridge : AudioEngineController {
     override fun setReverbMix(reverb01: Float) = nativeSetReverbMix(reverb01)
     override fun setHarmonyMix(harmony01: Float) = nativeSetHarmonyMix(harmony01)
     override fun setVocalVolume(gain01: Float) = nativeSetVocalVolume(gain01)
+    override fun setInputTrimDb(trimDb: Float) = nativeSetInputTrimDb(trimDb)
+    override fun startLatencyCalibration() = nativeStartLatencyCalibration()
+    override fun setManualLatencyOverrideMs(latencyMs: Float) = nativeSetManualLatencyOverrideMs(latencyMs)
 
     override fun loadInstrumental(
         pcmData: FloatArray,
@@ -234,7 +243,9 @@ object NativeAudioBridge : AudioEngineController {
             latencyMs = telemetryBuffer[20],
             sampleRateHz = telemetryBuffer[21].toInt().coerceAtLeast(44100),
             xRunCount = telemetryBuffer[24].toInt(),
-            overdubLoaded = telemetryBuffer[25] > 0.5f
+            overdubLoaded = telemetryBuffer[25] > 0.5f,
+            isCalibratingLatency = telemetryBuffer[26] > 0.5f,
+            roundTripCompMs = telemetryBuffer[27].coerceIn(0f, 350f)
         )
     }
 }

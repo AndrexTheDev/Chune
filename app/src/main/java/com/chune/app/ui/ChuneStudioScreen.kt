@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -39,7 +40,9 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -52,6 +55,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chune.app.model.BuiltInPresets
+import com.chune.app.model.CustomUserPreset
 import com.chune.app.model.ExportFormat
 import com.chune.app.model.MusicalKey
 import com.chune.app.model.MusicalScale
@@ -92,7 +97,13 @@ fun ChuneStudioScreen(
     state: StudioUiState,
     onRequestMicPermission: () -> Unit,
     onSelectInputDevice: (Int) -> Unit,
+    onInputTrimChange: (Float) -> Unit,
+    onStartLatencyCalibration: () -> Unit,
+    onResetLatencyCalibration: () -> Unit,
     onSelectPreset: (VocalPresetUi) -> Unit,
+    onSaveCustomPreset: (String) -> Unit,
+    onSelectCustomPreset: (CustomUserPreset) -> Unit,
+    onDeleteCustomPreset: (String) -> Unit,
     onToggleAutoKey: (Boolean) -> Unit,
     onSelectKey: (MusicalKey) -> Unit,
     onSelectScale: (MusicalScale) -> Unit,
@@ -122,6 +133,9 @@ fun ChuneStudioScreen(
     val verticalScroll = rememberScrollState()
     var showMicSelectorMenu by remember { mutableStateOf(false) }
     var showScaleMenu by remember { mutableStateOf(false) }
+    var showCalibrationDialog by remember { mutableStateOf(false) }
+    var showSavePresetDialog by remember { mutableStateOf(false) }
+    var customPresetNameDraft by remember { mutableStateOf("") }
 
     Box(
         modifier = Modifier
@@ -336,6 +350,34 @@ fun ChuneStudioScreen(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (hpConnected) ChuneNeonGreen else ChuneCyberYellow
+                    )
+                }
+
+                // Studio Sync & Mic Trim Calibration Pill
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (state.telemetry.isCalibratingLatency) ChuneGreenGlow else ChuneCarbonSurface)
+                        .border(
+                            width = 1.dp,
+                            color = if (state.telemetry.isCalibratingLatency) ChuneNeonGreen else ChuneCardBorder,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { showCalibrationDialog = true }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = "Calibrate Latency & Mic Trim",
+                        tint = ChuneNeonGreen,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = String.format(Locale.US, "%.0fms", state.telemetry.roundTripCompMs),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChuneTextPrimary
                     )
                 }
             }
@@ -680,7 +722,34 @@ fun ChuneStudioScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = ChuneTextSecondary
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .border(1.dp, ChuneCardBorder, RoundedCornerShape(6.dp))
+                                .clickable {
+                                    customPresetNameDraft = "My ${state.selectedPreset.title}"
+                                    showSavePresetDialog = true
+                                }
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.BookmarkAdd,
+                                contentDescription = "Save Custom Preset",
+                                tint = ChuneCyberYellow,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = "SAVE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ChuneCyberYellow
+                            )
+                        }
                         Text(
                             text = if (state.denoiserEnabled) "DENOISE ON" else "DENOISE OFF",
                             style = MaterialTheme.typography.labelSmall,
@@ -708,8 +777,61 @@ fun ChuneStudioScreen(
                     contentPadding = PaddingValues(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    items(state.customPresets, key = { it.id }) { custom ->
+                        val isActive = state.activeCustomPresetId == custom.id
+                        Column(
+                            modifier = Modifier
+                                .width(146.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isActive) ChuneElevatedCard else ChuneBlack)
+                                .border(
+                                    width = if (isActive) 1.8.dp else 1.dp,
+                                    color = if (isActive) ChuneCyberYellow else ChuneCardBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onSelectCustomPreset(custom) }
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "CUSTOM • USER",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ChuneCyberYellow
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Delete Custom Preset",
+                                    tint = ChuneTextMuted,
+                                    modifier = Modifier
+                                        .size(13.dp)
+                                        .clickable { onDeleteCustomPreset(custom.id) }
+                                )
+                            }
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = custom.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (isActive) ChuneCyberYellow else ChuneTextPrimary,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = "${custom.retuneSpeedMs.toInt()} ms • ${(custom.harmonyMix * 100f).toInt()}% Harm",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ChuneTextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
                     items(BuiltInPresets.all, key = { it.nativeOrdinal }) { preset ->
-                        val selected = preset.nativeOrdinal == state.selectedPreset.nativeOrdinal
+                        val selected = state.activeCustomPresetId == null &&
+                            preset.nativeOrdinal == state.selectedPreset.nativeOrdinal
                         Column(
                             modifier = Modifier
                                 .width(146.dp)
@@ -964,6 +1086,146 @@ fun ChuneStudioScreen(
                 onToggleOverdubLayer = onToggleOverdubTake,
                 onExportTake = onExportTake,
                 onDelete = onDeleteTake
+            )
+        }
+
+        // Studio Latency Calibrator & Mic Preamp Trim Dialog
+        if (showCalibrationDialog) {
+            AlertDialog(
+                onDismissRequest = { showCalibrationDialog = false },
+                containerColor = ChuneCarbonSurface,
+                title = {
+                    Text(
+                        text = "Studio Sync & Mic Trim",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ChuneNeonGreen
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "Active Compensation: %.1f ms (%s → %s)",
+                                state.telemetry.roundTripCompMs,
+                                state.route.inputLabel,
+                                state.route.outputLabel
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ChuneTextPrimary
+                        )
+                        Text(
+                            text = "Hold your headphones near the active microphone and tap Calibrate to measure exact acoustic round-trip latency with a 1.15s chirp sweep (< 0.5 ms precision).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextSecondary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onStartLatencyCalibration() },
+                                enabled = !state.telemetry.isCalibratingLatency,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ChuneNeonGreen,
+                                    contentColor = ChuneBlack
+                                )
+                            ) {
+                                Text(
+                                    text = if (state.telemetry.isCalibratingLatency) "CALIBRATING..." else "CHIRP CALIBRATE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            TextButton(onClick = { onResetLatencyCalibration() }) {
+                                Text(
+                                    text = "AUTO HW",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ChuneCyberYellow
+                                )
+                            }
+                        }
+
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "MIC PREAMP TRIM",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ChuneTextSecondary
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "%+.1f dB", state.inputTrimDb),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ChuneNeonGreen
+                                )
+                            }
+                            Slider(
+                                value = state.inputTrimDb,
+                                onValueChange = onInputTrimChange,
+                                valueRange = -12f..18f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = ChuneNeonGreen,
+                                    activeTrackColor = ChuneNeonGreen,
+                                    inactiveTrackColor = ChuneElevatedCard
+                                )
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showCalibrationDialog = false }) {
+                        Text("DONE", color = ChuneNeonGreen)
+                    }
+                }
+            )
+        }
+
+        // Save Custom User Preset Dialog
+        if (showSavePresetDialog) {
+            AlertDialog(
+                onDismissRequest = { showSavePresetDialog = false },
+                containerColor = ChuneCarbonSurface,
+                title = {
+                    Text(
+                        text = "Save Custom Preset",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ChuneCyberYellow
+                    )
+                },
+                text = {
+                    OutlinedTextField(
+                        value = customPresetNameDraft,
+                        onValueChange = { customPresetNameDraft = it.take(22) },
+                        singleLine = true,
+                        label = { Text("Preset Name", color = ChuneTextSecondary) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ChuneCyberYellow,
+                            unfocusedBorderColor = ChuneCardBorder,
+                            focusedTextColor = ChuneTextPrimary,
+                            unfocusedTextColor = ChuneTextPrimary,
+                            cursorColor = ChuneCyberYellow
+                        )
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onSaveCustomPreset(customPresetNameDraft)
+                            showSavePresetDialog = false
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ChuneCyberYellow,
+                            contentColor = ChuneBlack
+                        )
+                    ) {
+                        Text("SAVE", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSavePresetDialog = false }) {
+                        Text("CANCEL", color = ChuneTextSecondary)
+                    }
+                }
             )
         }
     }

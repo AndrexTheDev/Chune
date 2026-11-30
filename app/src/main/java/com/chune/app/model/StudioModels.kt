@@ -108,6 +108,26 @@ object BuiltInPresets {
             isHardSnap = true
         ),
         VocalPresetUi(
+            nativeOrdinal = 8,
+            title = "Dark Octave",
+            genreTag = "DEEP -12ST • TRAVIS / DRILL",
+            description = "2 ms hard snap + deep -12 semitone sub-octave & dark throat formant",
+            defaultRetuneMs = 2f,
+            defaultReverbMix = 0.25f,
+            defaultHarmonyMix = 0f,
+            isHardSnap = true
+        ),
+        VocalPresetUi(
+            nativeOrdinal = 9,
+            title = "Lo-Fi Phone",
+            genreTag = "VINTAGE RADIO • INTRO",
+            description = "Band-limited 380 Hz–3.3 kHz telephone intro filter with warm analog grit",
+            defaultRetuneMs = 8f,
+            defaultReverbMix = 0.16f,
+            defaultHarmonyMix = 0f,
+            isHardSnap = false
+        ),
+        VocalPresetUi(
             nativeOrdinal = 3,
             title = "Natural / Indie",
             genreTag = "ACOUSTIC • ROCK • BALLAD",
@@ -187,9 +207,19 @@ data class InstrumentalTrackInfo(
 enum class ExportFormat(val label: String) {
     WAV_16("WAV (16-bit)"),
     WAV_24_STEM("24-bit Vocal Stem"),
+    STEM_BUNDLE_ZIP("DAW Stem ZIP"),
     M4A_AAC("AAC (.m4a)"),
     NEON_VIDEO_MP4("Neon Video (.mp4)")
 }
+
+data class CustomUserPreset(
+    val id: String,
+    val name: String,
+    val basePresetOrdinal: Int,
+    val retuneSpeedMs: Float,
+    val reverbMix: Float,
+    val harmonyMix: Float
+)
 
 data class RecordedTake(
     val id: String,
@@ -230,5 +260,7 @@ data class LivePitchTelemetry(
     val latencyMs: Float = 10f,
     val sampleRateHz: Int = 48000,
     val xRunCount: Int = 0,
-    val overdubLoaded: Boolean = false
+    val overdubLoaded: Boolean = false,
+    val isCalibratingLatency: Boolean = false,
+    val roundTripCompMs: Float = 14f
 )

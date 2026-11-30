@@ -2,6 +2,7 @@
 #include "dsp/ChuneDspPipeline.h"
 #include "dsp/DspMath.h"
 #include "dsp/FastFft.h"
+#include "dsp/LatencyCalibrator.h"
 #include "dsp/PitchCorrectorPsola.h"
 #include "dsp/Presets.h"
 #include "dsp/ScaleQuantizer.h"
@@ -521,11 +522,62 @@ void testAutoBpmAndNonDestructiveTakeRender() {
     std::remove(remixPath.c_str());
 }
 
+void testAcousticChirpLatencyCalibrator() {
+    std::cout << "[RUN ] testAcousticChirpLatencyCalibrator..." << std::endl;
+    constexpr float kSr = 48000.0f;
+    ChuneDspPipeline pipeline;
+    pipeline.prepare(kSr, 256);
+
+    // Simulate a physical round-trip acoustic loopback delay of exactly 42.5 ms (2040 samples @ 48 kHz)
+    // plus bedroom background noise
+    const float expectedIoMs = 42.5f;
+    const int32_t delaySamples = static_cast<int32_t>(std::round((expectedIoMs * 0.001f) * kSr));
+    std::vector<float> acousticDelayLine(static_cast<size_t>(delaySamples + 512), 0.0f);
+    int32_t writeCursor = 0;
+
+    pipeline.startChirpLatencyCalibration();
+    EXPECT_TRUE(pipeline.isCalibratingLatency(), "Chirp calibrator must become active immediately");
+
+    constexpr int32_t kBurst = 128;
+    float micBurst[kBurst] = {};
+    float spkBurst[kBurst * 2] = {};
+    uint32_t rng = 424242U;
+
+    const int32_t maxBlocks = static_cast<int32_t>((kSr * 1.25f) / kBurst);
+    for (int32_t b = 0; b < maxBlocks && pipeline.isCalibratingLatency(); ++b) {
+        for (int32_t i = 0; i < kBurst; ++i) {
+            const int32_t readIdx = (writeCursor - delaySamples + static_cast<int32_t>(acousticDelayLine.size())) %
+                                    static_cast<int32_t>(acousticDelayLine.size());
+            rng = rng * 1664525U + 1013904223U;
+            const float roomNoise = (static_cast<float>(rng & 0xFFFFU) / 32768.0f - 1.0f) * 0.008f;
+            micBurst[i] = acousticDelayLine[readIdx] * 0.35f + roomNoise;
+            writeCursor = (writeCursor + 1) % static_cast<int32_t>(acousticDelayLine.size());
+        }
+
+        pipeline.processFullDuplex(micBurst, 1, kBurst, spkBurst, 2, kBurst);
+
+        // Feed speaker output back into simulated acoustic delay line
+        int32_t backWrite = (writeCursor - kBurst + static_cast<int32_t>(acousticDelayLine.size())) %
+                            static_cast<int32_t>(acousticDelayLine.size());
+        for (int32_t i = 0; i < kBurst; ++i) {
+            acousticDelayLine[backWrite] = spkBurst[i * 2];
+            backWrite = (backWrite + 1) % static_cast<int32_t>(acousticDelayLine.size());
+        }
+    }
+
+    EXPECT_TRUE(!pipeline.isCalibratingLatency() && pipeline.hasCalibrationResult(),
+                "Chirp calibrator must complete within 1.2s window");
+    EXPECT_TRUE(pipeline.getCalibrationConfidence() > 0.35f,
+                "Matched-filter chirp calibrator must achieve high SNR confidence");
+    EXPECT_NEAR(pipeline.getCalibratedLatencyMs(), expectedIoMs, 0.5f,
+                "Matched-filter chirp calibrator must measure 42.5 ms physical loopback within +/- 0.5 ms!");
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v2.0 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v2.1 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -538,6 +590,7 @@ int main() {
     testEndToEndAutoTunePipelineAndBenchmark();
     testAllSixGenrePresets();
     testAutoBpmAndNonDestructiveTakeRender();
+    testAcousticChirpLatencyCalibrator();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;
