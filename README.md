@@ -39,8 +39,10 @@ Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and 
 ```text
 Chune/
 ├── .github/workflows/android-ci.yml   # GitHub Actions CI: C++ ASan tests + Lint + Unit Tests + Debug/Release APKs
-├── docs/RESEARCH_AND_ARCHITECTURE.md  # Deep-dive Android audio & DSP engineering specification
-├── ROADMAP.md                         # Systematic project roadmap & milestone tracker
+├── docs/
+│   ├── RESEARCH_AND_ARCHITECTURE.md   # Deep-dive Android audio & DSP engineering specification (v1.0)
+│   └── IMPROVEMENT_ROADMAP_V2.md      # Systematic research & detailed engineering roadmap for Chune v2.0
+├── ROADMAP.md                         # v1.0 project roadmap & completed milestone tracker
 ├── scripts/
 │   ├── run_dsp_tests.sh               # Builds & runs host C++17 DSP unit tests (ASan/UBSan + CPU benchmark)
 │   └── setup_android_toolchain.sh     # Reproducible Android SDK 35 + NDK 27.2 + CMake 3.22 bootstrapper
