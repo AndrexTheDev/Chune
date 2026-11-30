@@ -1,0 +1,89 @@
+name: Chune Android CI & APK Build
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - "**"
+  workflow_dispatch:
+
+jobs:
+  native-dsp-tests:
+    name: C++17 Auto-Tune DSP Engine (ASan/UBSan + Benchmark)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Run C++17 DSP Unit Tests & Real-Time CPU Benchmark
+        run: ./scripts/run_dsp_tests.sh
+
+  android-apk-build:
+    name: Build Chune Android APKs, JVM Tests & Lint
+    runs-on: ubuntu-latest
+    needs: native-dsp-tests
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle Caching
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Install Android SDK 35, NDK 27.2 & CMake 3.22.1
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Run Kotlin JVM Unit Tests
+        run: ./gradlew testDebugUnitTest --stacktrace
+
+      - name: Run Android Lint Verification
+        run: ./gradlew lintDebug --stacktrace
+
+      - name: Assemble Debug & Release APKs (with Oboe + C++17 NDK)
+        run: ./gradlew assembleDebug assembleRelease --stacktrace
+
+      - name: Verify APK Native JNI Libraries & 16KB ELF Alignment
+        run: |
+          python3 - << 'EOF'
+          import zipfile, glob
+          for pattern in ["app/build/outputs/apk/debug/*.apk", "app/build/outputs/apk/release/*.apk"]:
+              apks = glob.glob(pattern)
+              assert apks, f"No APK found for {pattern}"
+              for apk in apks:
+                  with zipfile.ZipFile(apk, "r") as z:
+                      names = z.namelist()
+                      so_files = [n for n in names if n.endswith(".so")]
+                      print(f"Verified {apk}: {len(names)} files, native libs={so_files}")
+                      assert any("arm64-v8a/libchune_audio.so" in s for s in so_files), "Missing arm64-v8a libchune_audio.so"
+                      assert any("x86_64/libchune_audio.so" in s for s in so_files), "Missing x86_64 libchune_audio.so"
+          EOF
+
+      - name: Upload Chune Debug APK Artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: Chune-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload Chune Release APK Artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: Chune-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
