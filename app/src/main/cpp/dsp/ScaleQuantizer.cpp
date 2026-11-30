@@ -360,4 +360,91 @@ AutoKeyDetector::DetectedKey AutoKeyDetector::analyzeBufferOffline(
     return currentKey_;
 }
 
+float AutoKeyDetector::detectBpmOffline(
+    const float* interleavedSamples,
+    int32_t numFrames,
+    int32_t numChannels,
+    float sampleRate) {
+
+    if (!interleavedSamples || numFrames <= 0 || numChannels <= 0 || sampleRate <= 8000.0f) {
+        return 120.0f;
+    }
+
+    // Extract onset flux envelope at ~86 Hz frame rate (hop = sampleRate / 86) across up to 45s
+    const int32_t maxFrames = std::min(numFrames, static_cast<int32_t>(sampleRate * 45.0f));
+    const int32_t hop = std::max(128, static_cast<int32_t>(std::round(sampleRate / 86.0f)));
+    const float envRate = sampleRate / static_cast<float>(hop);
+
+    const int32_t numHops = maxFrames / hop;
+    if (numHops < 180) {
+        return 120.0f;
+    }
+
+    std::vector<float> onsetFlux(static_cast<size_t>(numHops), 0.0f);
+    float prevLogEnergy = 0.0f;
+    float fluxMean = 0.0f;
+
+    for (int32_t h = 0; h < numHops; ++h) {
+        float sumSq = 0.0f;
+        const int32_t startFrame = h * hop;
+        for (int32_t n = 0; n < hop; ++n) {
+            float mono = 0.0f;
+            const int32_t base = (startFrame + n) * numChannels;
+            for (int32_t c = 0; c < numChannels; ++c) {
+                mono += interleavedSamples[base + c];
+            }
+            mono /= static_cast<float>(numChannels);
+            sumSq += mono * mono;
+        }
+        const float logEnergy = std::log1p(1000.0f * (sumSq / static_cast<float>(hop)));
+        const float flux = (h > 0) ? std::max(0.0f, logEnergy - prevLogEnergy) : 0.0f;
+        prevLogEnergy = logEnergy;
+        onsetFlux[h] = flux;
+        fluxMean += flux;
+    }
+
+    fluxMean /= static_cast<float>(numHops);
+    for (float& f : onsetFlux) {
+        f -= fluxMean;
+    }
+
+    // Autocorrelate onset flux across 72..172 BPM with perceptual Gaussian preference around 118 BPM
+    const int32_t minLag = std::max(4, static_cast<int32_t>(std::floor(envRate * 60.0f / 172.0f)));
+    const int32_t maxLag = std::min(numHops / 2, static_cast<int32_t>(std::ceil(envRate * 60.0f / 72.0f)));
+
+    float bestScore = -1.0f;
+    float bestBpm = 120.0f;
+
+    for (int32_t lag = minLag; lag <= maxLag; ++lag) {
+        float corr = 0.0f;
+        const int32_t count = numHops - lag;
+        for (int32_t i = 0; i < count; ++i) {
+            corr += onsetFlux[i] * onsetFlux[i + lag];
+        }
+        corr /= static_cast<float>(std::max(count, 1));
+
+        // Add harmonic pulse reinforcement at 2x lag (half-bar consistency)
+        if (lag * 2 < numHops) {
+            float corr2 = 0.0f;
+            const int32_t count2 = numHops - lag * 2;
+            for (int32_t i = 0; i < count2; ++i) {
+                corr2 += onsetFlux[i] * onsetFlux[i + lag * 2];
+            }
+            corr += 0.35f * (corr2 / static_cast<float>(std::max(count2, 1)));
+        }
+
+        const float candidateBpm = 60.0f * envRate / static_cast<float>(lag);
+        const float logDiff = std::log2(candidateBpm / 120.0f);
+        const float tempoPrior = std::exp(-0.5f * (logDiff * logDiff) / (0.55f * 0.55f));
+        const float score = corr * tempoPrior;
+
+        if (score > bestScore) {
+            bestScore = score;
+            bestBpm = candidateBpm;
+        }
+    }
+
+    return clampf(std::round(bestBpm), 70.0f, 175.0f);
+}
+
 } // namespace chune::dsp

@@ -2,7 +2,9 @@
 
 #include "BiquadFilter.h"
 #include "DspMath.h"
+#include "PitchCorrectorPsola.h"
 #include "Presets.h"
+#include "ScaleQuantizer.h"
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -10,13 +12,14 @@
 namespace chune::dsp {
 
 /**
- * VocalEffectsChain
- * Studio vocal polish chain transforming mono pitch-corrected vocals into a lush,
- * radio-ready stereo mix:
+ * VocalEffectsChain v2.0
+ * Studio vocal polish & creative spatial processor:
  *   1. Warmth Low-Shelf (220 Hz) + Studio Presence Air High-Shelf (6.5 kHz)
- *   2. Smooth Optical-Style Vocal Compressor (consistent vocal upfrontness)
- *   3. Modulated Stereo Micro-Pitch Doubler (Haas/Chorus stereo width without mono cancellation)
- *   4. Tuned Stereo Plate Reverb (4 parallel damped feedback comb filters + 2 series allpass diffusers per channel)
+ *   2. Smooth Optical-Style Vocal Compressor
+ *   3. Scale-Locked Stereo Diatonic Vocal Harmonizer (+3rd Left / -4th Right)
+ *   4. Modulated Stereo Micro-Pitch Doubler
+ *   5. Vocal-Ducked Tempo-Synced Stereo Ping-Pong Delay (stays crystal-clear during lyrics, blooms in gaps!)
+ *   6. Tuned Stereo Plate Reverb
  */
 class VocalEffectsChain {
 public:
@@ -25,13 +28,27 @@ public:
 
     void applyPresetParameters(const VocalPreset& preset);
     void setReverbMixOverride(float reverbMix01);
-    float getReverbMix() const { return reverbMix_; }
+    void setHarmonyMixOverride(float harmonyMix01);
+    void setDelayBpm(float bpm);
 
-    // Input: mono tuned vocal; Output: stereo left & right arrays of length numFrames
+    float getReverbMix() const { return reverbMix_; }
+    float getHarmonyMix() const { return harmonyMix_; }
+
+    // Input: mono tuned vocal + current musical scale context for diatonic harmony intervals
     void processMonoToStereo(const float* monoIn,
                              float* outLeft,
                              float* outRight,
-                             int32_t numFrames);
+                             int32_t numFrames,
+                             float targetMidi = 60.0f,
+                             int32_t rootKey = 0,
+                             ScaleType scale = ScaleType::NaturalMinor,
+                             bool voiced = false);
+
+    // Helper to compute exact diatonic scale interval (+2 scale degrees = 3rd, -3 degrees = 5th below)
+    static float computeDiatonicIntervalRatio(float baseMidi,
+                                              int32_t scaleSteps,
+                                              int32_t rootKey,
+                                              ScaleType scale);
 
 private:
     struct CombLine {
@@ -84,7 +101,8 @@ private:
     // Vocal Tone EQ
     BiquadFilter warmthEq_;
     BiquadFilter airEq_;
-    BiquadFilter reverbPreHpf_; // Keeps reverb tail clean of muddy vocal lows (< 240 Hz)
+    BiquadFilter reverbPreHpf_;
+    BiquadFilter delayFeedbackLpf_;
 
     // Optical Vocal Compressor
     float compAmount_ = 0.5f;
@@ -92,7 +110,14 @@ private:
     float compAttack_ = 0.0f;
     float compRelease_ = 0.0f;
 
-    // Stereo Chorus / Vocal Doubler delay line
+    // v2.0 Diatonic Scale-Locked Dual Harmony Voices (+3rd & -4th)
+    float harmonyMix_ = 0.0f;
+    PitchCorrectorPsola harmonyHighShifter_;
+    PitchCorrectorPsola harmonyLowShifter_;
+    std::vector<float> harmHighScratch_;
+    std::vector<float> harmLowScratch_;
+
+    // Stereo Chorus / Vocal Doubler
     float doublerMix_ = 0.15f;
     std::vector<float> doublerBuf_;
     int32_t doublerMask_ = 2047;
@@ -100,7 +125,16 @@ private:
     float lfoPhase_ = 0.0f;
     float lfoInc_ = 0.0f;
 
-    // Stereo Plate Reverb (Schroeder-Moorer / Freeverb stereo-spread tuned delays)
+    // v2.0 Ducked Stereo Ping-Pong Delay (BPM-synced 1/8th-dotted / 1/4-note feel)
+    float delayMix_ = 0.0f;
+    float delayFeedback_ = 0.36f;
+    int32_t delaySamples_ = 18000; // 375 ms @ 48 kHz (120 BPM 1/8 dotted)
+    std::vector<float> pingBufL_;
+    std::vector<float> pingBufR_;
+    int32_t pingMask_ = 65535;
+    int32_t pingWrite_ = 0;
+
+    // Stereo Plate Reverb
     float reverbMix_ = 0.18f;
     float reverbFeedback_ = 0.78f;
     float reverbDamp_ = 0.32f;

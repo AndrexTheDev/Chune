@@ -51,6 +51,12 @@ public:
     // Called on real-time audio callback thread: adds stereo instrumental into mixLeft/mixRight
     void mixIntoStereo(float* addLeft, float* addRight, int32_t numFrames);
 
+    // v2.0 Non-destructive offline remix helper: returns current playhead and immutable track snapshot
+    double getPlayheadFrames() const { return playheadFrames_.load(std::memory_order_acquire); }
+    std::shared_ptr<const BackingTrackBuffer> getTrackSnapshot() const {
+        return std::atomic_load(&activeTrack_);
+    }
+
 private:
     std::shared_ptr<const BackingTrackBuffer> activeTrack_;
     // Simple spinlock-free atomic pointer exchange using std::atomic_load / std::atomic_store on shared_ptr

@@ -114,6 +114,12 @@ public:
                                      int32_t numChannels,
                                      float sampleRate);
 
+    // v2.0: Auto-BPM estimator using transient onset envelope autocorrelation (70..175 BPM)
+    static float detectBpmOffline(const float* interleavedSamples,
+                                  int32_t numFrames,
+                                  int32_t numChannels,
+                                  float sampleRate);
+
     DetectedKey getDetectedKey() const { return currentKey_; }
 
 private:

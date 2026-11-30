@@ -92,11 +92,15 @@ oboe::Result OboeAudioEngine::openStreamsLocked() {
         return result;
     }
 
-    // Tune output buffer size to 2 bursts for glitch-free ultra-low latency
+    // Enable Android ADPF (Android Dynamic Performance Framework) CPU performance hints
+    playStream_->setPerformanceHintEnabled(true);
+
+    // Initialize Oboe LatencyTuner starting at 2 bursts for glitch-free ultra-low latency
     const int32_t burst = playStream_->getFramesPerBurst();
     if (burst > 0) {
         playStream_->setBufferSizeInFrames(burst * 2);
     }
+    latencyTuner_ = std::make_unique<oboe::LatencyTuner>(*playStream_);
 
     const int32_t sampleRate = playStream_->getSampleRate();
     activeSampleRate_.store(sampleRate, std::memory_order_release);
@@ -136,13 +140,14 @@ oboe::Result OboeAudioEngine::openStreamsLocked() {
 
     result = inBuilder.openStream(recordStream_);
     if (result != oboe::Result::OK || !recordStream_) {
-        LOGW("Mono Exclusive input open returned %s; retrying with unspecified channel/shared fallback",
+        LOGW("Mono Exclusive input open returned %s; retrying with shared fallback",
              oboe::convertToText(result));
         inBuilder.setSharingMode(oboe::SharingMode::Shared)
             ->setChannelConversionAllowed(true);
         result = inBuilder.openStream(recordStream_);
         if (result != oboe::Result::OK || !recordStream_) {
             LOGE("Failed to open input stream: %s", oboe::convertToText(result));
+            latencyTuner_.reset();
             playStream_->close();
             playStream_.reset();
             return result;
@@ -152,24 +157,24 @@ oboe::Result OboeAudioEngine::openStreamsLocked() {
     setSharedInputStream(recordStream_);
     setSharedOutputStream(playStream_);
 
-    result = start(); // FullDuplexStream::start() starts input then output
+    result = start();
     if (result != oboe::Result::OK) {
         LOGE("FullDuplexStream::start failed: %s", oboe::convertToText(result));
         closeStreamsLocked();
         return result;
     }
 
-    LOGI("Chune Oboe streams started: %d Hz, burst=%d, outMode=%d, inPreset=%d",
+    LOGI("Chune v2.0 Oboe ADPF streams started: %d Hz, burst=%d, outMode=%d, inPreset=%d",
          sampleRate, burst, static_cast<int>(playStream_->getPerformanceMode()),
          static_cast<int>(inputPreset));
-    updateLatencyEstimate();
+    updateLatencyAndXRunsLocked();
     return oboe::Result::OK;
 }
 
 void OboeAudioEngine::closeStreamsLocked() {
-    stop(); // FullDuplexStream::stop()
+    stop();
+    latencyTuner_.reset();
 
-    // Always close output stream BEFORE input stream so output callback cannot read closed input!
     if (playStream_) {
         playStream_->stop();
         playStream_->close();
@@ -185,19 +190,46 @@ void OboeAudioEngine::closeStreamsLocked() {
     setSharedOutputStream(nullStream);
 }
 
-void OboeAudioEngine::updateLatencyEstimate() {
+void OboeAudioEngine::pollHardwareDiagnostics() {
+    // Poll hardware timestamp latency & XRun counts roughly twice per second from UI thread
+    // (safe & non-blocking: uses try_lock and never stalls real-time audio callback!)
+    if ((diagDivider_.fetch_add(1, std::memory_order_relaxed) & 31U) != 0U) {
+        return;
+    }
+    std::unique_lock<std::mutex> lock(streamLock_, std::try_to_lock);
+    if (!lock.owns_lock() || !isRunning_.load(std::memory_order_acquire)) {
+        return;
+    }
+    updateLatencyAndXRunsLocked();
+}
+
+void OboeAudioEngine::updateLatencyAndXRunsLocked() {
     if (!playStream_) return;
+
+    int32_t xruns = 0;
+    auto outXr = playStream_->getXRunCount();
+    if (outXr) xruns += outXr.value();
+    if (recordStream_) {
+        auto inXr = recordStream_->getXRunCount();
+        if (inXr) xruns += inXr.value();
+    }
+    totalXRuns_.store(xruns, std::memory_order_relaxed);
+
     auto latRes = playStream_->calculateLatencyMillis();
-    if (latRes) {
-        // Output hardware latency + ~1.5 bursts input cushion + 10ms PSOLA lookback
+    const double sr = static_cast<double>(std::max(activeSampleRate_.load(), 8000));
+    const double inMs = (static_cast<double>(framesPerBurst_.load()) * 1.5 / sr) * 1000.0;
+    // DSP internal lookback: 5.3 ms Bark denoiser + 10.0 ms PSOLA center tap = ~15.3 ms
+    const double dspLookbackMs = dspPipeline_.isDenoiserEnabled() ? 15.3 : 10.0;
+
+    if (latRes && latRes.value() > 0.5 && latRes.value() < 400.0) {
         const double outMs = latRes.value();
-        const double sr = static_cast<double>(std::max(activeSampleRate_.load(), 8000));
-        const double inMs = (static_cast<double>(framesPerBurst_.load()) * 1.5 / sr) * 1000.0;
+        const double totalRoundTripMs = outMs + inMs + dspLookbackMs;
         estimatedLatencyMs_.store(outMs + inMs, std::memory_order_relaxed);
+        dspPipeline_.setRoundTripLatencyMs(static_cast<float>(totalRoundTripMs));
     } else {
-        const double sr = static_cast<double>(std::max(activeSampleRate_.load(), 8000));
-        const double fallbackMs = (static_cast<double>(framesPerBurst_.load()) * 3.5 / sr) * 1000.0 + 4.0;
-        estimatedLatencyMs_.store(fallbackMs, std::memory_order_relaxed);
+        const double fallbackIoMs = (static_cast<double>(framesPerBurst_.load()) * 3.5 / sr) * 1000.0 + 4.0;
+        estimatedLatencyMs_.store(fallbackIoMs, std::memory_order_relaxed);
+        dspPipeline_.setRoundTripLatencyMs(static_cast<float>(fallbackIoMs + dspLookbackMs));
     }
 }
 
@@ -221,10 +253,9 @@ oboe::DataCallbackResult OboeAudioEngine::onBothStreamsReady(
         outChannels,
         numOutputFrames);
 
-    // Refresh hardware timestamp latency estimate roughly once per second
-    const uint32_t count = callbackCounter_.fetch_add(1, std::memory_order_relaxed);
-    if ((count & 255U) == 128U) {
-        updateLatencyEstimate();
+    // Dynamically tune AAudio burst buffer size if any hardware XRun occurred
+    if (latencyTuner_) {
+        latencyTuner_->tune();
     }
 
     return oboe::DataCallbackResult::Continue;
@@ -239,7 +270,6 @@ void OboeAudioEngine::onErrorBeforeClose(oboe::AudioStream* oboeStream, oboe::Re
 void OboeAudioEngine::onErrorAfterClose(oboe::AudioStream* /*oboeStream*/, oboe::Result error) {
     LOGW("Stream error after close: %s", oboe::convertToText(error));
     if (error == oboe::Result::ErrorDisconnected) {
-        // Spawn detached recovery thread (never block Oboe's internal callback thread!)
         std::thread([this]() {
             LOGI("Audio hardware route changed (ErrorDisconnected) — restarting Chune streams");
             restartEngine();

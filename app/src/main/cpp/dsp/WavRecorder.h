@@ -30,10 +30,23 @@ public:
 
     // Called from real-time audio callback thread (non-blocking, allocation-free)
     void pushStereoFrames(const float* left, const float* right, int32_t numFrames);
+    void pushMonoFrames(const float* mono, int32_t numFrames);
+
+    // Offline WAV read/write helpers for Non-Destructive Post-Take Re-Tuning & Stem Rendering
+    static bool readMonoOrStereoWav(const std::string& filePath,
+                                    std::vector<float>& outSamples,
+                                    int32_t& outSampleRate,
+                                    int32_t& outChannels);
+    static bool writeOfflineWav(const std::string& filePath,
+                                const float* interleavedSamples,
+                                int32_t numFrames,
+                                int32_t sampleRate,
+                                int16_t channels,
+                                int16_t bitsPerSample = 16);
 
 private:
     void writerThreadLoop();
-    void writeWavHeader(std::FILE* fp, int32_t sampleRate, int16_t channels, uint32_t dataBytes);
+    static void writeWavHeader(std::FILE* fp, int32_t sampleRate, int16_t channels, uint32_t dataBytes, uint16_t bitsPerSample = 16);
 
     SpscRingBuffer<float> ringBuffer_;
     std::atomic<bool> isRecording_{false};

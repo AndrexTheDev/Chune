@@ -22,6 +22,7 @@ output/
 
 # Native Host Test Build
 build-host/
+build-host-release/
 build_test/
 *.o
 *.so

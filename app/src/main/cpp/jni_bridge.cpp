@@ -1,4 +1,5 @@
 #include "OboeAudioEngine.h"
+#include <cmath>
 #include <jni.h>
 #include <memory>
 #include <mutex>
@@ -82,6 +83,14 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetBypassAutoTune(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetDenoiserEnabled(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jboolean enabled) {
+    getOrCreateEngine()->dsp().setDenoiserEnabled(enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSetPreset(
     JNIEnv* /*env*/,
     jobject /*thiz*/,
@@ -133,11 +142,27 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetHumanize(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetFormantSemitones(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat semitones) {
+    getOrCreateEngine()->dsp().setFormantSemitones(semitones);
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSetReverbMix(
     JNIEnv* /*env*/,
     jobject /*thiz*/,
     jfloat reverb01) {
     getOrCreateEngine()->dsp().setReverbMix(reverb01);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetHarmonyMix(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat harmony01) {
+    getOrCreateEngine()->dsp().setHarmonyMix(harmony01);
 }
 
 JNIEXPORT void JNICALL
@@ -158,21 +183,23 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeLoadInstrumental(
     jint sampleRate,
     jboolean autoApplyKey) {
 
-    jint resultMeta[3] = {0, 2, 0}; // [rootKey, scaleOrdinal, lockedFlag]
+    jint resultMeta[4] = {0, 2, 0, 120}; // [rootKey, scaleOrdinal, lockedFlag, detectedBpmRounded]
     if (pcmData != nullptr && numFrames > 0) {
         jfloat* ptr = env->GetFloatArrayElements(pcmData, nullptr);
         if (ptr != nullptr) {
-            auto detected = getOrCreateEngine()->dsp().loadInstrumentalTrack(
+            auto* eng = getOrCreateEngine();
+            auto detected = eng->dsp().loadInstrumentalTrack(
                 ptr, numFrames, channels, sampleRate, autoApplyKey == JNI_TRUE);
             resultMeta[0] = detected.rootKey;
             resultMeta[1] = static_cast<jint>(detected.scale);
             resultMeta[2] = detected.locked ? 1 : 0;
+            resultMeta[3] = static_cast<jint>(std::lround(eng->dsp().getDetectedBpm()));
             env->ReleaseFloatArrayElements(pcmData, ptr, JNI_ABORT);
         }
     }
-    jintArray out = env->NewIntArray(3);
+    jintArray out = env->NewIntArray(4);
     if (out != nullptr) {
-        env->SetIntArrayRegion(out, 0, 3, resultMeta);
+        env->SetIntArrayRegion(out, 0, 4, resultMeta);
     }
     return out;
 }
@@ -209,6 +236,26 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetInstrumentalVolume(
 }
 
 JNIEXPORT jboolean JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeLoadOverdubReference(
+    JNIEnv* env,
+    jobject /*thiz*/,
+    jstring wavPath) {
+    if (wavPath == nullptr) return JNI_FALSE;
+    const char* raw = env->GetStringUTFChars(wavPath, nullptr);
+    if (!raw) return JNI_FALSE;
+    std::string pathStr(raw);
+    env->ReleaseStringUTFChars(wavPath, raw);
+    return getOrCreateEngine()->dsp().loadOverdubReferenceWav(pathStr) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeClearOverdubReference(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/) {
+    getOrCreateEngine()->dsp().clearOverdubReference();
+}
+
+JNIEXPORT jboolean JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeStartRecording(
     JNIEnv* env,
     jobject /*thiz*/,
@@ -225,6 +272,13 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeStartRecording(
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jdouble JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeGetLastRecordingBackingStartFrame(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/) {
+    return getOrCreateEngine()->dsp().getLastRecordingBackingStartFrame();
+}
+
 JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeStopRecording(
     JNIEnv* /*env*/,
@@ -232,8 +286,62 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeStopRecording(
     getOrCreateEngine()->dsp().stopRecordingTake();
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
+    JNIEnv* env,
+    jobject /*thiz*/,
+    jstring dryStemPath,
+    jstring outputWavPath,
+    jint presetOrdinal,
+    jint rootKey,
+    jint scaleOrdinal,
+    jfloat retuneSpeedMs,
+    jfloat humanize,
+    jfloat formantSemitones,
+    jfloat harmonyMix,
+    jfloat reverbMix,
+    jfloat vocalVolume,
+    jfloat backingVolume,
+    jdouble backingStartFrame,
+    jboolean includeBackingTrack,
+    jint bitsPerSample) {
+
+    if (!dryStemPath || !outputWavPath) return JNI_FALSE;
+    const char* rawDry = env->GetStringUTFChars(dryStemPath, nullptr);
+    const char* rawOut = env->GetStringUTFChars(outputWavPath, nullptr);
+    if (!rawDry || !rawOut) {
+        if (rawDry) env->ReleaseStringUTFChars(dryStemPath, rawDry);
+        if (rawOut) env->ReleaseStringUTFChars(outputWavPath, rawOut);
+        return JNI_FALSE;
+    }
+    std::string dryStr(rawDry);
+    std::string outStr(rawOut);
+    env->ReleaseStringUTFChars(dryStemPath, rawDry);
+    env->ReleaseStringUTFChars(outputWavPath, rawOut);
+
+    auto* engine = getOrCreateEngine();
+    chune::dsp::NonDestructiveRemixParams params{};
+    params.presetId = static_cast<chune::dsp::PresetId>(presetOrdinal);
+    params.rootKey = rootKey;
+    params.scaleType = static_cast<chune::dsp::ScaleType>(scaleOrdinal);
+    params.retuneSpeedMs = retuneSpeedMs;
+    params.humanize = humanize;
+    params.formantSemitones = formantSemitones;
+    params.harmonyMix = harmonyMix;
+    params.reverbMix = reverbMix;
+    params.vocalVolume = vocalVolume;
+    params.backingVolume = backingVolume;
+    params.bpm = engine->dsp().getDetectedBpm();
+    params.latencyCompensationMs = engine->dsp().getRoundTripLatencyMs();
+    params.backingStartFrame = backingStartFrame;
+    params.includeBackingTrack = (includeBackingTrack == JNI_TRUE);
+    params.outputBitsPerSample = static_cast<int16_t>(bitsPerSample);
+
+    return engine->dsp().renderNonDestructiveTake(dryStr, outStr, params) ? JNI_TRUE : JNI_FALSE;
+}
+
 /**
- * Packed telemetry float[20] for zero-object-churn 60 FPS UI polling:
+ * Packed telemetry float[26] for zero-object-churn 60 FPS UI polling:
  *  [0] detectedHz
  *  [1] targetMidi
  *  [2] centsError
@@ -256,6 +364,10 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeStopRecording(
  * [19] recordedDurationSec
  * [20] estimatedLatencyMs
  * [21] sampleRate
+ * [22] detectedBpm
+ * [23] deEsserReductionDb
+ * [24] xRunCount
+ * [25] overdubLoaded (1f/0f)
  */
 JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
@@ -263,12 +375,13 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     jobject /*thiz*/,
     jfloatArray outArray) {
 
-    if (outArray == nullptr || env->GetArrayLength(outArray) < 22) return;
+    if (outArray == nullptr || env->GetArrayLength(outArray) < 26) return;
 
     auto* engine = getOrCreateEngine();
+    engine->pollHardwareDiagnostics();
     const auto snap = engine->dsp().getTelemetry();
 
-    jfloat packed[22];
+    jfloat packed[26];
     packed[0] = snap.detectedHz;
     packed[1] = snap.targetMidi;
     packed[2] = snap.centsError;
@@ -291,8 +404,12 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     packed[19] = snap.recordedDurationSec;
     packed[20] = static_cast<jfloat>(engine->getEstimatedLatencyMs());
     packed[21] = static_cast<jfloat>(engine->getActiveSampleRate());
+    packed[22] = snap.detectedBpm;
+    packed[23] = snap.deEsserReductionDb;
+    packed[24] = static_cast<jfloat>(engine->getXRunCount());
+    packed[25] = engine->dsp().hasOverdubReference() ? 1.0f : 0.0f;
 
-    env->SetFloatArrayRegion(outArray, 0, 22, packed);
+    env->SetFloatArrayRegion(outArray, 0, 26, packed);
 }
 
 } // extern "C"

@@ -2,8 +2,12 @@ package com.chune.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,14 +16,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,31 +36,49 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.chune.app.model.BuiltInPresets
+import com.chune.app.model.ExportFormat
 import com.chune.app.model.RecordedTake
+import com.chune.app.model.VocalPresetUi
 import com.chune.app.ui.theme.ChuneBlack
 import com.chune.app.ui.theme.ChuneCardBorder
 import com.chune.app.ui.theme.ChuneCarbonSurface
 import com.chune.app.ui.theme.ChuneCyberYellow
 import com.chune.app.ui.theme.ChuneElevatedCard
+import com.chune.app.ui.theme.ChuneGreenGlow
 import com.chune.app.ui.theme.ChuneNeonGreen
 import com.chune.app.ui.theme.ChuneTextPrimary
 import com.chune.app.ui.theme.ChuneTextSecondary
+import com.chune.app.ui.theme.ChuneYellowGlow
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TakesBottomSheet(
     takes: List<RecordedTake>,
     playingTakeId: String?,
+    overdubTakeId: String?,
+    processingTakeId: String?,
     onDismiss: () -> Unit,
     onTogglePlay: (RecordedTake) -> Unit,
-    onShare: (RecordedTake) -> Unit,
+    onRetuneWithPreset: (RecordedTake, VocalPresetUi) -> Unit,
+    onToggleOverdubLayer: (RecordedTake) -> Unit,
+    onExportTake: (RecordedTake, ExportFormat) -> Unit,
     onDelete: (RecordedTake) -> Unit
 ) {
+    var expandedRemixId by remember { mutableStateOf<String?>(null) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = ChuneCarbonSurface,
@@ -67,13 +94,20 @@ fun TakesBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Column {
+                    Text(
+                        text = "Studio Takes & Post-Remix",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = ChuneNeonGreen
+                    )
+                    Text(
+                        text = "Non-destructive re-tuning • Overdub • WAV / M4A / MP4 Export",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChuneTextSecondary
+                    )
+                }
                 Text(
-                    text = "Recorded Studio Takes",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = ChuneNeonGreen
-                )
-                Text(
-                    text = "${takes.size} WAV",
+                    text = "${takes.size} TAKES",
                     style = MaterialTheme.typography.labelSmall,
                     color = ChuneCyberYellow
                 )
@@ -82,7 +116,7 @@ fun TakesBottomSheet(
 
             if (takes.isEmpty()) {
                 Text(
-                    text = "No takes recorded yet. Tap the central Record button on the studio screen to capture your tuned vocals!",
+                    text = "No takes recorded yet. Tap RECORD on the main studio screen — Chune automatically saves both your live mix and a dry vocal stem so you can switch presets even after recording!",
                     style = MaterialTheme.typography.bodyMedium,
                     color = ChuneTextSecondary,
                     modifier = Modifier.padding(vertical = 28.dp)
@@ -94,63 +128,81 @@ fun TakesBottomSheet(
                 ) {
                     items(takes, key = { it.id }) { take ->
                         val isPlaying = playingTakeId == take.id
-                        Row(
+                        val isOverdub = overdubTakeId == take.id
+                        val isProcessing = processingTakeId == take.id
+                        val isExpanded = expandedRemixId == take.id
+
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(ChuneElevatedCard)
                                 .border(
                                     width = 1.dp,
-                                    color = if (isPlaying) ChuneNeonGreen else ChuneCardBorder,
-                                    shape = RoundedCornerShape(14.dp)
+                                    color = when {
+                                        isPlaying -> ChuneNeonGreen
+                                        isOverdub -> ChuneCyberYellow
+                                        else -> ChuneCardBorder
+                                    },
+                                    shape = RoundedCornerShape(16.dp)
                                 )
                                 .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                IconButton(
-                                    onClick = { onTogglePlay(take) },
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isPlaying) ChuneCyberYellow else ChuneNeonGreen)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(
-                                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (isPlaying) "Stop Preview" else "Play Take",
-                                        tint = ChuneBlack
-                                    )
+                                    if (isProcessing) {
+                                        Box(
+                                            modifier = Modifier.size(38.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = ChuneCyberYellow,
+                                                strokeWidth = 2.5.dp,
+                                                modifier = Modifier.size(26.dp)
+                                            )
+                                        }
+                                    } else {
+                                        IconButton(
+                                            onClick = { onTogglePlay(take) },
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isPlaying) ChuneCyberYellow else ChuneNeonGreen)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                contentDescription = if (isPlaying) "Stop Preview" else "Play Take",
+                                                tint = ChuneBlack
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = take.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = ChuneTextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val mb = take.sizeBytes.toFloat() / (1024f * 1024f)
+                                        val presetName = BuiltInPresets.fromOrdinal(take.presetOrdinal).title
+                                        Text(
+                                            text = "${formatDuration(take.durationSec)} • $presetName • ${String.format(Locale.US, "%.1f MB", mb)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ChuneCyberYellow
+                                        )
+                                    }
                                 }
-                                Spacer(Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = take.title,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = ChuneTextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val mb = take.sizeBytes.toFloat() / (1024f * 1024f)
-                                    Text(
-                                        text = "${formatDuration(take.durationSec)} • ${String.format(java.util.Locale.US, "%.1f MB", mb)} Stereo WAV",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = ChuneTextSecondary
-                                    )
-                                }
-                            }
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { onShare(take) }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Share,
-                                        contentDescription = "Export / Share WAV",
-                                        tint = ChuneNeonGreen
-                                    )
-                                }
                                 IconButton(onClick = { onDelete(take) }) {
                                     Icon(
                                         imageVector = Icons.Default.DeleteOutline,
@@ -159,10 +211,154 @@ fun TakesBottomSheet(
                                     )
                                 }
                             }
+
+                            // Action Chips: Post-Take Re-Tune | Overdub Ad-Lib Layer | Export Formats
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (take.hasNonDestructiveStem) {
+                                    ActionChipPill(
+                                        label = if (isExpanded) "CLOSE RE-TUNE" else "POST RE-TUNE",
+                                        active = isExpanded,
+                                        accentYellow = false,
+                                        icon = Icons.Default.AutoFixHigh,
+                                        onClick = {
+                                            expandedRemixId = if (isExpanded) null else take.id
+                                        }
+                                    )
+                                }
+
+                                ActionChipPill(
+                                    label = if (isOverdub) "OVERDUB ACTIVE" else "OVERDUB AD-LIB",
+                                    active = isOverdub,
+                                    accentYellow = true,
+                                    icon = Icons.Default.Layers,
+                                    onClick = { onToggleOverdubLayer(take) }
+                                )
+
+                                ActionChipPill(
+                                    label = "AAC .M4A",
+                                    active = false,
+                                    accentYellow = false,
+                                    icon = Icons.Default.Share,
+                                    onClick = { onExportTake(take, ExportFormat.M4A_AAC) }
+                                )
+
+                                ActionChipPill(
+                                    label = "NEON .MP4",
+                                    active = false,
+                                    accentYellow = true,
+                                    icon = Icons.Default.Movie,
+                                    onClick = { onExportTake(take, ExportFormat.NEON_VIDEO_MP4) }
+                                )
+
+                                ActionChipPill(
+                                    label = "WAV",
+                                    active = false,
+                                    accentYellow = false,
+                                    icon = Icons.Default.Share,
+                                    onClick = { onExportTake(take, ExportFormat.WAV_16) }
+                                )
+
+                                if (take.hasNonDestructiveStem) {
+                                    ActionChipPill(
+                                        label = "24-BIT STEM",
+                                        active = false,
+                                        accentYellow = false,
+                                        icon = Icons.Default.Share,
+                                        onClick = { onExportTake(take, ExportFormat.WAV_24_STEM) }
+                                    )
+                                }
+                            }
+
+                            // Non-Destructive Post-Take Preset Switcher Strip
+                            if (isExpanded && take.hasNonDestructiveStem) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(ChuneBlack)
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "TAP ANY PRESET TO RE-RENDER THIS VOCAL TAKE INSTANTLY:",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ChuneCyberYellow
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(BuiltInPresets.all, key = { it.nativeOrdinal }) { p ->
+                                            val cur = p.nativeOrdinal == take.presetOrdinal
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (cur) ChuneNeonGreen else ChuneCarbonSurface)
+                                                    .border(
+                                                        1.dp,
+                                                        if (cur) ChuneNeonGreen else ChuneCardBorder,
+                                                        RoundedCornerShape(10.dp)
+                                                    )
+                                                    .clickable(enabled = !isProcessing) {
+                                                        onRetuneWithPreset(take, p)
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                            ) {
+                                                Text(
+                                                    text = p.title,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (cur) ChuneBlack else ChuneTextPrimary
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ActionChipPill(
+    label: String,
+    active: Boolean,
+    accentYellow: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    val accent = if (accentYellow) ChuneCyberYellow else ChuneNeonGreen
+    val bg = when {
+        active && accentYellow -> ChuneYellowGlow
+        active -> ChuneGreenGlow
+        else -> ChuneBlack
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .border(1.dp, if (active) accent else ChuneCardBorder, RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = accent,
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (active) accent else ChuneTextPrimary
+        )
     }
 }

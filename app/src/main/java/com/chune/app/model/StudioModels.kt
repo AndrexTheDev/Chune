@@ -51,6 +51,7 @@ data class VocalPresetUi(
     val description: String,
     val defaultRetuneMs: Float,
     val defaultReverbMix: Float,
+    val defaultHarmonyMix: Float = 0.0f,
     val isHardSnap: Boolean
 )
 
@@ -63,6 +64,7 @@ object BuiltInPresets {
             description = "0 ms instant robotic pitch snap with crisp studio air & dark plate",
             defaultRetuneMs = 0f,
             defaultReverbMix = 0.18f,
+            defaultHarmonyMix = 0f,
             isHardSnap = true
         ),
         VocalPresetUi(
@@ -72,6 +74,7 @@ object BuiltInPresets {
             description = "Tight 16 ms radio gloss with stereo vocal sheen & upfront leveling",
             defaultRetuneMs = 16f,
             defaultReverbMix = 0.20f,
+            defaultHarmonyMix = 0f,
             isHardSnap = false
         ),
         VocalPresetUi(
@@ -81,7 +84,28 @@ object BuiltInPresets {
             description = "Silky 28 ms glide preserving vocal runs & vibrato with lush hall",
             defaultRetuneMs = 28f,
             defaultReverbMix = 0.26f,
+            defaultHarmonyMix = 0f,
             isHardSnap = false
+        ),
+        VocalPresetUi(
+            nativeOrdinal = 6,
+            title = "Choir Harmony",
+            genreTag = "3-PART SCALE HARMONY",
+            description = "Scale-locked +3rd & -4th diatonic vocal harmonies with LPC formants",
+            defaultRetuneMs = 12f,
+            defaultReverbMix = 0.30f,
+            defaultHarmonyMix = 0.42f,
+            isHardSnap = false
+        ),
+        VocalPresetUi(
+            nativeOrdinal = 7,
+            title = "Ad-Lib Echo",
+            genreTag = "MELODIC RAP • PING-PONG",
+            description = "4 ms crisp snap + vocal-ducked BPM stereo ping-pong echo",
+            defaultRetuneMs = 4f,
+            defaultReverbMix = 0.28f,
+            defaultHarmonyMix = 0.14f,
+            isHardSnap = true
         ),
         VocalPresetUi(
             nativeOrdinal = 3,
@@ -90,15 +114,17 @@ object BuiltInPresets {
             description = "Transparent 65 ms invisible pitch assist with intimate room",
             defaultRetuneMs = 65f,
             defaultReverbMix = 0.11f,
+            defaultHarmonyMix = 0f,
             isHardSnap = false
         ),
         VocalPresetUi(
             nativeOrdinal = 4,
             title = "Hyperpop",
             genreTag = "CYBER • DIGICORE • ELECTRO",
-            description = "Hard 0 ms snap + bright cyber formant lift & wide stereo doubler",
+            description = "Hard 0 ms snap + bright LPC formant lift & wide stereo doubler",
             defaultRetuneMs = 0f,
             defaultReverbMix = 0.24f,
+            defaultHarmonyMix = 0.18f,
             isHardSnap = true
         ),
         VocalPresetUi(
@@ -108,9 +134,13 @@ object BuiltInPresets {
             description = "Pure vocal clarity & gentle pitch assist with zero wet space FX",
             defaultRetuneMs = 38f,
             defaultReverbMix = 0.0f,
+            defaultHarmonyMix = 0f,
             isHardSnap = false
         )
     )
+
+    fun fromOrdinal(ordinal: Int): VocalPresetUi =
+        all.firstOrNull { it.nativeOrdinal == ordinal } ?: all[1]
 }
 
 data class AudioRouteState(
@@ -150,17 +180,31 @@ data class InstrumentalTrackInfo(
     val durationSec: Float,
     val waveformPeaks: List<Float>,
     val detectedKey: MusicalKey?,
-    val detectedScale: MusicalScale?
+    val detectedScale: MusicalScale?,
+    val detectedBpm: Int = 120
 )
+
+enum class ExportFormat(val label: String) {
+    WAV_16("WAV (16-bit)"),
+    WAV_24_STEM("24-bit Vocal Stem"),
+    M4A_AAC("AAC (.m4a)"),
+    NEON_VIDEO_MP4("Neon Video (.mp4)")
+}
 
 data class RecordedTake(
     val id: String,
     val title: String,
     val filePath: String,
+    val dryStemPath: String?,
+    val backingStartFrame: Double = 0.0,
+    val presetOrdinal: Int = 1,
     val durationSec: Float,
     val createdAtEpochMs: Long,
     val sizeBytes: Long
-)
+) {
+    val hasNonDestructiveStem: Boolean
+        get() = !dryStemPath.isNullOrBlank()
+}
 
 data class LivePitchTelemetry(
     val detectedHz: Float = 0f,
@@ -172,9 +216,11 @@ data class LivePitchTelemetry(
     val activeKey: MusicalKey = MusicalKey.C,
     val activeScale: MusicalScale = MusicalScale.NATURAL_MINOR,
     val autoKeyLocked: Boolean = false,
+    val detectedBpm: Float = 120f,
     val inputLevelDb: Float = -80f,
     val outputLevelDb: Float = -80f,
     val autoGainBoostDb: Float = 0f,
+    val deEsserReductionDb: Float = 0f,
     val backingPlaying: Boolean = false,
     val backingProgress: Float = 0f,
     val backingPositionSec: Float = 0f,
@@ -182,5 +228,7 @@ data class LivePitchTelemetry(
     val isRecording: Boolean = false,
     val recordedDurationSec: Float = 0f,
     val latencyMs: Float = 10f,
-    val sampleRateHz: Int = 48000
+    val sampleRateHz: Int = 48000,
+    val xRunCount: Int = 0,
+    val overdubLoaded: Boolean = false
 )

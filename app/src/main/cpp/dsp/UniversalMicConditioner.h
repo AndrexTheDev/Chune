@@ -7,16 +7,20 @@
 namespace chune::dsp {
 
 enum class MicProfile : int32_t {
-    BuiltInPhoneMic = 0, // Built-in MEMS phone mic -> Universal leveling + sibilance tamer + 85Hz HPF
-    ExternalUsbMic  = 1, // USB condenser/dynamic mic or audio interface -> Studio flat path + 65Hz HPF
-    WiredHeadsetMic = 2  // 3.5mm TRRS inline mic -> Midrange clarity + plosive HPF + auto-leveler
+    BuiltInPhoneMic = 0, // Built-in MEMS phone mic -> Universal leveling + Dynamic De-Esser + 85Hz HPF
+    ExternalUsbMic  = 1, // USB condenser/dynamic mic or audio interface -> Studio flat path + gentle De-Esser
+    WiredHeadsetMic = 2  // 3.5mm TRRS inline mic -> Midrange clarity + plosive HPF + Dynamic De-Esser
 };
 
 /**
- * UniversalMicConditioner
+ * UniversalMicConditioner v2.0
  * Adapts arbitrary Android built-in phone microphones and external USB microphones
- * into a clean, consistent, studio-level vocal signal prior to YIN pitch tracking
- * and PSOLA resynthesis.
+ * into a clean, studio-level vocal signal prior to pYIN pitch tracking & PSOLA:
+ *  - Stage 1: DC Blocker + Butterworth Subsonic Rumble HPF
+ *  - Stage 2: Split-Band Relative-Threshold Dynamic Vocal De-Esser (5.2 - 9.5 kHz)
+ *             Tames harsh MEMS sibilant spikes ("S/Sh/Ch") dynamically while keeping open vowels airy!
+ *  - Stage 3: Adaptive Hysteresis Noise Gate & Singing-Safe Floor Expander
+ *  - Stage 4: Universal Vocal Auto-Leveler (-18 dBFS target)
  */
 class UniversalMicConditioner {
 public:
@@ -29,13 +33,14 @@ public:
     void setInputGainDb(float gainDb) { manualGainLinear_ = dbToLinear(clampf(gainDb, -18.0f, 24.0f)); }
     void setAutoLevelEnabled(bool enabled) { autoLevelEnabled_ = enabled; }
     void setNoiseGateThresholdDb(float thresholdDb);
+    void setDeEsserStrength(float strength01) { deEsserStrength_ = clampf(strength01, 0.0f, 1.0f); }
 
-    // Processes mono buffer in-place and updates peak/RMS telemetry
     void process(float* samples, int32_t numFrames);
 
     float getCurrentAutoGainDb() const { return linearToDb(smoothedAutoGain_); }
     float getInputRmsDb() const { return linearToDb(std::sqrt(std::max(rmsSq_, kEpsilon))); }
     float getGateEnvelope() const { return gateEnv_; }
+    float getDeEsserReductionDb() const { return std::max(0.0f, -linearToDb(deEssGain_)); }
 
 private:
     void updateFilters();
@@ -43,15 +48,23 @@ private:
     float sampleRate_ = 48000.0f;
     MicProfile profile_ = MicProfile::BuiltInPhoneMic;
 
-    // DC Blocker state
+    // DC Blocker
     float dcX1_ = 0.0f;
     float dcY1_ = 0.0f;
     float dcR_ = 0.997f;
 
-    // Tone conditioning filters
+    // Tone & Split-Band Dynamic De-Esser filters
     BiquadFilter rumbleHpf_;
-    BiquadFilter presenceShelf_;
+    BiquadFilter memsGentleTrim_;
     BiquadFilter ultrasonicLpf_;
+    BiquadFilter sibilanceCrossoverHpf_; // Splits > 4.8 kHz high band for dynamic de-essing
+
+    float deEsserStrength_ = 0.75f;
+    float sibilantEnv_ = 0.0f;
+    float vocalBroadEnv_ = 0.0f;
+    float deEssAttackCoeff_ = 0.0f;
+    float deEssReleaseCoeff_ = 0.0f;
+    float deEssGain_ = 1.0f;
 
     // Noise gate / downward expander
     float gateOpenLinear_ = 0.00316f;   // -50 dBFS
@@ -64,7 +77,7 @@ private:
     float gateAttackCoeff_ = 0.0f;
     float gateReleaseCoeff_ = 0.0f;
 
-    // Universal Auto-Leveler (normalizes varying OEM mic sensitivities to -18 dBFS target)
+    // Universal Auto-Leveler
     bool autoLevelEnabled_ = true;
     float manualGainLinear_ = 1.0f;
     float rmsSq_ = 0.0001f;
