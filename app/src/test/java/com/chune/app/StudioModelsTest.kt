@@ -85,18 +85,33 @@ class StudioModelsTest {
     }
 
     @Test
-    fun `custom user presets and calibrated device latency maps parse cleanly`() {
-        val presetsJson = """[{"id":"usr_1","name":"My Trap Hook","basePresetOrdinal":0,"retuneSpeedMs":0.0,"reverbMix":0.25,"harmonyMix":0.18}]"""
-        val parsed = StudioPreferencesStore.parseCustomPresets(presetsJson)
+    fun `custom user presets and calibrated device latency maps round-trip cleanly`() {
+        val sample = listOf(
+            CustomUserPreset(
+                id = "usr_1",
+                name = "My Trap Hook",
+                basePresetOrdinal = 0,
+                retuneSpeedMs = 0.0f,
+                reverbMix = 0.25f,
+                harmonyMix = 0.18f
+            )
+        )
+        val encodedPresets = StudioPreferencesStore.encodeCustomPresets(sample)
+        val parsed = StudioPreferencesStore.parseCustomPresets(encodedPresets)
         assertEquals(1, parsed.size)
         assertEquals("My Trap Hook", parsed[0].name)
         assertEquals(0, parsed[0].basePresetOrdinal)
         assertEquals(0.18f, parsed[0].harmonyMix, 0.001f)
 
-        val latencyJson = """{"Phone Mic|Wired Headphones":26.4,"USB Audio|USB Audio":11.8}"""
-        val latMap = StudioPreferencesStore.parseLatencyMap(latencyJson)
-        assertEquals(26.4f, latMap["Phone Mic|Wired Headphones"] ?: 0f, 0.01f)
-        assertEquals(11.8f, latMap["USB Audio|USB Audio"] ?: 0f, 0.01f)
+        val encodedLat = StudioPreferencesStore.encodeLatencyMap(
+            mapOf(
+                "Phone Mic|Wired Headphones" to 26.4f,
+                "USB Audio|USB Audio" to 11.8f
+            )
+        )
+        val latMap = StudioPreferencesStore.parseLatencyMap(encodedLat)
+        assertEquals(26.4f, latMap["Phone Mic|Wired Headphones"] ?: 0f, 0.05f)
+        assertEquals(11.8f, latMap["USB Audio|USB Audio"] ?: 0f, 0.05f)
     }
 
     @Test

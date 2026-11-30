@@ -50,7 +50,18 @@ jobs:
             "cmake;3.22.1"
 
       - name: Run Kotlin JVM Unit Tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        run: |
+          if ! ./gradlew testDebugUnitTest --stacktrace > /tmp/gradle_test.log 2>&1; then
+            cat /tmp/gradle_test.log
+            python3 - << 'EOF'
+          with open("/tmp/gradle_test.log", "r", errors="replace") as f:
+              lines = [ln.strip() for ln in f if any(k in ln for k in ("e: ", "FAILED", "Exception", "AssertionError", "Caused by:"))]
+          for ln in lines[-12:]:
+              print(f"::error::{ln[:240]}")
+          EOF
+            exit 1
+          fi
+          cat /tmp/gradle_test.log
 
       - name: Run Android Lint Verification
         run: |

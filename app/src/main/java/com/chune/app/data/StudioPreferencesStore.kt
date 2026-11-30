@@ -12,8 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.chune.app.model.CustomUserPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import org.json.JSONArray
-import org.json.JSONObject
+import java.util.Locale
 
 private val Context.chuneDataStore: DataStore<Preferences> by preferencesDataStore(name = "chune_studio_v2_prefs")
 
@@ -33,9 +32,8 @@ data class PersistedStudioSettings(
 
 /**
  * StudioPreferencesStore (Milestone 4.1 + M2.1)
- * Persists user vocal preset, key/scale, retune speed, reverb, harmony mix, denoiser toggle,
- * studio Lyrics Pad notes, user-saved Custom Presets, and per-device calibrated round-trip
- * latencies across app restarts via Jetpack DataStore.
+ * Pure-Kotlin line-delimited serialization (zero Android `org.json` stub dependency so JVM unit
+ * tests and Android runtime behave identically).
  */
 class StudioPreferencesStore(private val context: Context) {
 
@@ -49,8 +47,8 @@ class StudioPreferencesStore(private val context: Context) {
         val HARMONY_MIX = floatPreferencesKey("harmony_mix")
         val DENOISER_ENABLED = booleanPreferencesKey("denoiser_enabled")
         val LYRICS_TEXT = stringPreferencesKey("lyrics_pad_text")
-        val CUSTOM_PRESETS_JSON = stringPreferencesKey("custom_presets_json")
-        val DEVICE_LATENCY_MAP_JSON = stringPreferencesKey("device_latency_map_json")
+        val CUSTOM_PRESETS_DATA = stringPreferencesKey("custom_presets_v21")
+        val DEVICE_LATENCY_MAP_DATA = stringPreferencesKey("device_latency_map_v21")
     }
 
     val settingsFlow: Flow<PersistedStudioSettings> = context.chuneDataStore.data.map { prefs ->
@@ -64,8 +62,8 @@ class StudioPreferencesStore(private val context: Context) {
             harmonyMix = prefs[Keys.HARMONY_MIX] ?: 0.0f,
             denoiserEnabled = prefs[Keys.DENOISER_ENABLED] ?: true,
             lyricsText = prefs[Keys.LYRICS_TEXT] ?: "",
-            customPresets = parseCustomPresets(prefs[Keys.CUSTOM_PRESETS_JSON].orEmpty()),
-            calibratedDeviceLatenciesMs = parseLatencyMap(prefs[Keys.DEVICE_LATENCY_MAP_JSON].orEmpty())
+            customPresets = parseCustomPresets(prefs[Keys.CUSTOM_PRESETS_DATA].orEmpty()),
+            calibratedDeviceLatenciesMs = parseLatencyMap(prefs[Keys.DEVICE_LATENCY_MAP_DATA].orEmpty())
         )
     }
 
@@ -112,71 +110,74 @@ class StudioPreferencesStore(private val context: Context) {
     }
 
     suspend fun saveCustomPresets(presets: List<CustomUserPreset>) {
-        val arr = JSONArray()
-        for (cp in presets) {
-            arr.put(
-                JSONObject().apply {
-                    put("id", cp.id)
-                    put("name", cp.name)
-                    put("basePresetOrdinal", cp.basePresetOrdinal)
-                    put("retuneSpeedMs", cp.retuneSpeedMs.toDouble())
-                    put("reverbMix", cp.reverbMix.toDouble())
-                    put("harmonyMix", cp.harmonyMix.toDouble())
-                }
-            )
-        }
         context.chuneDataStore.edit { p ->
-            p[Keys.CUSTOM_PRESETS_JSON] = arr.toString()
+            p[Keys.CUSTOM_PRESETS_DATA] = encodeCustomPresets(presets)
         }
     }
 
     suspend fun saveCalibratedDeviceLatency(routeSignature: String, latencyMs: Float) {
         context.chuneDataStore.edit { p ->
-            val current = parseLatencyMap(p[Keys.DEVICE_LATENCY_MAP_JSON].orEmpty()).toMutableMap()
+            val current = parseLatencyMap(p[Keys.DEVICE_LATENCY_MAP_DATA].orEmpty()).toMutableMap()
             current[routeSignature] = latencyMs
-            val obj = JSONObject()
-            for ((k, v) in current) {
-                obj.put(k, v.toDouble())
-            }
-            p[Keys.DEVICE_LATENCY_MAP_JSON] = obj.toString()
+            p[Keys.DEVICE_LATENCY_MAP_DATA] = encodeLatencyMap(current)
         }
     }
 
     companion object {
-        fun parseCustomPresets(jsonStr: String): List<CustomUserPreset> {
-            if (jsonStr.isBlank()) return emptyList()
-            return runCatching {
-                val arr = JSONArray(jsonStr)
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
-                        add(
-                            CustomUserPreset(
-                                id = o.getString("id"),
-                                name = o.getString("name"),
-                                basePresetOrdinal = o.optInt("basePresetOrdinal", 1),
-                                retuneSpeedMs = o.optDouble("retuneSpeedMs", 16.0).toFloat(),
-                                reverbMix = o.optDouble("reverbMix", 0.2).toFloat(),
-                                harmonyMix = o.optDouble("harmonyMix", 0.0).toFloat()
-                            )
+        fun encodeCustomPresets(presets: List<CustomUserPreset>): String =
+            presets.joinToString("\n") { cp ->
+                val safeName = cp.name.replace('\t', ' ').replace('\n', ' ')
+                String.format(
+                    Locale.US,
+                    "%s\t%s\t%d\t%.3f\t%.4f\t%.4f",
+                    cp.id,
+                    safeName,
+                    cp.basePresetOrdinal,
+                    cp.retuneSpeedMs,
+                    cp.reverbMix,
+                    cp.harmonyMix
+                )
+            }
+
+        fun parseCustomPresets(encoded: String): List<CustomUserPreset> {
+            if (encoded.isBlank()) return emptyList()
+            return encoded.lineSequence()
+                .filter { it.isNotBlank() }
+                .mapNotNull { line ->
+                    val parts = line.split('\t')
+                    if (parts.size < 6) return@mapNotNull null
+                    runCatching {
+                        CustomUserPreset(
+                            id = parts[0],
+                            name = parts[1],
+                            basePresetOrdinal = parts[2].toInt(),
+                            retuneSpeedMs = parts[3].toFloat(),
+                            reverbMix = parts[4].toFloat(),
+                            harmonyMix = parts[5].toFloat()
                         )
-                    }
+                    }.getOrNull()
                 }
-            }.getOrDefault(emptyList())
+                .toList()
         }
 
-        fun parseLatencyMap(jsonStr: String): Map<String, Float> {
-            if (jsonStr.isBlank()) return emptyMap()
-            return runCatching {
-                val obj = JSONObject(jsonStr)
-                val out = LinkedHashMap<String, Float>()
-                val keys = obj.keys()
-                while (keys.hasNext()) {
-                    val k = keys.next()
-                    out[k] = obj.optDouble(k, 14.0).toFloat()
+        fun encodeLatencyMap(map: Map<String, Float>): String =
+            map.entries.joinToString("\n") { (sig, ms) ->
+                val safeSig = sig.replace('\t', ' ').replace('\n', ' ')
+                String.format(Locale.US, "%s\t%.2f", safeSig, ms)
+            }
+
+        fun parseLatencyMap(encoded: String): Map<String, Float> {
+            if (encoded.isBlank()) return emptyMap()
+            val out = LinkedHashMap<String, Float>()
+            for (line in encoded.lineSequence()) {
+                if (line.isBlank()) continue
+                val parts = line.split('\t')
+                if (parts.size >= 2) {
+                    val v = parts[1].toFloatOrNull()
+                    if (v != null) out[parts[0]] = v
                 }
-                out
-            }.getOrDefault(emptyMap())
+            }
+            return out
         }
     }
 }
