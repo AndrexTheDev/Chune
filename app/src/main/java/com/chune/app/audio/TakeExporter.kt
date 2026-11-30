@@ -186,10 +186,13 @@ object TakeExporter {
                         if (size < 0) break
                         val pts = audioExtractor.sampleTime
                         if (pts > maxPtsUs) break
-                        audioInfo.offset = 0
-                        audioInfo.size = size
-                        audioInfo.presentationTimeUs = pts
-                        audioInfo.flags = audioExtractor.sampleFlags
+                        val extractorFlags = audioExtractor.sampleFlags
+                        val codecFlags = if ((extractorFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                            MediaCodec.BUFFER_FLAG_KEY_FRAME
+                        } else {
+                            0
+                        }
+                        audioInfo.set(0, size, pts, codecFlags)
                         muxer.writeSampleData(muxAudioTrack, copyBuf, audioInfo)
                         audioExtractor.advance()
                     }
