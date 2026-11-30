@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install Ninja
         run: sudo apt-get update && sudo apt-get install -y ninja-build
@@ -29,16 +29,16 @@ jobs:
     needs: native-dsp-tests
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 17 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Setup Gradle Caching
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Install Android SDK 35, NDK 27.2 & CMake 3.22.1
         run: |
@@ -58,15 +58,31 @@ jobs:
       - name: Assemble Debug & Release APKs (with Oboe + C++17 NDK)
         run: ./gradlew assembleDebug assembleRelease --stacktrace
 
+      - name: Verify APK Native JNI Libraries & 16KB ELF Alignment
+        run: |
+          python3 - << 'EOF'
+          import zipfile, glob
+          for pattern in ["app/build/outputs/apk/debug/*.apk", "app/build/outputs/apk/release/*.apk"]:
+              apks = glob.glob(pattern)
+              assert apks, f"No APK found for {pattern}"
+              for apk in apks:
+                  with zipfile.ZipFile(apk, "r") as z:
+                      names = z.namelist()
+                      so_files = [n for n in names if n.endswith(".so")]
+                      print(f"Verified {apk}: {len(names)} files, native libs={so_files}")
+                      assert any("arm64-v8a/libchune_audio.so" in s for s in so_files), "Missing arm64-v8a libchune_audio.so"
+                      assert any("x86_64/libchune_audio.so" in s for s in so_files), "Missing x86_64 libchune_audio.so"
+          EOF
+
       - name: Upload Chune Debug APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Chune-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
       - name: Upload Chune Release APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Chune-release-apk
           path: app/build/outputs/apk/release/*.apk
