@@ -3,9 +3,11 @@ package com.chune.app
 import com.chune.app.audio.InstrumentalDecoder
 import com.chune.app.model.AudioRouteState
 import com.chune.app.model.BuiltInPresets
+import com.chune.app.model.ExportFormat
 import com.chune.app.model.MicProfileType
 import com.chune.app.model.MusicalKey
 import com.chune.app.model.MusicalScale
+import com.chune.app.model.RecordedTake
 import com.chune.app.ui.components.formatDuration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,16 +49,37 @@ class StudioModelsTest {
     }
 
     @Test
-    fun `all 6 genre main presets cover unique native ordinals and valid DSP bounds`() {
-        assertEquals(6, BuiltInPresets.all.size)
+    fun `all 8 v2 genre main presets cover unique native ordinals and valid DSP bounds`() {
+        assertEquals(8, BuiltInPresets.all.size)
         val ordinals = BuiltInPresets.all.map { it.nativeOrdinal }.toSet()
-        assertEquals(setOf(0, 1, 2, 3, 4, 5), ordinals)
+        assertEquals(setOf(0, 1, 2, 3, 4, 5, 6, 7), ordinals)
 
         for (preset in BuiltInPresets.all) {
             assertTrue(preset.title.isNotBlank())
             assertTrue(preset.defaultRetuneMs in 0f..150f)
             assertTrue(preset.defaultReverbMix in 0f..0.65f)
+            assertTrue(preset.defaultHarmonyMix in 0f..0.65f)
+            assertEquals(preset, BuiltInPresets.fromOrdinal(preset.nativeOrdinal))
         }
+    }
+
+    @Test
+    fun `non-destructive recorded take detects dry stem availability and export formats`() {
+        val takeWithStem = RecordedTake(
+            id = "take1.wav",
+            title = "Chune Take 1",
+            filePath = "/tmp/take1.wav",
+            dryStemPath = "/tmp/take1.dry.wav",
+            presetOrdinal = 6,
+            durationSec = 14.5f,
+            createdAtEpochMs = 1000L,
+            sizeBytes = 256_000L
+        )
+        assertTrue(takeWithStem.hasNonDestructiveStem)
+        assertEquals(4, ExportFormat.entries.size)
+
+        val legacyTake = takeWithStem.copy(dryStemPath = null)
+        assertFalse(legacyTake.hasNonDestructiveStem)
     }
 
     @Test

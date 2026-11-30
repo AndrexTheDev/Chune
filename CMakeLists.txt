@@ -9,6 +9,7 @@ option(CHUNE_ENABLE_ASAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer
 
 set(CHUNE_DSP_SOURCES
     app/src/main/cpp/dsp/UniversalMicConditioner.cpp
+    app/src/main/cpp/dsp/BarkSpectralDenoiser.cpp
     app/src/main/cpp/dsp/YinPitchDetector.cpp
     app/src/main/cpp/dsp/ScaleQuantizer.cpp
     app/src/main/cpp/dsp/PitchCorrectorPsola.cpp

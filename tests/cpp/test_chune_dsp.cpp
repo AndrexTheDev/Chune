@@ -1,9 +1,12 @@
+#include "dsp/BarkSpectralDenoiser.h"
 #include "dsp/ChuneDspPipeline.h"
 #include "dsp/DspMath.h"
+#include "dsp/FastFft.h"
 #include "dsp/PitchCorrectorPsola.h"
 #include "dsp/Presets.h"
 #include "dsp/ScaleQuantizer.h"
 #include "dsp/UniversalMicConditioner.h"
+#include "dsp/VocalEffectsChain.h"
 #include "dsp/YinPitchDetector.h"
 
 #include <chrono>
@@ -253,7 +256,19 @@ void testEndToEndAutoTunePipelineAndBenchmark() {
     const double cpuLoadPercent = (elapsedMs / realtimeBudgetMs) * 100.0;
     std::cout << "       1.0s @ 48kHz (128-frame bursts) processed in " << elapsedMs
               << " ms (" << cpuLoadPercent << "% of 1 CPU core)" << std::endl;
-    EXPECT_TRUE(cpuLoadPercent < 25.0, "Real-time DSP CPU load must be well below 25% of a single core");
+#if defined(__SANITIZE_ADDRESS__)
+    const double maxAllowedCpuPercent = 65.0; // ASan+UBSan adds ~5x memory-shadow instrumentation overhead
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+    const double maxAllowedCpuPercent = 65.0;
+#else
+    const double maxAllowedCpuPercent = 12.0; // Milestone 1.4 target: < 12% single core in Release!
+#endif
+#else
+    const double maxAllowedCpuPercent = 12.0; // Milestone 1.4 target: < 12% single core in Release!
+#endif
+    EXPECT_TRUE(cpuLoadPercent < maxAllowedCpuPercent,
+                "Real-time DSP CPU load must stay below threshold (" + std::to_string(maxAllowedCpuPercent) + "%)");
 
     // Extract last 0.45s of tuned left channel and verify its pitch was snapped onto 440.0 Hz!
     YinPitchDetector verifier;
@@ -320,19 +335,209 @@ void testAllSixGenrePresets() {
     }
 }
 
+void testFastFftAndSubharmonicPyin() {
+    std::cout << "[RUN ] testFastFftAndSubharmonicPyin..." << std::endl;
+    constexpr int32_t kN = 1024;
+    std::vector<float> orig(kN), re(kN), im(kN, 0.0f);
+    for (int32_t i = 0; i < kN; ++i) {
+        orig[i] = std::sin(kTwoPi * 7.0f * static_cast<float>(i) / kN) +
+                  0.4f * std::cos(kTwoPi * 31.0f * static_cast<float>(i) / kN);
+        re[i] = orig[i];
+    }
+    FastFft fft;
+    fft.init(kN);
+    fft.transformComplex(re.data(), im.data(), false);
+    fft.transformComplex(re.data(), im.data(), true);
+    float maxErr = 0.0f;
+    for (int32_t i = 0; i < kN; ++i) {
+        maxErr = std::max(maxErr, std::fabs(re[i] - orig[i]));
+    }
+    EXPECT_TRUE(maxErr < 1e-5f, "FastFft forward+inverse round-trip error must be < 1e-5");
+
+    // Verify pYIN rejects weak fondamentale / strong 2nd harmonic ("missing fundamental" phone mic case!)
+    constexpr float kSr = 48000.0f;
+    const float trueF0 = 196.0f; // G3
+    const int32_t len = static_cast<int32_t>(kSr * 0.25f);
+    std::vector<float> weakFund(len, 0.0f);
+    for (int32_t n = 0; n < len; ++n) {
+        const float t = static_cast<float>(n) / kSr;
+        weakFund[n] = 0.08f * std::sin(kTwoPi * trueF0 * t) +
+                      0.35f * std::sin(kTwoPi * (trueF0 * 2.0f) * t) +
+                      0.22f * std::sin(kTwoPi * (trueF0 * 3.0f) * t);
+    }
+    YinPitchDetector det;
+    det.prepare(kSr, 65.0f, 1000.0f);
+    PitchEstimate est{};
+    for (int32_t off = 0; off + 128 <= len; off += 128) {
+        est = det.processBlock(weakFund.data() + off, 128);
+    }
+    EXPECT_TRUE(est.voiced, "Weak-fundamental vocal must still be detected as voiced");
+    EXPECT_TRUE(std::fabs(centsBetweenHz(est.frequencyHz, trueF0)) < 5.0f,
+                "pYIN must lock onto true G3 (196 Hz) without +12st octave error onto G4 (392 Hz), got " +
+                std::to_string(est.frequencyHz));
+}
+
+void testDynamicDeEsserAndBarkDenoiser() {
+    std::cout << "[RUN ] testDynamicDeEsserAndBarkDenoiser..." << std::endl;
+    constexpr float kSr = 48000.0f;
+    UniversalMicConditioner cond;
+    cond.prepare(kSr);
+    cond.setMicProfile(MicProfile::BuiltInPhoneMic);
+
+    // Synthesize harsh 7.5 kHz MEMS sibilant burst ("SSS")
+    const int32_t len = static_cast<int32_t>(kSr * 0.15f);
+    std::vector<float> sibilant(len, 0.0f);
+    for (int32_t n = 0; n < len; ++n) {
+        sibilant[n] = 0.45f * std::sin(kTwoPi * 7500.0f * static_cast<float>(n) / kSr);
+    }
+    cond.process(sibilant.data(), len);
+    EXPECT_TRUE(cond.getDeEsserReductionDb() > 2.5f,
+                "Split-band Dynamic De-Esser must clamp harsh 7.5 kHz sibilant burst (>2.5 dB reduction)");
+
+    // Test 24-Bark Singing-Safe Spectral Denoiser
+    BarkSpectralDenoiser denoiser;
+    denoiser.prepare(kSr);
+    denoiser.setSuppressionAmount(0.80f);
+
+    uint32_t rng = 9876543U;
+    const int32_t noiseLen = static_cast<int32_t>(kSr * 0.4f);
+    std::vector<float> hiss(noiseLen, 0.0f);
+    double inPower = 0.0;
+    for (int32_t i = 0; i < noiseLen; ++i) {
+        rng = rng * 1664525U + 1013904223U;
+        hiss[i] = (static_cast<float>(rng & 0xFFFFU) / 32768.0f - 1.0f) * 0.015f;
+        if (i > noiseLen / 2) inPower += hiss[i] * hiss[i];
+    }
+    denoiser.process(hiss.data(), noiseLen, false);
+    double outPower = 0.0;
+    for (int32_t i = noiseLen / 2; i < noiseLen; ++i) {
+        outPower += hiss[i] * hiss[i];
+    }
+    const float reductionDb = 10.0f * std::log10(static_cast<float>(inPower / std::max(outPower, 1e-12)));
+    EXPECT_TRUE(reductionDb > 4.5f,
+                "BarkSpectralDenoiser must attenuate stationary room hiss by >4.5 dB, got " +
+                std::to_string(reductionDb) + " dB");
+}
+
+void testLpcFormantPsolaAndDiatonicHarmony() {
+    std::cout << "[RUN ] testLpcFormantPsolaAndDiatonicHarmony..." << std::endl;
+    constexpr float kSr = 48000.0f;
+    PitchCorrectorPsola psola;
+    psola.prepare(kSr);
+    psola.setFormantPreserveEnabled(true);
+
+    // Shift A3 (220 Hz) up a major 3rd (+4 semitones -> C#4 = 277.18 Hz) with LPC formant preservation
+    auto inVocal = generateSyntheticVocal(kSr, 220.0f, 0.5f, 0.30f);
+    std::vector<float> outVocal(inVocal.size(), 0.0f);
+    const float ratioMajor3rd = semitonesToRatio(4.0f);
+    const float period = kSr / 220.0f;
+
+    for (size_t off = 0; off + 64 <= inVocal.size(); off += 64) {
+        psola.processBlock(inVocal.data() + off, outVocal.data() + off, 64, ratioMajor3rd, period, true);
+    }
+
+    YinPitchDetector verifier;
+    verifier.prepare(kSr, 65.0f, 1000.0f);
+    PitchEstimate est{};
+    for (size_t off = inVocal.size() / 2; off + 128 <= outVocal.size(); off += 128) {
+        est = verifier.processBlock(outVocal.data() + off, 128);
+    }
+    EXPECT_TRUE(est.voiced, "LPC-PSOLA +4st harmony output must be cleanly voiced");
+    EXPECT_TRUE(std::fabs(centsBetweenHz(est.frequencyHz, 277.18f)) < 8.0f,
+                "LPC-PSOLA +4st shift from 220Hz must hit 277.18Hz within 8 cents, got " +
+                std::to_string(est.frequencyHz));
+
+    // Verify diatonic scale interval math in C Major:
+    // Root C4 (60) +2 scale steps -> E4 (64, Major 3rd = +4 st)
+    // D4 (62) +2 scale steps -> F4 (65, Minor 3rd = +3 st!)
+    const float cToE = VocalEffectsChain::computeDiatonicIntervalRatio(60.0f, +2, 0, ScaleType::Major);
+    const float dToF = VocalEffectsChain::computeDiatonicIntervalRatio(62.0f, +2, 0, ScaleType::Major);
+    EXPECT_NEAR(cToE, semitonesToRatio(4.0f), 0.001f, "C4 diatonic +3rd in C Major must be E4 (+4 semitones)");
+    EXPECT_NEAR(dToF, semitonesToRatio(3.0f), 0.001f, "D4 diatonic +3rd in C Major must be F4 (+3 semitones)");
+}
+
+void testAutoBpmAndNonDestructiveTakeRender() {
+    std::cout << "[RUN ] testAutoBpmAndNonDestructiveTakeRender..." << std::endl;
+    constexpr float kSr = 48000.0f;
+
+    // Synthesize a 6-second 128 BPM kick/percussion beat
+    const float targetBpm = 128.0f;
+    const int32_t totalFrames = static_cast<int32_t>(kSr * 6.0f);
+    const int32_t framesPerBeat = static_cast<int32_t>(std::round(kSr * 60.0f / targetBpm));
+    std::vector<float> beatStereo(static_cast<size_t>(totalFrames * 2), 0.0f);
+    for (int32_t f = 0; f < totalFrames; ++f) {
+        const int32_t posInBeat = f % framesPerBeat;
+        float env = 0.0f;
+        if (posInBeat < 2400) {
+            env = std::exp(-static_cast<float>(posInBeat) / 550.0f);
+        }
+        const float s = env * 0.5f * std::sin(kTwoPi * 95.0f * static_cast<float>(f) / kSr);
+        beatStereo[f * 2] = s;
+        beatStereo[f * 2 + 1] = s;
+    }
+
+    const float estBpm = AutoKeyDetector::detectBpmOffline(beatStereo.data(), totalFrames, 2, kSr);
+    EXPECT_NEAR(estBpm, targetBpm, 2.0f, "Offline BPM detector must lock onto 128 BPM within +/- 2 BPM");
+
+    // Test Dual Synchronized Recording (.wav + .dry.wav) & Non-Destructive Post-Take Remix!
+    ChuneDspPipeline pipeline;
+    pipeline.prepare(kSr, 256);
+    pipeline.setMicProfile(MicProfile::ExternalUsbMic);
+    pipeline.setPreset(PresetId::ModernPop);
+
+    const std::string masterPath = "/tmp/chune_v2_master.wav";
+    const std::string dryPath    = "/tmp/chune_v2_master.dry.wav";
+    const std::string remixPath  = "/tmp/chune_v2_remixed_24bit.wav";
+
+    auto vocal = generateSyntheticVocal(kSr, 265.0f, 0.8f, 0.32f);
+    std::vector<float> dummyOut(vocal.size() * 2U, 0.0f);
+
+    EXPECT_TRUE(pipeline.startRecordingTake(masterPath, false), "Dual take recorder must start");
+    for (size_t f = 0; f + 128 <= vocal.size(); f += 128) {
+        pipeline.processFullDuplex(vocal.data() + f, 1, 128, dummyOut.data() + f * 2U, 2, 128);
+    }
+    pipeline.stopRecordingTake();
+
+    NonDestructiveRemixParams remix{};
+    remix.presetId = PresetId::LushHarmony;
+    remix.rootKey = 0;
+    remix.scaleType = ScaleType::Major;
+    remix.latencyCompensationMs = 15.0f;
+    remix.includeBackingTrack = false;
+    remix.outputBitsPerSample = 24;
+
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(dryPath, remixPath, remix),
+                "Non-destructive offline re-tune & 24-bit WAV stem export must succeed");
+
+    std::vector<float> remixedSamples;
+    int32_t outSr = 0, outCh = 0;
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(remixPath, remixedSamples, outSr, outCh),
+                "24-bit rendered WAV must read back cleanly");
+    EXPECT_TRUE(outSr == 48000 && outCh == 2 && remixedSamples.size() > 50000,
+                "24-bit rendered WAV must contain full 48kHz stereo vocal take");
+
+    std::remove(masterPath.c_str());
+    std::remove(dryPath.c_str());
+    std::remove(remixPath.c_str());
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune Native C++17 Real-Time Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v2.0 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
+    testFastFftAndSubharmonicPyin();
     testScaleQuantizerAndRetuneSpeed();
     testAutoKeyDetection();
     testUniversalPhoneMicAdaptation();
+    testDynamicDeEsserAndBarkDenoiser();
+    testLpcFormantPsolaAndDiatonicHarmony();
     testEndToEndAutoTunePipelineAndBenchmark();
     testAllSixGenrePresets();
+    testAutoBpmAndNonDestructiveTakeRender();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

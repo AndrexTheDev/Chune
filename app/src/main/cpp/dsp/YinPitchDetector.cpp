@@ -15,10 +15,8 @@ void YinPitchDetector::prepare(float sampleRate, float minFreqHz, float maxFreqH
     tauMin_ = std::max(4, static_cast<int32_t>(std::floor(decimatedRate_ / safeMaxHz)));
     tauMax_ = std::max(tauMin_ + 16, static_cast<int32_t>(std::ceil(decimatedRate_ / safeMinHz)));
 
-    // Integration window W covers ~1.5x max pitch period (~23 ms at 65 Hz -> 552 decimated samples)
-    // Total lookback needed is windowSize_ + tauMax_ (~38 ms total)
     windowSize_ = std::max(tauMax_ + 64, static_cast<int32_t>(decimatedRate_ * 0.024f));
-    hopDecimated_ = std::max(16, static_cast<int32_t>(decimatedRate_ * 0.00267f)); // ~2.67 ms hop
+    hopDecimated_ = std::max(16, static_cast<int32_t>(decimatedRate_ * 0.00267f));
 
     const int32_t requiredTotal = windowSize_ + tauMax_ + 32;
     ringSize_ = 1;
@@ -27,11 +25,21 @@ void YinPitchDetector::prepare(float sampleRate, float minFreqHz, float maxFreqH
     }
     ringMask_ = ringSize_ - 1;
 
+    // FFT size >= 2 * (W + tauMax) prevents circular wrap-around in linear cross-correlation
+    int32_t fftLen = 1;
+    while (fftLen < (windowSize_ + tauMax_ + windowSize_)) {
+        fftLen <<= 1;
+    }
+    fft_.init(fftLen);
+
     ringBuffer_.assign(static_cast<size_t>(ringSize_), 0.0f);
     analysisFrame_.assign(static_cast<size_t>(windowSize_ + tauMax_ + 4), 0.0f);
+    prefixSq_.assign(static_cast<size_t>(windowSize_ + tauMax_ + 5), 0.0f);
+    corrBuffer_.assign(static_cast<size_t>(tauMax_ + 4), 0.0f);
+    workBRe_.assign(static_cast<size_t>(fft_.size()), 0.0f);
+    workBIm_.assign(static_cast<size_t>(fft_.size()), 0.0f);
     yinBuffer_.assign(static_cast<size_t>(tauMax_ + 4), 0.0f);
 
-    // Anti-aliasing + harmonic focus low-pass at 2.2 kHz (vocals f0 <= 1 kHz; keeping 1st-3rd harmonics clean)
     preLowPass_.setLowPass(sampleRate_, std::min(2400.0f, decimatedRate_ * 0.42f), 0.707f);
     reset();
 }
@@ -45,6 +53,7 @@ void YinPitchDetector::reset() {
     samplesSinceLastHop_ = 0;
     decimateCounter_ = 0;
     medianHistory_ = {0.0f, 0.0f, 0.0f};
+    trackedMidi_ = 0.0f;
     voicedStreak_ = 0;
     unvoicedStreak_ = 0;
     latestEstimate_ = PitchEstimate{};
@@ -66,12 +75,29 @@ PitchEstimate YinPitchDetector::processBlock(const float* samples, int32_t numFr
 
             if (samplesSinceLastHop_ >= hopDecimated_) {
                 samplesSinceLastHop_ = 0;
-                latestEstimate_ = computeYin();
+                latestEstimate_ = computePyin();
             }
         }
     }
 
     return latestEstimate_;
+}
+
+float YinPitchDetector::refineTauParabolic(int32_t tau) const {
+    float refined = static_cast<float>(tau);
+    if (tau > 1 && tau < tauMax_) {
+        const float s0 = yinBuffer_[tau - 1];
+        const float s1 = yinBuffer_[tau];
+        const float s2 = yinBuffer_[tau + 1];
+        const float denom = 2.0f * (2.0f * s1 - s2 - s0);
+        if (std::fabs(denom) > 1e-9f) {
+            const float delta = (s2 - s0) / denom;
+            if (std::fabs(delta) < 1.0f) {
+                refined += delta;
+            }
+        }
+    }
+    return refined;
 }
 
 float YinPitchDetector::applyMedian3(float f0) {
@@ -91,120 +117,145 @@ float YinPitchDetector::applyMedian3(float f0) {
     return b;
 }
 
-PitchEstimate YinPitchDetector::computeYin() {
+PitchEstimate YinPitchDetector::computePyin() {
     const int32_t totalLen = windowSize_ + tauMax_;
     const int32_t startPos = writePos_ - totalLen;
 
-    float energy = 0.0f;
+    prefixSq_[0] = 0.0f;
     for (int32_t i = 0; i < totalLen; ++i) {
         const float s = ringBuffer_[(startPos + i) & ringMask_];
         analysisFrame_[i] = s;
-        if (i >= tauMax_) {
-            energy += s * s;
-        }
+        prefixSq_[i + 1] = prefixSq_[i] + s * s;
     }
 
-    const float rms = std::sqrt(energy / static_cast<float>(windowSize_));
+    const int32_t W = windowSize_;
+    const float recentEnergy = prefixSq_[totalLen] - prefixSq_[tauMax_];
+    const float rms = std::sqrt(std::max(recentEnergy, 0.0f) / static_cast<float>(W));
     if (rms < 0.0012f) { // Below -58 dBFS -> unvoiced silence
         unvoicedStreak_++;
         if (unvoicedStreak_ >= 2) {
             voicedStreak_ = 0;
+            trackedMidi_ = 0.0f;
             medianHistory_ = {0.0f, 0.0f, 0.0f};
             return PitchEstimate{0.0f, 0.0f, false};
         }
         return latestEstimate_;
     }
 
-    // Step 1 & 2: Squared Difference Function d(tau) + Cumulative Mean Normalized Difference d'(tau)
+    // Step 1: O(N log N) Wiener-Khinchin Cross-Correlation + Prefix-Sum Energy Difference
+    // Exact algebraic identity:
+    //   d(tau) = sum_{j=0}^{W-1} (x[j]^2 + x[j+tau]^2 - 2 * x[j]*x[j+tau])
+    fft_.crossCorrelateYin(
+        analysisFrame_.data(),
+        W,
+        tauMax_,
+        corrBuffer_.data(),
+        workBRe_.data(),
+        workBIm_.data());
+
     yinBuffer_[0] = 1.0f;
     float runningSum = 0.0f;
-
-    const float* __restrict x = analysisFrame_.data();
-    const int32_t W = windowSize_;
+    const float energy0 = prefixSq_[W] - prefixSq_[0];
 
     for (int32_t tau = 1; tau <= tauMax_; ++tau) {
-        float sumSq = 0.0f;
-        const float* __restrict xTau = x + tau;
-        // Compiler auto-vectorizes this tight inner loop cleanly with NEON / AVX2
-        for (int32_t j = 0; j < W; ++j) {
-            const float diff = x[j] - xTau[j];
-            sumSq += diff * diff;
-        }
-        runningSum += sumSq;
+        const float energyTau = prefixSq_[tau + W] - prefixSq_[tau];
+        const float dTau = std::max(0.0f, energy0 + energyTau - 2.0f * corrBuffer_[tau]);
+        runningSum += dTau;
         yinBuffer_[tau] = (runningSum > 1e-12f)
-            ? (sumSq * static_cast<float>(tau) / runningSum)
+            ? (dTau * static_cast<float>(tau) / runningSum)
             : 1.0f;
     }
 
-    // Step 3: Absolute Threshold Search — find first local minimum below yinThreshold_
-    int32_t tauEstimate = -1;
-    for (int32_t tau = tauMin_; tau <= tauMax_; ++tau) {
-        if (yinBuffer_[tau] < yinThreshold_) {
-            while (tau + 1 <= tauMax_ && yinBuffer_[tau + 1] < yinBuffer_[tau]) {
-                ++tau;
+    // Step 2: Probabilistic YIN (pYIN) Multi-Candidate Valley Extraction & Continuity Scoring
+    // Collect up to 6 local minima dips in CMNDF and score each candidate using:
+    //   - Beta-like probabilistic dip likelihood P(d' | voiced)
+    //   - YIN's shortest-period preference (guards against sub-harmonic f0/2 locking)
+    //   - Viterbi-style pitch trajectory transition prior from trackedMidi_ (prevents octave flips!)
+    struct Candidate {
+        int32_t tau;
+        float cmndf;
+        float score;
+    };
+    std::array<Candidate, 6> candidates{};
+    int32_t numCandidates = 0;
+
+    const float maxAcceptVal = yinThreshold_ * 1.95f;
+    for (int32_t tau = tauMin_ + 1; tau < tauMax_; ++tau) {
+        const float val = yinBuffer_[tau];
+        if (val < maxAcceptVal && val <= yinBuffer_[tau - 1] && val < yinBuffer_[tau + 1]) {
+            // Boltzmann / Beta-inspired likelihood favoring deep CMNDF valleys + first dip below yinThreshold_
+            float prob = std::exp(-val / std::max(yinThreshold_ * 0.85f, 0.04f));
+            if (val < yinThreshold_) {
+                prob += 0.35f * (1.0f - val / yinThreshold_);
             }
-            tauEstimate = tau;
-            break;
+            // Prefer shorter period (true f0) over 2*tau sub-harmonic unless 2*tau is dramatically deeper
+            prob *= (1.0f - 0.14f * (static_cast<float>(tau - tauMin_) / static_cast<float>(tauMax_ - tauMin_)));
+
+            // Pitch continuity transition prior (suppresses sudden 12-semitone octave glitches)
+            if (trackedMidi_ > 20.0f && voicedStreak_ >= 3) {
+                const float candHz = decimatedRate_ / static_cast<float>(tau);
+                const float candMidi = hzToMidi(candHz);
+                const float jumpSemitones = std::fabs(candMidi - trackedMidi_);
+                if (jumpSemitones > 9.5f && jumpSemitones < 14.5f) {
+                    // Penalize +/- 1 octave flip heavily unless current dip is near-zero
+                    prob *= 0.62f;
+                } else if (jumpSemitones <= 2.5f) {
+                    prob *= 1.12f;
+                }
+            }
+
+            if (numCandidates < static_cast<int32_t>(candidates.size())) {
+                candidates[numCandidates++] = Candidate{tau, val, prob};
+            } else {
+                // Replace weakest candidate if better
+                int32_t minIdx = 0;
+                for (int32_t c = 1; c < numCandidates; ++c) {
+                    if (candidates[c].score < candidates[minIdx].score) minIdx = c;
+                }
+                if (prob > candidates[minIdx].score) {
+                    candidates[minIdx] = Candidate{tau, val, prob};
+                }
+            }
         }
     }
 
-    // Fallback global minimum check if voice is slightly breathy (< 0.28)
-    if (tauEstimate < 0) {
-        int32_t bestTau = tauMin_;
-        float bestVal = yinBuffer_[tauMin_];
-        for (int32_t tau = tauMin_ + 1; tau <= tauMax_; ++tau) {
-            if (yinBuffer_[tau] < bestVal) {
-                bestVal = yinBuffer_[tau];
-                bestTau = tau;
-            }
-        }
-        if (bestVal < yinThreshold_ * 1.65f && bestTau > tauMin_ && bestTau < tauMax_) {
-            tauEstimate = bestTau;
-        }
-    }
-
-    if (tauEstimate < 0) {
+    if (numCandidates == 0) {
         unvoicedStreak_++;
         if (unvoicedStreak_ >= 3) {
             voicedStreak_ = 0;
+            trackedMidi_ = 0.0f;
             medianHistory_ = {0.0f, 0.0f, 0.0f};
             return PitchEstimate{0.0f, 0.0f, false};
         }
-        // Brief 1-2 hop dropout inside a vowel: hold last pitch gently with decayed confidence
         PitchEstimate held = latestEstimate_;
         held.confidence *= 0.7f;
         return held;
     }
 
-    // Step 4: Parabolic Interpolation around tauEstimate for sub-sample (< 1 cent) precision
-    float refinedTau = static_cast<float>(tauEstimate);
-    if (tauEstimate > 1 && tauEstimate < tauMax_) {
-        const float s0 = yinBuffer_[tauEstimate - 1];
-        const float s1 = yinBuffer_[tauEstimate];
-        const float s2 = yinBuffer_[tauEstimate + 1];
-        const float denom = 2.0f * (2.0f * s1 - s2 - s0);
-        if (std::fabs(denom) > 1e-9f) {
-            const float delta = (s2 - s0) / denom;
-            if (std::fabs(delta) < 1.0f) {
-                refinedTau += delta;
-            }
+    int32_t bestIdx = 0;
+    for (int32_t c = 1; c < numCandidates; ++c) {
+        if (candidates[c].score > candidates[bestIdx].score) {
+            bestIdx = c;
         }
     }
 
+    const int32_t chosenTau = candidates[bestIdx].tau;
+    const float refinedTau = refineTauParabolic(chosenTau);
     const float rawHz = decimatedRate_ / refinedTau;
-    const float aperiodicity = clampf(yinBuffer_[tauEstimate], 0.0f, 1.0f);
+    const float aperiodicity = clampf(candidates[bestIdx].cmndf, 0.0f, 1.0f);
     const float confidence = clampf(1.0f - aperiodicity, 0.0f, 1.0f);
 
     unvoicedStreak_ = 0;
     voicedStreak_++;
 
-    // Require 2 agreeing voiced hops at onset to suppress transient consonant clicks
     if (voicedStreak_ < 2) {
         medianHistory_[2] = rawHz;
+        trackedMidi_ = hzToMidi(rawHz);
         return PitchEstimate{rawHz, confidence * 0.5f, false};
     }
 
     const float smoothedHz = applyMedian3(rawHz);
+    trackedMidi_ = hzToMidi(smoothedHz);
     return PitchEstimate{smoothedHz, confidence, true};
 }
 

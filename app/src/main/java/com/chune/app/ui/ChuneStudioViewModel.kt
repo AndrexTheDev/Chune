@@ -8,45 +8,60 @@ import com.chune.app.audio.AudioEngineController
 import com.chune.app.audio.AudioRoutingMonitor
 import com.chune.app.audio.InstrumentalDecoder
 import com.chune.app.audio.NativeAudioBridge
+import com.chune.app.audio.TakeExporter
 import com.chune.app.audio.TakeRepository
+import com.chune.app.data.StudioPreferencesStore
 import com.chune.app.model.AudioRouteState
 import com.chune.app.model.BuiltInPresets
+import com.chune.app.model.ExportFormat
 import com.chune.app.model.InstrumentalTrackInfo
 import com.chune.app.model.LivePitchTelemetry
 import com.chune.app.model.MusicalKey
 import com.chune.app.model.MusicalScale
 import com.chune.app.model.RecordedTake
 import com.chune.app.model.VocalPresetUi
+import com.chune.app.service.ChuneAudioForegroundService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 data class StudioUiState(
     val hasMicPermission: Boolean = false,
     val engineRunning: Boolean = false,
     val route: AudioRouteState = AudioRouteState(),
-    val selectedPreset: VocalPresetUi = BuiltInPresets.all[0], // Trap / Hard or Modern Pop ready out of the box
+    val selectedPreset: VocalPresetUi = BuiltInPresets.all[1], // Modern Pop ready out of the box
     val autoKeyEnabled: Boolean = true,
     val selectedKey: MusicalKey = MusicalKey.C,
     val selectedScale: MusicalScale = MusicalScale.NATURAL_MINOR,
-    val retuneSpeedMs: Float = BuiltInPresets.all[0].defaultRetuneMs,
-    val reverbMix: Float = BuiltInPresets.all[0].defaultReverbMix,
+    val retuneSpeedMs: Float = BuiltInPresets.all[1].defaultRetuneMs,
+    val reverbMix: Float = BuiltInPresets.all[1].defaultReverbMix,
+    val harmonyMix: Float = BuiltInPresets.all[1].defaultHarmonyMix,
+    val denoiserEnabled: Boolean = true,
     val bypassAutoTune: Boolean = false,
     val liveMonitorEnabled: Boolean = true,
     val vocalVolume: Float = 1.0f,
     val instrumentalVolume: Float = 0.72f,
     val instrumentalTrack: InstrumentalTrackInfo? = null,
     val isDecodingInstrumental: Boolean = false,
+    val lyricsText: String = "",
+    val showLyricsPad: Boolean = false,
+    val activeOverdubTakeId: String? = null,
+    val activeOverdubTitle: String? = null,
     val statusBannerMessage: String? = null,
     val telemetry: LivePitchTelemetry = LivePitchTelemetry(),
     val pitchHistoryMidi: List<Float> = List(60) { 0f },
     val savedTakes: List<RecordedTake> = emptyList(),
     val playingTakeId: String? = null,
+    val processingTakeId: String? = null,
     val showTakesSheet: Boolean = false
 )
 
@@ -57,24 +72,52 @@ class ChuneStudioViewModel(
     private val engine: AudioEngineController = NativeAudioBridge
     private val routingMonitor = AudioRoutingMonitor(application.applicationContext)
     private val takeRepository = TakeRepository(application.applicationContext)
+    private val preferencesStore = StudioPreferencesStore(application.applicationContext)
 
-    private val _uiState = MutableStateFlow(
-        StudioUiState(
-            selectedPreset = BuiltInPresets.all[1], // Default to Modern Pop (versatile radio polish)
-            retuneSpeedMs = BuiltInPresets.all[1].defaultRetuneMs,
-            reverbMix = BuiltInPresets.all[1].defaultReverbMix
-        )
-    )
+    private val _uiState = MutableStateFlow(StudioUiState())
     val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
 
     private var telemetryJob: Job? = null
+    private var currentRecordingFile: File? = null
 
     init {
         engine.init()
-        engine.setPreset(BuiltInPresets.all[1].nativeOrdinal)
-        engine.setAutoKeyEnabled(true)
         routingMonitor.start()
         refreshSavedTakes()
+
+        // Restore persisted user studio settings on startup
+        viewModelScope.launch {
+            runCatching {
+                val saved = preferencesStore.settingsFlow.first()
+                val preset = BuiltInPresets.fromOrdinal(saved.presetOrdinal)
+                val key = MusicalKey.fromPitchClass(saved.rootKeyPitchClass)
+                val scale = MusicalScale.fromOrdinal(saved.scaleOrdinal)
+
+                engine.setPreset(preset.nativeOrdinal)
+                engine.setRetuneSpeedMs(saved.retuneSpeedMs)
+                engine.setReverbMix(saved.reverbMix)
+                engine.setHarmonyMix(saved.harmonyMix)
+                engine.setDenoiserEnabled(saved.denoiserEnabled)
+                engine.setAutoKeyEnabled(saved.autoKeyEnabled)
+                if (!saved.autoKeyEnabled) {
+                    engine.setKeyAndScale(key.pitchClass, scale.nativeOrdinal)
+                }
+
+                _uiState.update { prev ->
+                    prev.copy(
+                        selectedPreset = preset,
+                        autoKeyEnabled = saved.autoKeyEnabled,
+                        selectedKey = key,
+                        selectedScale = scale,
+                        retuneSpeedMs = saved.retuneSpeedMs,
+                        reverbMix = saved.reverbMix,
+                        harmonyMix = saved.harmonyMix,
+                        denoiserEnabled = saved.denoiserEnabled,
+                        lyricsText = saved.lyricsText
+                    )
+                }
+            }
+        }
 
         // React automatically to microphone / headphone / USB audio plug & unplug events!
         viewModelScope.launch {
@@ -102,7 +145,7 @@ class ChuneStudioViewModel(
     }
 
     fun onAppPaused() {
-        // If not actively recording a take, pause low-latency stream when app goes to background
+        // Keep low-latency recording running via Android 14/15 Foreground Service if recording a take!
         if (!_uiState.value.telemetry.isRecording) {
             telemetryJob?.cancel()
             engine.stopEngine()
@@ -118,8 +161,6 @@ class ChuneStudioViewModel(
         engine.setInputDevice(route.inputDeviceId, route.micProfile.nativeOrdinal, route.supportsUnprocessed)
         engine.setOutputDevice(route.outputDeviceId)
 
-        // Enforce mandatory Acoustic Feedback Safety Gate:
-        // Mute speaker output automatically when Phone Mic is active without headphones!
         val shouldMute = route.requiresHeadphonePrompt || !state.liveMonitorEnabled
         engine.setMonitoringMuted(shouldMute)
 
@@ -129,7 +170,6 @@ class ChuneStudioViewModel(
 
     private fun applyAudioRoute(route: AudioRouteState) {
         val current = _uiState.value
-        // If user was recording on Phone Mic and abruptly unplugged headphones, stop recording safely to prevent feedback
         if (route.requiresHeadphonePrompt && current.telemetry.isRecording) {
             stopRecordingTake()
         }
@@ -154,24 +194,36 @@ class ChuneStudioViewModel(
 
     fun selectPreset(preset: VocalPresetUi) {
         engine.setPreset(preset.nativeOrdinal)
+        engine.setBypassAutoTune(false)
         _uiState.update {
             it.copy(
                 selectedPreset = preset,
                 retuneSpeedMs = preset.defaultRetuneMs,
                 reverbMix = preset.defaultReverbMix,
+                harmonyMix = preset.defaultHarmonyMix,
                 bypassAutoTune = false
             )
         }
-        engine.setBypassAutoTune(false)
+        viewModelScope.launch {
+            preferencesStore.savePresetAndParameters(
+                preset.nativeOrdinal,
+                preset.defaultRetuneMs,
+                preset.defaultReverbMix,
+                preset.defaultHarmonyMix
+            )
+        }
     }
 
     fun setAutoKeyEnabled(enabled: Boolean) {
         engine.setAutoKeyEnabled(enabled)
+        val s = _uiState.value
         if (!enabled) {
-            val s = _uiState.value
             engine.setKeyAndScale(s.selectedKey.pitchClass, s.selectedScale.nativeOrdinal)
         }
         _uiState.update { it.copy(autoKeyEnabled = enabled) }
+        viewModelScope.launch {
+            preferencesStore.saveKeyAndScale(enabled, s.selectedKey.pitchClass, s.selectedScale.nativeOrdinal)
+        }
     }
 
     fun selectKey(key: MusicalKey) {
@@ -179,6 +231,9 @@ class ChuneStudioViewModel(
         engine.setAutoKeyEnabled(false)
         engine.setKeyAndScale(key.pitchClass, scale.nativeOrdinal)
         _uiState.update { it.copy(autoKeyEnabled = false, selectedKey = key) }
+        viewModelScope.launch {
+            preferencesStore.saveKeyAndScale(false, key.pitchClass, scale.nativeOrdinal)
+        }
     }
 
     fun selectScale(scale: MusicalScale) {
@@ -186,18 +241,57 @@ class ChuneStudioViewModel(
         engine.setAutoKeyEnabled(false)
         engine.setKeyAndScale(key.pitchClass, scale.nativeOrdinal)
         _uiState.update { it.copy(autoKeyEnabled = false, selectedScale = scale) }
+        viewModelScope.launch {
+            preferencesStore.saveKeyAndScale(false, key.pitchClass, scale.nativeOrdinal)
+        }
     }
 
     fun setRetuneSpeedMs(ms: Float) {
         val clamped = ms.coerceIn(0f, 150f)
         engine.setRetuneSpeedMs(clamped)
         _uiState.update { it.copy(retuneSpeedMs = clamped) }
+        persistMacros()
     }
 
     fun setReverbMix(mix: Float) {
         val clamped = mix.coerceIn(0f, 0.60f)
         engine.setReverbMix(clamped)
         _uiState.update { it.copy(reverbMix = clamped) }
+        persistMacros()
+    }
+
+    fun setHarmonyMix(mix: Float) {
+        val clamped = mix.coerceIn(0f, 0.60f)
+        engine.setHarmonyMix(clamped)
+        _uiState.update { it.copy(harmonyMix = clamped) }
+        persistMacros()
+    }
+
+    private fun persistMacros() {
+        val s = _uiState.value
+        viewModelScope.launch {
+            preferencesStore.saveMacroOverrides(s.retuneSpeedMs, s.reverbMix, s.harmonyMix)
+        }
+    }
+
+    fun toggleDenoiser() {
+        val next = !_uiState.value.denoiserEnabled
+        engine.setDenoiserEnabled(next)
+        _uiState.update { it.copy(denoiserEnabled = next) }
+        viewModelScope.launch {
+            preferencesStore.saveDenoiserEnabled(next)
+        }
+    }
+
+    fun toggleLyricsPad() {
+        _uiState.update { it.copy(showLyricsPad = !it.showLyricsPad) }
+    }
+
+    fun updateLyricsText(text: String) {
+        _uiState.update { it.copy(lyricsText = text) }
+        viewModelScope.launch {
+            preferencesStore.saveLyricsText(text)
+        }
     }
 
     fun toggleBypassAutoTune() {
@@ -222,7 +316,10 @@ class ChuneStudioViewModel(
     fun loadInstrumentalUri(uri: Uri) {
         viewModelScope.launch {
             _uiState.update {
-                it.copy(isDecodingInstrumental = true, statusBannerMessage = "Loading & analyzing instrumental key...")
+                it.copy(
+                    isDecodingInstrumental = true,
+                    statusBannerMessage = "Analyzing song key & BPM..."
+                )
             }
             val context = getApplication<Application>().applicationContext
             val result = InstrumentalDecoder.decodeFromUri(context, uri)
@@ -238,13 +335,15 @@ class ChuneStudioViewModel(
                     val keyLocked = keyMeta.size >= 3 && keyMeta[2] == 1
                     val detKey = if (keyLocked) MusicalKey.fromPitchClass(keyMeta[0]) else null
                     val detScale = if (keyLocked) MusicalScale.fromOrdinal(keyMeta[1]) else null
+                    val detBpm = if (keyMeta.size >= 4) keyMeta[3].coerceIn(65, 190) else 120
 
                     val info = InstrumentalTrackInfo(
                         title = decoded.title,
                         durationSec = decoded.durationSec,
                         waveformPeaks = decoded.waveformPeaks,
                         detectedKey = detKey,
-                        detectedScale = detScale
+                        detectedScale = detScale,
+                        detectedBpm = detBpm
                     )
 
                     _uiState.update { prev ->
@@ -255,9 +354,9 @@ class ChuneStudioViewModel(
                             selectedScale = detScale ?: prev.selectedScale,
                             autoKeyEnabled = if (keyLocked) false else prev.autoKeyEnabled,
                             statusBannerMessage = if (detKey != null && detScale != null) {
-                                "Auto-Locked Song Key: ${detKey.label} ${detScale.shortLabel}"
+                                "Locked Key: ${detKey.label} ${detScale.shortLabel} • $detBpm BPM"
                             } else {
-                                "Instrumental ready: ${decoded.title}"
+                                "Instrumental ready ($detBpm BPM): ${decoded.title}"
                             }
                         )
                     }
@@ -295,6 +394,37 @@ class ChuneStudioViewModel(
         engine.seekInstrumental(pos01.coerceIn(0f, 1f))
     }
 
+    fun toggleOverdubLayer(take: RecordedTake) {
+        val curId = _uiState.value.activeOverdubTakeId
+        if (curId == take.id) {
+            clearOverdubLayer()
+            return
+        }
+        takeRepository.stopPreview()
+        val ok = engine.loadOverdubReference(take.filePath)
+        if (ok) {
+            _uiState.update {
+                it.copy(
+                    activeOverdubTakeId = take.id,
+                    activeOverdubTitle = take.title,
+                    showTakesSheet = false,
+                    playingTakeId = null,
+                    statusBannerMessage = "Overdub ready: '${take.title}' will play while you record ad-libs!"
+                )
+            }
+        } else {
+            _uiState.update { it.copy(statusBannerMessage = "Could not load take for overdub") }
+        }
+        clearBannerAfterDelay()
+    }
+
+    fun clearOverdubLayer() {
+        engine.clearOverdubReference()
+        _uiState.update {
+            it.copy(activeOverdubTakeId = null, activeOverdubTitle = null)
+        }
+    }
+
     fun toggleRecordingTake() {
         val state = _uiState.value
         if (state.telemetry.isRecording) {
@@ -306,17 +436,21 @@ class ChuneStudioViewModel(
             return
         }
 
-        // Stop any take preview playback before capturing a live studio take
         takeRepository.stopPreview()
         if (!state.engineRunning) {
             startLiveAudioIfPermitted()
         }
 
         val outFile = takeRepository.createNewTakeFile()
+        currentRecordingFile = outFile
         val hasBeat = state.instrumentalTrack != null
         val syncStartBeat = hasBeat && !state.telemetry.backingPlaying
+
+        ChuneAudioForegroundService.start(getApplication())
         val started = engine.startRecording(outFile.absolutePath, syncStartBeat)
         if (!started) {
+            ChuneAudioForegroundService.stop(getApplication())
+            currentRecordingFile = null
             _uiState.update { it.copy(statusBannerMessage = "Unable to start recording") }
             clearBannerAfterDelay()
         }
@@ -324,14 +458,173 @@ class ChuneStudioViewModel(
 
     private fun stopRecordingTake() {
         engine.stopRecording()
+        ChuneAudioForegroundService.stop(getApplication())
+
+        val recFile = currentRecordingFile
+        if (recFile != null) {
+            takeRepository.writeTakeMetadata(
+                masterWavFile = recFile,
+                presetOrdinal = _uiState.value.selectedPreset.nativeOrdinal,
+                backingStartFrame = engine.getLastRecordingBackingStartFrame()
+            )
+            currentRecordingFile = null
+        }
+
         if (_uiState.value.instrumentalTrack != null) {
             engine.setInstrumentalPlaying(false)
         }
         refreshSavedTakes()
         _uiState.update {
-            it.copy(statusBannerMessage = "Take saved! Tap 'Takes' to listen or share.")
+            it.copy(statusBannerMessage = "Take + Dry Stem saved! Re-tune or export in 'Takes'.")
         }
         clearBannerAfterDelay()
+    }
+
+    fun retuneTakeWithPreset(take: RecordedTake, newPreset: VocalPresetUi) {
+        val dryPath = take.dryStemPath ?: return
+        takeRepository.stopPreview()
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    processingTakeId = take.id,
+                    playingTakeId = null,
+                    statusBannerMessage = "Re-tuning '${take.title}' with ${newPreset.title}..."
+                )
+            }
+            val s = _uiState.value
+            val ok = withContext(Dispatchers.Default) {
+                engine.renderNonDestructiveTake(
+                    dryStemPath = dryPath,
+                    outputWavPath = take.filePath,
+                    presetOrdinal = newPreset.nativeOrdinal,
+                    rootKey = s.selectedKey.pitchClass,
+                    scaleOrdinal = s.selectedScale.nativeOrdinal,
+                    retuneSpeedMs = newPreset.defaultRetuneMs,
+                    humanize = -1f,
+                    formantSemitones = -99f,
+                    harmonyMix = newPreset.defaultHarmonyMix,
+                    reverbMix = newPreset.defaultReverbMix,
+                    vocalVolume = s.vocalVolume,
+                    backingVolume = s.instrumentalVolume,
+                    backingStartFrame = take.backingStartFrame,
+                    includeBackingTrack = (s.instrumentalTrack != null),
+                    bitsPerSample = 16
+                )
+            }
+            if (ok) {
+                takeRepository.writeTakeMetadata(
+                    File(take.filePath),
+                    newPreset.nativeOrdinal,
+                    take.backingStartFrame
+                )
+                refreshSavedTakes()
+                _uiState.update {
+                    it.copy(
+                        processingTakeId = null,
+                        statusBannerMessage = "Re-rendered with '${newPreset.title}'!"
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        processingTakeId = null,
+                        statusBannerMessage = "Re-tune failed for ${take.title}"
+                    )
+                }
+            }
+            clearBannerAfterDelay()
+        }
+    }
+
+    fun exportSavedTake(take: RecordedTake, format: ExportFormat) {
+        val context = getApplication<Application>().applicationContext
+        val s = _uiState.value
+        val masterWav = File(take.filePath)
+        if (!masterWav.exists()) return
+
+        when (format) {
+            ExportFormat.WAV_16 -> {
+                takeRepository.shareExportedFile(masterWav, "audio/wav", take.title)
+            }
+
+            ExportFormat.WAV_24_STEM -> {
+                val dry = take.dryStemPath ?: return
+                viewModelScope.launch {
+                    _uiState.update { it.copy(processingTakeId = take.id) }
+                    val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+                    val out24 = File(exportsDir, "${masterWav.nameWithoutExtension}_24bit_VocalStem.wav")
+                    val ok = withContext(Dispatchers.Default) {
+                        val preset = BuiltInPresets.fromOrdinal(take.presetOrdinal)
+                        engine.renderNonDestructiveTake(
+                            dryStemPath = dry,
+                            outputWavPath = out24.absolutePath,
+                            presetOrdinal = preset.nativeOrdinal,
+                            rootKey = s.selectedKey.pitchClass,
+                            scaleOrdinal = s.selectedScale.nativeOrdinal,
+                            retuneSpeedMs = preset.defaultRetuneMs,
+                            humanize = -1f,
+                            formantSemitones = -99f,
+                            harmonyMix = preset.defaultHarmonyMix,
+                            reverbMix = preset.defaultReverbMix,
+                            vocalVolume = 1.0f,
+                            backingVolume = 0f,
+                            backingStartFrame = 0.0,
+                            includeBackingTrack = false, // Pure 24-bit studio vocal stem for DAWs!
+                            bitsPerSample = 24
+                        )
+                    }
+                    _uiState.update { it.copy(processingTakeId = null) }
+                    if (ok && out24.exists()) {
+                        takeRepository.shareExportedFile(out24, "audio/wav", "${take.title} (24-bit Stem)")
+                    }
+                }
+            }
+
+            ExportFormat.M4A_AAC -> {
+                viewModelScope.launch {
+                    _uiState.update { it.copy(processingTakeId = take.id) }
+                    val res = TakeExporter.exportToM4aAac(context, masterWav, masterWav.nameWithoutExtension)
+                    _uiState.update { it.copy(processingTakeId = null) }
+                    res.onSuccess { m4a ->
+                        takeRepository.shareExportedFile(m4a, "audio/mp4", take.title)
+                    }.onFailure { err ->
+                        _uiState.update {
+                            it.copy(statusBannerMessage = "AAC export failed: ${err.message}")
+                        }
+                        clearBannerAfterDelay()
+                    }
+                }
+            }
+
+            ExportFormat.NEON_VIDEO_MP4 -> {
+                viewModelScope.launch {
+                    _uiState.update {
+                        it.copy(
+                            processingTakeId = take.id,
+                            statusBannerMessage = "Rendering Neon Visualizer Video (.mp4)..."
+                        )
+                    }
+                    val presetTitle = BuiltInPresets.fromOrdinal(take.presetOrdinal).title
+                    val keyBadge = "${s.selectedKey.label} ${s.selectedScale.shortLabel}"
+                    val res = TakeExporter.exportNeonVisualizerMp4(
+                        context = context,
+                        wavFile = masterWav,
+                        title = masterWav.nameWithoutExtension,
+                        presetBadge = presetTitle,
+                        keyBadge = keyBadge
+                    )
+                    _uiState.update { it.copy(processingTakeId = null) }
+                    res.onSuccess { mp4 ->
+                        takeRepository.shareExportedFile(mp4, "video/mp4", "${take.title} • Chune")
+                    }.onFailure { err ->
+                        _uiState.update {
+                            it.copy(statusBannerMessage = "Video export failed: ${err.message}")
+                        }
+                        clearBannerAfterDelay()
+                    }
+                }
+            }
+        }
     }
 
     fun setShowTakesSheet(visible: Boolean) {
@@ -351,11 +644,10 @@ class ChuneStudioViewModel(
         _uiState.update { it.copy(playingTakeId = activeId) }
     }
 
-    fun shareSavedTake(take: RecordedTake) {
-        takeRepository.shareTake(take)
-    }
-
     fun deleteSavedTake(take: RecordedTake) {
+        if (_uiState.value.activeOverdubTakeId == take.id) {
+            clearOverdubLayer()
+        }
         takeRepository.deleteTake(take)
         refreshSavedTakes()
     }
@@ -396,13 +688,14 @@ class ChuneStudioViewModel(
                         pitchHistoryMidi = historyRing.toList()
                     )
                 }
-                delay(24L) // ~42 FPS smooth reactive pitch meter
+                delay(24L)
             }
         }
     }
 
     override fun onCleared() {
         telemetryJob?.cancel()
+        ChuneAudioForegroundService.stop(getApplication())
         takeRepository.stopPreview()
         routingMonitor.stop()
         engine.stopRecording()

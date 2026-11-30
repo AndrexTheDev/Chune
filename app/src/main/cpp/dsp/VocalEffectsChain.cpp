@@ -1,4 +1,5 @@
 #include "VocalEffectsChain.h"
+#include <algorithm>
 #include <cmath>
 
 namespace chune::dsp {
@@ -9,7 +10,13 @@ void VocalEffectsChain::prepare(float sampleRate) {
     compAttack_ = calcOnePoleCoeff(8.0f, sampleRate_);
     compRelease_ = calcOnePoleCoeff(110.0f, sampleRate_);
 
-    // Doubler buffer (~50 ms max delay)
+    harmonyHighShifter_.prepare(sampleRate_);
+    harmonyHighShifter_.setFormantShiftSemitones(-1.2f); // Keep +3rd harmony natural, non-chipmunk
+    harmonyLowShifter_.prepare(sampleRate_);
+    harmonyLowShifter_.setFormantShiftSemitones(1.0f);   // Keep -4th harmony clear & warm
+    harmHighScratch_.assign(4096, 0.0f);
+    harmLowScratch_.assign(4096, 0.0f);
+
     int32_t dCap = 1;
     while (dCap < static_cast<int32_t>(sampleRate_ * 0.055f)) {
         dCap <<= 1;
@@ -18,9 +25,20 @@ void VocalEffectsChain::prepare(float sampleRate) {
     doublerMask_ = dCap - 1;
     doublerWrite_ = 0;
     lfoPhase_ = 0.0f;
-    lfoInc_ = 0.85f / sampleRate_; // 0.85 Hz smooth chorus modulation
+    lfoInc_ = 0.85f / sampleRate_;
 
-    // Scale prime-ish reverb delay lengths from 44.1 kHz reference to native sampleRate_
+    // Stereo Ping-Pong Delay buffer (~1.3s max delay capacity)
+    int32_t pCap = 1;
+    while (pCap < static_cast<int32_t>(sampleRate_ * 1.25f)) {
+        pCap <<= 1;
+    }
+    pingBufL_.assign(static_cast<size_t>(pCap), 0.0f);
+    pingBufR_.assign(static_cast<size_t>(pCap), 0.0f);
+    pingMask_ = pCap - 1;
+    pingWrite_ = 0;
+    setDelayBpm(120.0f);
+    delayFeedbackLpf_.setLowPass(sampleRate_, 3600.0f, 0.707f); // Warm analog tape-echo roll-off
+
     const float scale = sampleRate_ / 44100.0f;
     constexpr int32_t kCombBase[4] = {1116, 1277, 1422, 1557};
     constexpr int32_t kAllpassBase[2] = {556, 441};
@@ -44,9 +62,15 @@ void VocalEffectsChain::reset() {
     warmthEq_.reset();
     airEq_.reset();
     reverbPreHpf_.reset();
+    delayFeedbackLpf_.reset();
     compEnv_ = 0.0f;
+    harmonyHighShifter_.reset();
+    harmonyLowShifter_.reset();
     std::fill(doublerBuf_.begin(), doublerBuf_.end(), 0.0f);
+    std::fill(pingBufL_.begin(), pingBufL_.end(), 0.0f);
+    std::fill(pingBufR_.begin(), pingBufR_.end(), 0.0f);
     doublerWrite_ = 0;
+    pingWrite_ = 0;
     lfoPhase_ = 0.0f;
     for (auto& c : combsL_) c.clear();
     for (auto& c : combsR_) c.clear();
@@ -59,6 +83,8 @@ void VocalEffectsChain::applyPresetParameters(const VocalPreset& preset) {
     airEq_.setHighShelf(sampleRate_, 6500.0f, preset.presenceAirDb, 0.707f);
     compAmount_ = clampf(preset.compressionAmount, 0.0f, 1.0f);
     doublerMix_ = clampf(preset.doublerMix, 0.0f, 0.7f);
+    harmonyMix_ = clampf(preset.harmonyMix, 0.0f, 0.65f);
+    delayMix_ = clampf(preset.delayMix, 0.0f, 0.55f);
     reverbMix_ = clampf(preset.reverbMix, 0.0f, 0.65f);
     reverbFeedback_ = clampf(0.55f + preset.reverbDecay * 0.36f, 0.50f, 0.91f);
     reverbDamp_ = 0.30f;
@@ -68,19 +94,76 @@ void VocalEffectsChain::setReverbMixOverride(float reverbMix01) {
     reverbMix_ = clampf(reverbMix01, 0.0f, 0.65f);
 }
 
+void VocalEffectsChain::setHarmonyMixOverride(float harmonyMix01) {
+    harmonyMix_ = clampf(harmonyMix01, 0.0f, 0.65f);
+}
+
+void VocalEffectsChain::setDelayBpm(float bpm) {
+    const float safeBpm = clampf(bpm, 65.0f, 190.0f);
+    // Sync to 1/2 beat (eighth note) or dotted eighth if very fast BPM
+    float delaySec = 60.0f / safeBpm * 0.5f;
+    if (delaySec < 0.21f) delaySec *= 1.5f;
+    delaySamples_ = clampf(delaySec * sampleRate_, sampleRate_ * 0.14f, static_cast<float>(pingMask_ - 64));
+}
+
+float VocalEffectsChain::computeDiatonicIntervalRatio(
+    float baseMidi,
+    int32_t scaleSteps,
+    int32_t rootKey,
+    ScaleType scale) {
+
+    if (scaleSteps == 0) return 1.0f;
+    if (scale == ScaleType::Chromatic) {
+        // Default musical minor/major 3rd (+4 st) or perfect 4th below (-5 st) when Chromatic
+        const float st = (scaleSteps > 0) ? 4.0f : -5.0f;
+        return semitonesToRatio(st);
+    }
+
+    const int32_t startNote = static_cast<int32_t>(std::round(baseMidi));
+    int32_t cur = startNote;
+    const int32_t dir = (scaleSteps > 0) ? 1 : -1;
+    int32_t remaining = std::abs(scaleSteps);
+
+    int32_t guard = 0;
+    while (remaining > 0 && guard < 24) {
+        cur += dir;
+        if (ScaleQuantizer::isNoteInScale(cur, rootKey, scale)) {
+            remaining--;
+        }
+        guard++;
+    }
+    return semitonesToRatio(static_cast<float>(cur - startNote));
+}
+
 void VocalEffectsChain::processMonoToStereo(
     const float* monoIn,
     float* outLeft,
     float* outRight,
-    int32_t numFrames) {
+    int32_t numFrames,
+    float targetMidi,
+    int32_t rootKey,
+    ScaleType scale,
+    bool voiced) {
 
     if (!monoIn || !outLeft || !outRight || numFrames <= 0) return;
 
-    const float compThreshold = 0.16f; // ~ -16 dBFS
+    // Pre-generate diatonic harmonies in block if harmonyMix_ is active
+    const bool useHarmony = (harmonyMix_ > 0.008f) && (numFrames <= static_cast<int32_t>(harmHighScratch_.size()));
+    if (useHarmony) {
+        const float periodSamples = sampleRate_ / std::max(midiToHz(targetMidi), 65.0f);
+        // Upper Diatonic 3rd (+2 scale degrees) + Lower Diatonic 4th (-2 scale degrees)
+        const float ratioUp3rd = computeDiatonicIntervalRatio(targetMidi, +2, rootKey, scale);
+        const float ratioDown4th = computeDiatonicIntervalRatio(targetMidi, -2, rootKey, scale);
+
+        harmonyHighShifter_.processBlock(monoIn, harmHighScratch_.data(), numFrames, ratioUp3rd, periodSamples, voiced);
+        harmonyLowShifter_.processBlock(monoIn, harmLowScratch_.data(), numFrames, ratioDown4th, periodSamples, voiced);
+    }
+
+    const float compThreshold = 0.16f;
     const float makeupGain = 1.0f + compAmount_ * 0.38f;
-    const float baseDelayL = sampleRate_ * 0.014f; // 14 ms left doubler tap
-    const float baseDelayR = sampleRate_ * 0.021f; // 21 ms right doubler tap
-    const float modDepth = sampleRate_ * 0.0018f;  // +/- 1.8 ms gentle micro-detune
+    const float baseDelayL = sampleRate_ * 0.014f;
+    const float baseDelayR = sampleRate_ * 0.021f;
+    const float modDepth = sampleRate_ * 0.0018f;
 
     for (int32_t i = 0; i < numFrames; ++i) {
         // 1. Tone EQ
@@ -94,7 +177,6 @@ void VocalEffectsChain::processMonoToStereo(
 
         float compGain = 1.0f;
         if (compEnv_ > compThreshold && compAmount_ > 0.01f) {
-            // Smooth 3.5:1 compression ratio scaled by compAmount_
             const float overRatio = compEnv_ / compThreshold;
             const float fullGain = std::pow(overRatio, -0.71f);
             compGain = 1.0f - compAmount_ * (1.0f - fullGain);
@@ -128,9 +210,34 @@ void VocalEffectsChain::processMonoToStereo(
         float sigL = v + doublerMix_ * 0.45f * dblL;
         float sigR = v + doublerMix_ * 0.45f * dblR;
 
-        // 4. Studio Stereo Plate Reverb
+        // 4. Blend Scale-Locked Stereo Harmonies (+3rd panned 70% Left, -4th panned 70% Right)
+        if (useHarmony) {
+            const float hUp = harmHighScratch_[i] * compGain;
+            const float hLo = harmLowScratch_[i] * compGain;
+            sigL += harmonyMix_ * (0.68f * hUp + 0.32f * hLo);
+            sigR += harmonyMix_ * (0.32f * hUp + 0.68f * hLo);
+        }
+
+        // 5. Ducked Stereo Ping-Pong Delay (automatically ducks by up to -9 dB while singing actively!)
+        if (delayMix_ > 0.005f) {
+            const int32_t readIdx = (pingWrite_ - delaySamples_) & pingMask_;
+            const float tapL = pingBufL_[readIdx];
+            const float tapR = pingBufR_[readIdx];
+
+            const float filteredCross = delayFeedbackLpf_.process(v * 0.65f + tapR * delayFeedback_);
+            pingBufL_[pingWrite_ & pingMask_] = filteredCross;
+            pingBufR_[pingWrite_ & pingMask_] = tapL * delayFeedback_;
+            pingWrite_++;
+
+            // Duck echo tail when lead vocal envelope is loud, bloom cleanly between phrases!
+            const float duckGain = 1.0f / (1.0f + compEnv_ * 6.5f);
+            sigL += tapL * delayMix_ * duckGain;
+            sigR += tapR * delayMix_ * duckGain;
+        }
+
+        // 6. Studio Stereo Plate Reverb
         if (reverbMix_ > 0.005f) {
-            const float revIn = reverbPreHpf_.process(v) * 0.032f;
+            const float revIn = reverbPreHpf_.process(0.5f * (sigL + sigR)) * 0.032f;
             float sumL = 0.0f;
             float sumR = 0.0f;
             for (size_t c = 0; c < 4; ++c) {

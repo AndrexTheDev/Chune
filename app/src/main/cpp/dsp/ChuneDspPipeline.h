@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BackingTrackPlayer.h"
+#include "BarkSpectralDenoiser.h"
 #include "PitchCorrectorPsola.h"
 #include "Presets.h"
 #include "ScaleQuantizer.h"
@@ -27,10 +28,12 @@ struct LiveTelemetrySnapshot {
     int32_t activeRootKey = 0;
     int32_t activeScaleType = 0;
     bool autoKeyLocked = false;
+    float detectedBpm = 120.0f;
 
     float inputLevelDb = -80.0f;
     float outputLevelDb = -80.0f;
     float autoGainBoostDb = 0.0f;
+    float deEsserReductionDb = 0.0f;
 
     bool backingTrackLoaded = false;
     bool backingTrackPlaying = false;
@@ -42,16 +45,35 @@ struct LiveTelemetrySnapshot {
     float recordedDurationSec = 0.0f;
 };
 
+struct NonDestructiveRemixParams {
+    PresetId presetId = PresetId::ModernPop;
+    int32_t rootKey = 0;
+    ScaleType scaleType = ScaleType::NaturalMinor;
+    float retuneSpeedMs = -1.0f;     // < 0 uses preset default
+    float humanize = -1.0f;          // < 0 uses preset default
+    float formantSemitones = -99.0f; // < -50 uses preset default
+    float harmonyMix = -1.0f;        // < 0 uses preset default
+    float reverbMix = -1.0f;         // < 0 uses preset default
+    float vocalVolume = 1.0f;
+    float backingVolume = 0.72f;
+    float bpm = 120.0f;
+    float latencyCompensationMs = 0.0f;
+    double backingStartFrame = 0.0;
+    bool includeBackingTrack = true;
+    int16_t outputBitsPerSample = 16; // 16 or 24-bit PCM WAV
+};
+
 /**
- * ChuneDspPipeline
- * Master real-time audio graph integrating:
- *   - UniversalMicConditioner (Phone Mic vs. USB Mic adaptation)
- *   - YinPitchDetector (low-latency fundamental frequency tracker)
- *   - AutoKeyDetector + ScaleQuantizer (automatic/manual key & scale snap + retune speed)
- *   - PitchCorrectorPsola (phase-aligned formant-safe vocal resynthesizer)
- *   - VocalEffectsChain (genre EQ, optical comp, stereo doubler, plate reverb)
- *   - BackingTrackPlayer (stereo instrumental accompaniment)
- *   - WavRecorder (lock-free 16-bit stereo WAV studio take recorder)
+ * ChuneDspPipeline v2.0
+ * Master real-time & non-destructive vocal studio graph integrating:
+ *   - UniversalMicConditioner (Phone Mic vs. USB Mic + Split-Band Dynamic De-Esser)
+ *   - BarkSpectralDenoiser (24-Bark Singing-Safe Spectral Noise Suppressor)
+ *   - YinPitchDetector v2 (FFT Wiener-Khinchin + Probabilistic Multi-Candidate pYIN)
+ *   - AutoKeyDetector + AutoBpm + ScaleQuantizer
+ *   - PitchCorrectorPsola v2 (GCI Epoch TD-PSOLA + 14-Pole LPC Formant Preservation)
+ *   - VocalEffectsChain v2 (EQ, Optical Comp, Scale-Locked Harmonies, Ducked Ping-Pong Delay, Plate Reverb)
+ *   - BackingTrackPlayer + Overdub Lead Layer Player
+ *   - Dual Synchronized WavRecorder (Live Stereo Master `.wav` + Non-Destructive Conditioned `.dry.wav` Stem)
  */
 class ChuneDspPipeline {
 public:
@@ -80,12 +102,23 @@ public:
     void setAutoKeyEnabled(bool enabled) { autoKeyEnabled_.store(enabled, std::memory_order_release); }
     bool isAutoKeyEnabled() const { return autoKeyEnabled_.load(std::memory_order_acquire); }
 
+    void setDenoiserEnabled(bool enabled) { denoiserEnabled_.store(enabled, std::memory_order_release); }
+    bool isDenoiserEnabled() const { return denoiserEnabled_.load(std::memory_order_acquire); }
+
     void setKeyAndScale(int32_t rootKey, ScaleType scale);
     void setRetuneSpeedMs(float retuneMs);
     void setCorrectionAmount(float amount01);
     void setHumanize(float humanize01);
+    void setFormantSemitones(float semitones);
     void setReverbMix(float reverb01);
+    void setHarmonyMix(float harmony01);
     void setVocalVolume(float gain01) { vocalVolume_.store(clampf(gain01, 0.0f, 1.8f), std::memory_order_relaxed); }
+
+    // Round-trip latency compensation (ms) applied automatically during post-take stem alignment
+    void setRoundTripLatencyMs(float latencyMs) {
+        roundTripLatencyMs_.store(clampf(latencyMs, 0.0f, 350.0f), std::memory_order_relaxed);
+    }
+    float getRoundTripLatencyMs() const { return roundTripLatencyMs_.load(std::memory_order_relaxed); }
 
     // Instrumental Backing Track API
     AutoKeyDetector::DetectedKey loadInstrumentalTrack(const float* interleavedPcm,
@@ -97,11 +130,25 @@ public:
     void setInstrumentalPlaying(bool playing);
     void seekInstrumentalNormalized(float pos01);
     void setInstrumentalVolume(float gain01);
+    float getDetectedBpm() const { return detectedBpm_.load(std::memory_order_relaxed); }
 
-    // WAV Take Recording API
+    // v2.0 Lead Vocal Overdub Layer API (play previous vocal take while recording ad-libs/doubles!)
+    bool loadOverdubReferenceWav(const std::string& wavPath);
+    void clearOverdubReference();
+    bool hasOverdubReference() const { return overdubPlayer_.hasTrack(); }
+
+    // Dual WAV Take Recording API (Master `.wav` + Non-Destructive `.dry.wav` stem)
     bool startRecordingTake(const std::string& filePath, bool syncRestartInstrumental = false);
     void stopRecordingTake();
     bool isRecordingTake() const { return recorder_.isRecording(); }
+    double getLastRecordingBackingStartFrame() const {
+        return lastRecordingBackingStartFrame_.load(std::memory_order_acquire);
+    }
+
+    // v2.0 Non-Destructive Post-Take Re-Tuning & Stem Renderer (runs offline at ~35x real-time speed!)
+    bool renderNonDestructiveTake(const std::string& dryStemWavPath,
+                                  const std::string& outputWavPath,
+                                  const NonDestructiveRemixParams& params);
 
     LiveTelemetrySnapshot getTelemetry() const;
 
@@ -112,13 +159,16 @@ private:
     int32_t maxBlockFrames_ = 2048;
 
     UniversalMicConditioner micConditioner_;
+    BarkSpectralDenoiser spectralDenoiser_;
     YinPitchDetector pitchDetector_;
     ScaleQuantizer scaleQuantizer_;
     AutoKeyDetector autoKeyDetector_;
     PitchCorrectorPsola pitchCorrector_;
     VocalEffectsChain vocalFx_;
     BackingTrackPlayer backingPlayer_;
+    BackingTrackPlayer overdubPlayer_;
     WavRecorder recorder_;
+    WavRecorder dryStemRecorder_;
 
     // Pre-allocated scratch buffers for audio callback
     std::vector<float> monoMicScratch_;
@@ -138,6 +188,7 @@ private:
     std::atomic<bool> monitorMuted_{false};
     std::atomic<bool> bypassTune_{false};
     std::atomic<bool> autoKeyEnabled_{true};
+    std::atomic<bool> denoiserEnabled_{true};
 
     std::atomic<int32_t> manualRootKey_{0};
     std::atomic<int32_t> manualScaleType_{static_cast<int32_t>(ScaleType::NaturalMinor)};
@@ -146,8 +197,14 @@ private:
     std::atomic<float> customRetuneMs_{-1.0f};
     std::atomic<float> customAmount_{-1.0f};
     std::atomic<float> customHumanize_{-1.0f};
+    std::atomic<float> customFormantSt_{-99.0f};
     std::atomic<float> customReverb_{-1.0f};
+    std::atomic<float> customHarmony_{-1.0f};
     std::atomic<float> vocalVolume_{1.0f};
+    std::atomic<float> detectedBpm_{120.0f};
+    std::atomic<bool> bpmDirty_{false};
+    std::atomic<float> roundTripLatencyMs_{14.0f};
+    std::atomic<double> lastRecordingBackingStartFrame_{0.0};
 
     // Atomic telemetry read by UI @ 60 Hz
     std::atomic<float> telDetectedHz_{0.0f};
@@ -163,6 +220,7 @@ private:
     std::atomic<float> telInputDb_{-80.0f};
     std::atomic<float> telOutputDb_{-80.0f};
     std::atomic<float> telAutoGainDb_{0.0f};
+    std::atomic<float> telDeEsserDb_{0.0f};
 };
 
 } // namespace chune::dsp

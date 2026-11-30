@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.MediaPlayer
 import androidx.core.content.FileProvider
 import com.chune.app.model.RecordedTake
+import org.json.JSONObject
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -14,9 +15,10 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * TakeRepository
- * Manages studio WAV takes recorded by Chune inside app-private filesDir/takes,
- * with instant one-tap preview playback and Android Share Sheet export.
+ * TakeRepository v2.0
+ * Manages studio WAV takes, synchronized conditioned `.dry.wav` stems, and `.meta.json`
+ * session metadata inside app-private `filesDir/takes`, supporting instant preview playback,
+ * non-destructive post-take re-tuning, and multi-format export sharing (WAV, 24-bit Stem, M4A, MP4).
  */
 class TakeRepository(private val context: Context) {
 
@@ -30,18 +32,55 @@ class TakeRepository(private val context: Context) {
         return File(takesDir, "Chune_Take_$stamp.wav")
     }
 
+    fun writeTakeMetadata(
+        masterWavFile: File,
+        presetOrdinal: Int,
+        backingStartFrame: Double
+    ) {
+        runCatching {
+            val metaFile = File(masterWavFile.parentFile, "${masterWavFile.nameWithoutExtension}.meta.json")
+            val json = JSONObject().apply {
+                put("presetOrdinal", presetOrdinal)
+                put("backingStartFrame", backingStartFrame)
+            }
+            metaFile.writeText(json.toString())
+        }
+    }
+
     fun listTakes(): List<RecordedTake> {
-        val files = takesDir.listFiles { f -> f.isFile && f.extension.equals("wav", ignoreCase = true) }
-            ?: return emptyList()
+        val files = takesDir.listFiles { f ->
+            f.isFile &&
+                f.extension.equals("wav", ignoreCase = true) &&
+                !f.name.endsWith(".dry.wav", ignoreCase = true)
+        } ?: return emptyList()
 
         return files
             .filter { it.length() > 44L }
             .sortedByDescending { it.lastModified() }
             .map { file ->
+                val dryCandidate = File(file.parentFile, "${file.nameWithoutExtension}.dry.wav")
+                val metaFile = File(file.parentFile, "${file.nameWithoutExtension}.meta.json")
+                var presetOrd = 1
+                var startFrame = 0.0
+                if (metaFile.exists()) {
+                    runCatching {
+                        val j = JSONObject(metaFile.readText())
+                        presetOrd = j.optInt("presetOrdinal", 1)
+                        startFrame = j.optDouble("backingStartFrame", 0.0)
+                    }
+                }
+
                 RecordedTake(
                     id = file.name,
                     title = file.nameWithoutExtension.replace('_', ' '),
                     filePath = file.absolutePath,
+                    dryStemPath = if (dryCandidate.exists() && dryCandidate.length() > 44L) {
+                        dryCandidate.absolutePath
+                    } else {
+                        null
+                    },
+                    backingStartFrame = startFrame,
+                    presetOrdinal = presetOrd,
                     durationSec = readWavDurationSeconds(file),
                     createdAtEpochMs = file.lastModified(),
                     sizeBytes = file.length()
@@ -53,7 +92,10 @@ class TakeRepository(private val context: Context) {
         if (currentlyPlayingId == take.id) {
             stopPreview()
         }
-        runCatching { File(take.filePath).delete() }
+        val master = File(take.filePath)
+        runCatching { master.delete() }
+        runCatching { File(master.parentFile, "${master.nameWithoutExtension}.dry.wav").delete() }
+        runCatching { File(master.parentFile, "${master.nameWithoutExtension}.meta.json").delete() }
     }
 
     fun togglePreview(take: RecordedTake, onFinished: () -> Unit): String? {
@@ -88,22 +130,20 @@ class TakeRepository(private val context: Context) {
         currentlyPlayingId = null
     }
 
-    fun shareTake(take: RecordedTake) {
-        val file = File(take.filePath)
+    fun shareExportedFile(file: File, mimeType: String, subject: String) {
         if (!file.exists()) return
-
         val uri = FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
             file
         )
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "audio/wav"
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, take.title)
+            putExtra(Intent.EXTRA_SUBJECT, subject)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(shareIntent, "Export Studio Take").apply {
+        val chooser = Intent.createChooser(shareIntent, "Export Chune Studio Take").apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)

@@ -82,6 +82,13 @@ void WavRecorder::pushStereoFrames(const float* left, const float* right, int32_
     }
 }
 
+void WavRecorder::pushMonoFrames(const float* mono, int32_t numFrames) {
+    if (!isRecording_.load(std::memory_order_acquire) || !mono || numFrames <= 0) {
+        return;
+    }
+    ringBuffer_.push(mono, static_cast<size_t>(numFrames));
+}
+
 void WavRecorder::writerThreadLoop() {
     std::vector<float> floatChunk(4096);
     std::vector<int16_t> pcm16Chunk(4096);
@@ -110,12 +117,17 @@ void WavRecorder::writerThreadLoop() {
     drainOnce();
 }
 
-void WavRecorder::writeWavHeader(std::FILE* fp, int32_t sampleRate, int16_t channels, uint32_t dataBytes) {
+void WavRecorder::writeWavHeader(
+    std::FILE* fp,
+    int32_t sampleRate,
+    int16_t channels,
+    uint32_t dataBytes,
+    uint16_t bitsPerSample) {
+
     if (!fp) return;
     const uint32_t riffSize = 36U + dataBytes;
     const uint32_t fmtChunkSize = 16U;
     const uint16_t audioFormat = 1U; // PCM
-    const uint16_t bitsPerSample = 16U;
     const uint32_t byteRate = static_cast<uint32_t>(sampleRate) * channels * (bitsPerSample / 8U);
     const uint16_t blockAlign = channels * (bitsPerSample / 8U);
 
@@ -132,6 +144,133 @@ void WavRecorder::writeWavHeader(std::FILE* fp, int32_t sampleRate, int16_t chan
     std::fwrite(&bitsPerSample, 2, 1, fp);
     std::fwrite("data", 1, 4, fp);
     std::fwrite(&dataBytes, 4, 1, fp);
+}
+
+bool WavRecorder::readMonoOrStereoWav(
+    const std::string& filePath,
+    std::vector<float>& outSamples,
+    int32_t& outSampleRate,
+    int32_t& outChannels) {
+
+    std::FILE* fp = std::fopen(filePath.c_str(), "rb");
+    if (!fp) return false;
+
+    uint8_t hdr[44];
+    if (std::fread(hdr, 1, 44, fp) != 44) {
+        std::fclose(fp);
+        return false;
+    }
+    if (std::memcmp(hdr, "RIFF", 4) != 0 || std::memcmp(hdr + 8, "WAVE", 4) != 0) {
+        std::fclose(fp);
+        return false;
+    }
+
+    uint16_t channels = 0;
+    uint32_t sampleRate = 0;
+    uint16_t bitsPerSample = 0;
+    std::memcpy(&channels, hdr + 22, 2);
+    std::memcpy(&sampleRate, hdr + 24, 4);
+    std::memcpy(&bitsPerSample, hdr + 34, 2);
+
+    if (channels < 1 || channels > 2 || sampleRate < 8000 || (bitsPerSample != 16 && bitsPerSample != 24)) {
+        std::fclose(fp);
+        return false;
+    }
+
+    // Locate "data" chunk safely in case extra chunks exist
+    std::fseek(fp, 12, SEEK_SET);
+    uint32_t dataBytes = 0;
+    while (true) {
+        char chunkId[4];
+        uint32_t chunkSize = 0;
+        if (std::fread(chunkId, 1, 4, fp) != 4 || std::fread(&chunkSize, 4, 1, fp) != 1) {
+            std::fclose(fp);
+            return false;
+        }
+        if (std::memcmp(chunkId, "data", 4) == 0) {
+            dataBytes = chunkSize;
+            break;
+        }
+        std::fseek(fp, static_cast<long>(chunkSize), SEEK_CUR);
+    }
+
+    const size_t bytesPerSample = bitsPerSample / 8U;
+    const size_t totalSamples = dataBytes / bytesPerSample;
+    outSamples.resize(totalSamples);
+
+    if (bitsPerSample == 16) {
+        std::vector<int16_t> raw(totalSamples);
+        const size_t readCount = std::fread(raw.data(), sizeof(int16_t), totalSamples, fp);
+        outSamples.resize(readCount);
+        for (size_t i = 0; i < readCount; ++i) {
+            outSamples[i] = static_cast<float>(raw[i]) / 32768.0f;
+        }
+    } else {
+        std::vector<uint8_t> raw(totalSamples * 3U);
+        const size_t readBytes = std::fread(raw.data(), 1, raw.size(), fp);
+        const size_t readSamples = readBytes / 3U;
+        outSamples.resize(readSamples);
+        for (size_t i = 0; i < readSamples; ++i) {
+            const uint32_t b0 = static_cast<uint32_t>(raw[i * 3]);
+            const uint32_t b1 = static_cast<uint32_t>(raw[i * 3 + 1]);
+            const uint32_t b2 = static_cast<uint32_t>(raw[i * 3 + 2]);
+            uint32_t u = b0 | (b1 << 8U) | (b2 << 16U);
+            if ((u & 0x800000U) != 0U) {
+                u |= 0xFF000000U; // Well-defined two's-complement 24-to-32-bit sign extension
+            }
+            int32_t s = 0;
+            std::memcpy(&s, &u, sizeof(int32_t));
+            outSamples[i] = static_cast<float>(s) / 8388608.0f;
+        }
+    }
+
+    std::fclose(fp);
+    outSampleRate = static_cast<int32_t>(sampleRate);
+    outChannels = static_cast<int32_t>(channels);
+    return !outSamples.empty();
+}
+
+bool WavRecorder::writeOfflineWav(
+    const std::string& filePath,
+    const float* interleavedSamples,
+    int32_t numFrames,
+    int32_t sampleRate,
+    int16_t channels,
+    int16_t bitsPerSample) {
+
+    if (!interleavedSamples || numFrames <= 0 || channels < 1 || sampleRate < 8000) {
+        return false;
+    }
+    const uint16_t bits = (bitsPerSample == 24) ? 24U : 16U;
+    std::FILE* fp = std::fopen(filePath.c_str(), "wb");
+    if (!fp) return false;
+
+    const size_t totalSamples = static_cast<size_t>(numFrames) * static_cast<size_t>(channels);
+    const uint32_t dataBytes = static_cast<uint32_t>(totalSamples * (bits / 8U));
+    writeWavHeader(fp, sampleRate, channels, dataBytes, bits);
+
+    if (bits == 24) {
+        std::vector<uint8_t> pcm24(totalSamples * 3U);
+        for (size_t i = 0; i < totalSamples; ++i) {
+            const float c = clampf(interleavedSamples[i], -1.0f, 1.0f);
+            const int32_t v = static_cast<int32_t>(std::lrintf(c * 8388607.0f));
+            pcm24[i * 3]     = static_cast<uint8_t>(v & 0xFF);
+            pcm24[i * 3 + 1] = static_cast<uint8_t>((v >> 8) & 0xFF);
+            pcm24[i * 3 + 2] = static_cast<uint8_t>((v >> 16) & 0xFF);
+        }
+        std::fwrite(pcm24.data(), 1, pcm24.size(), fp);
+    } else {
+        std::vector<int16_t> pcm16(totalSamples);
+        for (size_t i = 0; i < totalSamples; ++i) {
+            const float c = clampf(interleavedSamples[i], -1.0f, 1.0f);
+            pcm16[i] = static_cast<int16_t>(std::lrintf(c * 32767.0f));
+        }
+        std::fwrite(pcm16.data(), sizeof(int16_t), pcm16.size(), fp);
+    }
+
+    std::fflush(fp);
+    std::fclose(fp);
+    return true;
 }
 
 } // namespace chune::dsp

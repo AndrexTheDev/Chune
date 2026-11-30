@@ -13,13 +13,16 @@ interface AudioEngineController {
     fun setOutputDevice(deviceId: Int)
     fun setMonitoringMuted(muted: Boolean)
     fun setBypassAutoTune(bypass: Boolean)
+    fun setDenoiserEnabled(enabled: Boolean)
     fun setPreset(presetOrdinal: Int)
     fun setAutoKeyEnabled(enabled: Boolean)
     fun setKeyAndScale(rootKey: Int, scaleOrdinal: Int)
     fun setRetuneSpeedMs(retuneMs: Float)
     fun setCorrectionAmount(amount01: Float)
     fun setHumanize(humanize01: Float)
+    fun setFormantSemitones(semitones: Float)
     fun setReverbMix(reverb01: Float)
+    fun setHarmonyMix(harmony01: Float)
     fun setVocalVolume(gain01: Float)
     fun loadInstrumental(
         pcmData: FloatArray,
@@ -32,8 +35,28 @@ interface AudioEngineController {
     fun setInstrumentalPlaying(playing: Boolean)
     fun seekInstrumental(position01: Float)
     fun setInstrumentalVolume(gain01: Float)
+    fun loadOverdubReference(wavPath: String): Boolean
+    fun clearOverdubReference()
     fun startRecording(filePath: String, syncRestartInstrumental: Boolean): Boolean
+    fun getLastRecordingBackingStartFrame(): Double
     fun stopRecording()
+    fun renderNonDestructiveTake(
+        dryStemPath: String,
+        outputWavPath: String,
+        presetOrdinal: Int,
+        rootKey: Int,
+        scaleOrdinal: Int,
+        retuneSpeedMs: Float,
+        humanize: Float,
+        formantSemitones: Float,
+        harmonyMix: Float,
+        reverbMix: Float,
+        vocalVolume: Float,
+        backingVolume: Float,
+        backingStartFrame: Double,
+        includeBackingTrack: Boolean,
+        bitsPerSample: Int
+    ): Boolean
     fun pollTelemetry(): LivePitchTelemetry
 }
 
@@ -42,7 +65,7 @@ object NativeAudioBridge : AudioEngineController {
         System.loadLibrary("chune_audio")
     }
 
-    private val telemetryBuffer = FloatArray(22)
+    private val telemetryBuffer = FloatArray(26)
 
     external fun nativeInit()
     external fun nativeStartEngine(): Boolean
@@ -52,13 +75,16 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetOutputDevice(deviceId: Int)
     external fun nativeSetMonitoringMuted(muted: Boolean)
     external fun nativeSetBypassAutoTune(bypass: Boolean)
+    external fun nativeSetDenoiserEnabled(enabled: Boolean)
     external fun nativeSetPreset(presetOrdinal: Int)
     external fun nativeSetAutoKeyEnabled(enabled: Boolean)
     external fun nativeSetKeyAndScale(rootKey: Int, scaleOrdinal: Int)
     external fun nativeSetRetuneSpeedMs(retuneMs: Float)
     external fun nativeSetCorrectionAmount(amount01: Float)
     external fun nativeSetHumanize(humanize01: Float)
+    external fun nativeSetFormantSemitones(semitones: Float)
     external fun nativeSetReverbMix(reverb01: Float)
+    external fun nativeSetHarmonyMix(harmony01: Float)
     external fun nativeSetVocalVolume(gain01: Float)
     external fun nativeLoadInstrumental(
         pcmData: FloatArray,
@@ -71,8 +97,28 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetInstrumentalPlaying(playing: Boolean)
     external fun nativeSeekInstrumental(position01: Float)
     external fun nativeSetInstrumentalVolume(gain01: Float)
+    external fun nativeLoadOverdubReference(wavPath: String): Boolean
+    external fun nativeClearOverdubReference()
     external fun nativeStartRecording(filePath: String, syncRestartInstrumental: Boolean): Boolean
+    external fun nativeGetLastRecordingBackingStartFrame(): Double
     external fun nativeStopRecording()
+    external fun nativeRenderNonDestructiveTake(
+        dryStemPath: String,
+        outputWavPath: String,
+        presetOrdinal: Int,
+        rootKey: Int,
+        scaleOrdinal: Int,
+        retuneSpeedMs: Float,
+        humanize: Float,
+        formantSemitones: Float,
+        harmonyMix: Float,
+        reverbMix: Float,
+        vocalVolume: Float,
+        backingVolume: Float,
+        backingStartFrame: Double,
+        includeBackingTrack: Boolean,
+        bitsPerSample: Int
+    ): Boolean
     external fun nativePollTelemetry(outArray: FloatArray)
 
     override fun init() = nativeInit()
@@ -86,13 +132,16 @@ object NativeAudioBridge : AudioEngineController {
     override fun setOutputDevice(deviceId: Int) = nativeSetOutputDevice(deviceId)
     override fun setMonitoringMuted(muted: Boolean) = nativeSetMonitoringMuted(muted)
     override fun setBypassAutoTune(bypass: Boolean) = nativeSetBypassAutoTune(bypass)
+    override fun setDenoiserEnabled(enabled: Boolean) = nativeSetDenoiserEnabled(enabled)
     override fun setPreset(presetOrdinal: Int) = nativeSetPreset(presetOrdinal)
     override fun setAutoKeyEnabled(enabled: Boolean) = nativeSetAutoKeyEnabled(enabled)
     override fun setKeyAndScale(rootKey: Int, scaleOrdinal: Int) = nativeSetKeyAndScale(rootKey, scaleOrdinal)
     override fun setRetuneSpeedMs(retuneMs: Float) = nativeSetRetuneSpeedMs(retuneMs)
     override fun setCorrectionAmount(amount01: Float) = nativeSetCorrectionAmount(amount01)
     override fun setHumanize(humanize01: Float) = nativeSetHumanize(humanize01)
+    override fun setFormantSemitones(semitones: Float) = nativeSetFormantSemitones(semitones)
     override fun setReverbMix(reverb01: Float) = nativeSetReverbMix(reverb01)
+    override fun setHarmonyMix(harmony01: Float) = nativeSetHarmonyMix(harmony01)
     override fun setVocalVolume(gain01: Float) = nativeSetVocalVolume(gain01)
 
     override fun loadInstrumental(
@@ -107,9 +156,51 @@ object NativeAudioBridge : AudioEngineController {
     override fun setInstrumentalPlaying(playing: Boolean) = nativeSetInstrumentalPlaying(playing)
     override fun seekInstrumental(position01: Float) = nativeSeekInstrumental(position01)
     override fun setInstrumentalVolume(gain01: Float) = nativeSetInstrumentalVolume(gain01)
+
+    override fun loadOverdubReference(wavPath: String): Boolean = nativeLoadOverdubReference(wavPath)
+    override fun clearOverdubReference() = nativeClearOverdubReference()
+
     override fun startRecording(filePath: String, syncRestartInstrumental: Boolean): Boolean =
         nativeStartRecording(filePath, syncRestartInstrumental)
+
+    override fun getLastRecordingBackingStartFrame(): Double =
+        nativeGetLastRecordingBackingStartFrame()
+
     override fun stopRecording() = nativeStopRecording()
+
+    override fun renderNonDestructiveTake(
+        dryStemPath: String,
+        outputWavPath: String,
+        presetOrdinal: Int,
+        rootKey: Int,
+        scaleOrdinal: Int,
+        retuneSpeedMs: Float,
+        humanize: Float,
+        formantSemitones: Float,
+        harmonyMix: Float,
+        reverbMix: Float,
+        vocalVolume: Float,
+        backingVolume: Float,
+        backingStartFrame: Double,
+        includeBackingTrack: Boolean,
+        bitsPerSample: Int
+    ): Boolean = nativeRenderNonDestructiveTake(
+        dryStemPath,
+        outputWavPath,
+        presetOrdinal,
+        rootKey,
+        scaleOrdinal,
+        retuneSpeedMs,
+        humanize,
+        formantSemitones,
+        harmonyMix,
+        reverbMix,
+        vocalVolume,
+        backingVolume,
+        backingStartFrame,
+        includeBackingTrack,
+        bitsPerSample
+    )
 
     @Synchronized
     override fun pollTelemetry(): LivePitchTelemetry {
@@ -129,9 +220,11 @@ object NativeAudioBridge : AudioEngineController {
             activeKey = MusicalKey.fromPitchClass(telemetryBuffer[7].toInt()),
             activeScale = MusicalScale.fromOrdinal(telemetryBuffer[8].toInt()),
             autoKeyLocked = telemetryBuffer[9] > 0.5f,
+            detectedBpm = telemetryBuffer[22].coerceIn(65f, 190f),
             inputLevelDb = telemetryBuffer[10],
             outputLevelDb = telemetryBuffer[11],
             autoGainBoostDb = telemetryBuffer[12],
+            deEsserReductionDb = telemetryBuffer[23],
             backingPlaying = telemetryBuffer[14] > 0.5f,
             backingProgress = telemetryBuffer[15],
             backingPositionSec = telemetryBuffer[16],
@@ -139,7 +232,9 @@ object NativeAudioBridge : AudioEngineController {
             isRecording = telemetryBuffer[18] > 0.5f,
             recordedDurationSec = telemetryBuffer[19],
             latencyMs = telemetryBuffer[20],
-            sampleRateHz = telemetryBuffer[21].toInt().coerceAtLeast(44100)
+            sampleRateHz = telemetryBuffer[21].toInt().coerceAtLeast(44100),
+            xRunCount = telemetryBuffer[24].toInt(),
+            overdubLoaded = telemetryBuffer[25] > 0.5f
         )
     }
 }

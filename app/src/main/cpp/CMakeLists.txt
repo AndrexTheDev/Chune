@@ -13,6 +13,7 @@ add_library(chune_audio SHARED
     jni_bridge.cpp
     OboeAudioEngine.cpp
     dsp/UniversalMicConditioner.cpp
+    dsp/BarkSpectralDenoiser.cpp
     dsp/YinPitchDetector.cpp
     dsp/ScaleQuantizer.cpp
     dsp/PitchCorrectorPsola.cpp

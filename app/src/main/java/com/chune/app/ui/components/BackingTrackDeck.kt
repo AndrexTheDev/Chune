@@ -179,10 +179,11 @@ fun BackingTrackDeck(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 val keyTag = if (track.detectedKey != null && track.detectedScale != null) {
-                                    " • Key: ${track.detectedKey.label} ${track.detectedScale.shortLabel}"
+                                    " • ${track.detectedKey.label} ${track.detectedScale.shortLabel}"
                                 } else ""
+                                val bpmTag = " • ${track.detectedBpm} BPM"
                                 Text(
-                                    text = "${formatDuration(positionSec)} / ${formatDuration(track.durationSec)}$keyTag",
+                                    text = "${formatDuration(positionSec)} / ${formatDuration(track.durationSec)}$keyTag$bpmTag",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = ChuneCyberYellow
                                 )

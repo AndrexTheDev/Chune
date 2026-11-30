@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Real-time microphone capture & audio routing inspection -->
+    <!-- Real-time microphone capture, audio routing inspection & Android 14/15 Foreground Studio Service -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Optional hardware capability hints (non-blocking so APK installs on all phones/tablets) -->
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
@@ -32,7 +36,13 @@
             </intent-filter>
         </activity>
 
-        <!-- FileProvider to export/share recorded WAV studio takes cleanly to any app -->
+        <!-- Android 14/15 Typed Foreground Service keeps low-latency recording uninterrupted when screen locks -->
+        <service
+            android:name=".service.ChuneAudioForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaPlayback" />
+
+        <!-- FileProvider to export/share recorded WAV, M4A & MP4 studio takes cleanly to any app -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

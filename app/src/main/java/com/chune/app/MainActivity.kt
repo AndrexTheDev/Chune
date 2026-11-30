@@ -76,6 +76,11 @@ class MainActivity : ComponentActivity() {
                     onSelectScale = studioViewModel::selectScale,
                     onRetuneSpeedChange = studioViewModel::setRetuneSpeedMs,
                     onReverbMixChange = studioViewModel::setReverbMix,
+                    onHarmonyMixChange = studioViewModel::setHarmonyMix,
+                    onToggleDenoiser = studioViewModel::toggleDenoiser,
+                    onToggleLyricsPad = studioViewModel::toggleLyricsPad,
+                    onLyricsTextChange = studioViewModel::updateLyricsText,
+                    onClearOverdub = studioViewModel::clearOverdubLayer,
                     onToggleBypass = studioViewModel::toggleBypassAutoTune,
                     onToggleLiveMonitor = studioViewModel::toggleLiveMonitor,
                     onPickInstrumental = {
@@ -89,7 +94,9 @@ class MainActivity : ComponentActivity() {
                     onOpenTakes = { studioViewModel.setShowTakesSheet(true) },
                     onDismissTakes = { studioViewModel.setShowTakesSheet(false) },
                     onPlayTake = studioViewModel::togglePlaySavedTake,
-                    onShareTake = studioViewModel::shareSavedTake,
+                    onRetuneTake = studioViewModel::retuneTakeWithPreset,
+                    onToggleOverdubTake = studioViewModel::toggleOverdubLayer,
+                    onExportTake = studioViewModel::exportSavedTake,
                     onDeleteTake = studioViewModel::deleteSavedTake
                 )
             }

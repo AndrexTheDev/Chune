@@ -30,9 +30,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Stop
@@ -42,7 +45,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -59,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chune.app.model.BuiltInPresets
+import com.chune.app.model.ExportFormat
 import com.chune.app.model.MusicalKey
 import com.chune.app.model.MusicalScale
 import com.chune.app.model.RecordedTake
@@ -91,6 +98,11 @@ fun ChuneStudioScreen(
     onSelectScale: (MusicalScale) -> Unit,
     onRetuneSpeedChange: (Float) -> Unit,
     onReverbMixChange: (Float) -> Unit,
+    onHarmonyMixChange: (Float) -> Unit,
+    onToggleDenoiser: () -> Unit,
+    onToggleLyricsPad: () -> Unit,
+    onLyricsTextChange: (String) -> Unit,
+    onClearOverdub: () -> Unit,
     onToggleBypass: () -> Unit,
     onToggleLiveMonitor: () -> Unit,
     onPickInstrumental: () -> Unit,
@@ -102,7 +114,9 @@ fun ChuneStudioScreen(
     onOpenTakes: () -> Unit,
     onDismissTakes: () -> Unit,
     onPlayTake: (RecordedTake) -> Unit,
-    onShareTake: (RecordedTake) -> Unit,
+    onRetuneTake: (RecordedTake, VocalPresetUi) -> Unit,
+    onToggleOverdubTake: (RecordedTake) -> Unit,
+    onExportTake: (RecordedTake, ExportFormat) -> Unit,
     onDeleteTake: (RecordedTake) -> Unit
 ) {
     val verticalScroll = rememberScrollState()
@@ -166,28 +180,61 @@ fun ChuneStudioScreen(
                     }
                 }
 
-                // Saved Takes Button
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(ChuneCarbonSurface)
-                        .border(1.dp, ChuneCardBorder, RoundedCornerShape(20.dp))
-                        .clickable { onOpenTakes() }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Album,
-                        contentDescription = "Saved Takes",
-                        tint = ChuneCyberYellow,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "TAKES (${state.savedTakes.size})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ChuneTextPrimary
-                    )
+                    // Collapsible Lyrics Pad Toggle Pill
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (state.showLyricsPad) ChuneGreenGlow else ChuneCarbonSurface)
+                            .border(
+                                1.dp,
+                                if (state.showLyricsPad) ChuneNeonGreen else ChuneCardBorder,
+                                RoundedCornerShape(20.dp)
+                            )
+                            .clickable { onToggleLyricsPad() }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.EditNote,
+                            contentDescription = "Lyrics Pad",
+                            tint = ChuneNeonGreen,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "LYRICS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (state.showLyricsPad) ChuneNeonGreen else ChuneTextPrimary
+                        )
+                    }
+
+                    // Saved Takes Button
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(ChuneCarbonSurface)
+                            .border(1.dp, ChuneCardBorder, RoundedCornerShape(20.dp))
+                            .clickable { onOpenTakes() }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Album,
+                            contentDescription = "Saved Takes",
+                            tint = ChuneCyberYellow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "TAKES (${state.savedTakes.size})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextPrimary
+                        )
+                    }
                 }
             }
 
@@ -409,6 +456,75 @@ fun ChuneStudioScreen(
             }
 
             // =========================================================================
+            // 3B. ACTIVE OVERDUB LAYER BANNER + COLLAPSIBLE LYRICS PAD
+            // =========================================================================
+            if (state.activeOverdubTitle != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ChuneYellowGlow)
+                        .border(1.dp, ChuneCyberYellow, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = Icons.Default.Layers,
+                            contentDescription = "Overdub Active",
+                            tint = ChuneCyberYellow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "OVERDUB LAYER: ${state.activeOverdubTitle}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneCyberYellow,
+                            maxLines = 1
+                        )
+                    }
+                    IconButton(
+                        onClick = onClearOverdub,
+                        modifier = Modifier.size(24.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Clear Overdub",
+                            tint = ChuneCyberYellow,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = state.showLyricsPad) {
+                OutlinedTextField(
+                    value = state.lyricsText,
+                    onValueChange = onLyricsTextChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(112.dp),
+                    placeholder = {
+                        Text(
+                            text = "Type or paste your song lyrics & vocal hook notes here (saved automatically)...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ChuneTextMuted
+                        )
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = ChuneTextPrimary),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ChuneNeonGreen,
+                        unfocusedBorderColor = ChuneCardBorder,
+                        focusedContainerColor = ChuneCarbonSurface,
+                        unfocusedContainerColor = ChuneCarbonSurface,
+                        cursorColor = ChuneNeonGreen
+                    )
+                )
+            }
+
+            // =========================================================================
             // 4. CENTRAL LIVE PITCH VISUALIZER & NOTE RING
             // =========================================================================
             PitchMeterVisualizer(
@@ -560,19 +676,30 @@ fun ChuneStudioScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "VOCAL PRESETS",
+                        text = "VOCAL PRESETS (${BuiltInPresets.all.size})",
                         style = MaterialTheme.typography.labelSmall,
                         color = ChuneTextSecondary
                     )
-                    Text(
-                        text = if (state.bypassAutoTune) "TAP TO ENABLE TUNE" else "BYPASS OFF",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (state.bypassAutoTune) ChuneCyberYellow else ChuneNeonGreen,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { onToggleBypass() }
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = if (state.denoiserEnabled) "DENOISE ON" else "DENOISE OFF",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (state.denoiserEnabled) ChuneNeonGreen else ChuneTextMuted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onToggleDenoiser() }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                        Text(
+                            text = if (state.bypassAutoTune) "TAP TO TUNE" else "TUNE ACTIVE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (state.bypassAutoTune) ChuneCyberYellow else ChuneNeonGreen,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { onToggleBypass() }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(8.dp))
@@ -678,6 +805,36 @@ fun ChuneStudioScreen(
                             text = "${((state.reverbMix / 0.55f) * 100f).toInt()}%",
                             style = MaterialTheme.typography.labelSmall,
                             color = ChuneCyberYellow,
+                            modifier = Modifier.width(46.dp),
+                            textAlign = TextAlign.End
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "HARMONY",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextSecondary,
+                            modifier = Modifier.width(62.dp)
+                        )
+                        Slider(
+                            value = state.harmonyMix,
+                            onValueChange = onHarmonyMixChange,
+                            valueRange = 0f..0.55f,
+                            modifier = Modifier.weight(1f).height(26.dp),
+                            colors = SliderDefaults.colors(
+                                thumbColor = ChuneNeonGreen,
+                                activeTrackColor = ChuneCyberYellow,
+                                inactiveTrackColor = ChuneElevatedCard
+                            )
+                        )
+                        Text(
+                            text = "${((state.harmonyMix / 0.55f) * 100f).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneNeonGreen,
                             modifier = Modifier.width(46.dp),
                             textAlign = TextAlign.End
                         )
@@ -799,9 +956,13 @@ fun ChuneStudioScreen(
             TakesBottomSheet(
                 takes = state.savedTakes,
                 playingTakeId = state.playingTakeId,
+                overdubTakeId = state.activeOverdubTakeId,
+                processingTakeId = state.processingTakeId,
                 onDismiss = onDismissTakes,
                 onTogglePlay = onPlayTake,
-                onShare = onShareTake,
+                onRetuneWithPreset = onRetuneTake,
+                onToggleOverdubLayer = onToggleOverdubTake,
+                onExportTake = onExportTake,
                 onDelete = onDeleteTake
             )
         }
