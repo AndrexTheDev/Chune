@@ -1108,8 +1108,8 @@ fun ChuneStudioScreen(
                                 Locale.US,
                                 "Active Compensation: %.1f ms (%s → %s)",
                                 state.telemetry.roundTripCompMs,
-                                state.route.inputLabel,
-                                state.route.outputLabel
+                                state.route.inputDeviceName,
+                                state.route.outputDeviceName
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = ChuneTextPrimary

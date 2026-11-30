@@ -199,7 +199,7 @@ class ChuneStudioViewModel(
     }
 
     private fun routeSignature(route: AudioRouteState): String =
-        "${route.inputLabel.trim()}|${route.outputLabel.trim()}"
+        "${route.inputDeviceName.trim()}|${route.outputDeviceName.trim()}"
 
     private fun applySavedRouteCalibration(route: AudioRouteState) {
         val sig = routeSignature(route)
@@ -216,7 +216,7 @@ class ChuneStudioViewModel(
         engine.startLatencyCalibration()
         _uiState.update {
             it.copy(
-                statusBannerMessage = "Calibrating round-trip latency (~1.2s chirp) for ${route.outputLabel}..."
+                statusBannerMessage = "Calibrating round-trip latency (~1.2s chirp) for ${route.outputDeviceName}..."
             )
         }
     }
@@ -861,7 +861,7 @@ class ChuneStudioViewModel(
                                 java.util.Locale.US,
                                 "Calibrated round-trip sync: %.1f ms saved for %s",
                                 measuredMs,
-                                it.route.outputLabel
+                                it.route.outputDeviceName
                             )
                         )
                     }
