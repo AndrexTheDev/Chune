@@ -24,6 +24,7 @@ void ChuneDspPipeline::prepare(float sampleRate, int32_t maxBlockFrames) {
 
     micConditioner_.prepare(sampleRate_);
     spectralDenoiser_.prepare(sampleRate_);
+    latencyCalibrator_.prepare(sampleRate_);
     pitchDetector_.prepare(sampleRate_, 65.0f, 1000.0f);
 
     // Control rate matches sub-block hop of 64 frames (~750 Hz @ 48 kHz)
@@ -116,6 +117,10 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
         }
     }
 
+    if (inputTrimDirty_.exchange(false, std::memory_order_acq_rel)) {
+        micConditioner_.setInputGainDb(inputTrimDb_.load(std::memory_order_relaxed));
+    }
+
     if (presetDirty_.exchange(false, std::memory_order_acq_rel)) {
         const auto preset = getBuiltInPreset(
             static_cast<PresetId>(activePresetId_.load(std::memory_order_acquire)));
@@ -165,6 +170,28 @@ void ChuneDspPipeline::processFullDuplex(
     int32_t numOutputFrames) {
 
     if (!stereoOutputInterleaved || numOutputFrames <= 0 || outputChannels <= 0) {
+        return;
+    }
+
+    // Handle 1.15-second Acoustic Chirp Loopback Latency Calibration mode cleanly
+    if (latencyCalibrator_.isActive()) {
+        const int32_t monoCount = std::min(maxBlockFrames_, std::min(numInputFrames, numOutputFrames));
+        for (int32_t i = 0; i < monoCount; ++i) {
+            monoMicScratch_[i] = (micInput && inputChannels > 0) ? micInput[i * inputChannels] : 0.0f;
+        }
+        latencyCalibrator_.processCallback(
+            monoMicScratch_.data(),
+            monoCount,
+            stereoOutputInterleaved,
+            outputChannels,
+            numOutputFrames);
+        if (!latencyCalibrator_.isActive() && latencyCalibrator_.hasResult() &&
+            latencyCalibrator_.getConfidence() >= 0.25f) {
+            const float dspLookbackMs = denoiserEnabled_.load(std::memory_order_relaxed) ? 15.3f : 10.0f;
+            manualLatencyOverrideMs_.store(
+                latencyCalibrator_.getMeasuredLatencyMs() + dspLookbackMs,
+                std::memory_order_release);
+        }
         return;
     }
 

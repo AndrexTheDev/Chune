@@ -9,30 +9,33 @@ Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and 
 ## Key Features
 
 ### 1. Instant Zero-Friction & Non-Destructive Studio Flow
-- **Open & Sing Immediately:** Launches directly onto the live studio screen with automatic real-time monitoring, persistent Jetpack `DataStore` settings, a 1-tap collapsible **Lyrics Pad**, and an Android 14/15 `microphone|mediaPlayback` Foreground Service for uninterrupted recording.
+- **Open & Sing Immediately:** Launches directly onto the live studio screen with automatic real-time monitoring, persistent Jetpack `DataStore` settings (including user-saved **Custom Presets** and per-device **Acoustic Chirp Latency Calibration**), a 1-tap collapsible **Lyrics Pad**, and an Android 14/15 `microphone|mediaPlayback` Foreground Service for uninterrupted recording.
 - **Optional Instrumental Backing Track (Auto-Key + Auto-BPM):** Load any **MP3, WAV, M4A/AAC, FLAC, or OGG** instrumental song from your phone. Chune decodes it into RAM for zero-jitter playback, renders an interactive seekable waveform, **automatically detects both the song's musical Key/Scale and BPM**, and synchronizes tempo-locked delay & recording.
-- **Non-Destructive Post-Take Re-Tuning, Overdub & Multi-Format Export:** Every take captures both the live stereo mix and a synchronized conditioned `.dry.wav` vocal stem. After singing, switch between any of the **8 presets** to re-render your take non-destructively with hardware round-trip latency compensation, layer **Ad-Lib Overdubs**, or export as **16-bit WAV**, **24-bit DAW Vocal Stem**, **256 kbps AAC (`.m4a`)**, or a **720×1280 Neon Visualizer Video (`.mp4`)**!
+- **Non-Destructive Post-Take Re-Tuning, Overdub & Multi-Format Export:** Every take captures both the live stereo mix and a synchronized conditioned `.dry.wav` vocal stem. After singing, switch between any of the **10 built-in presets** to re-render your take non-destructively with sub-millisecond round-trip latency compensation, layer **Ad-Lib Overdubs**, or export as **16-bit WAV**, **24-bit DAW Vocal Stem**, **DAW Stem Bundle (`.zip`)**, **256 kbps AAC (`.m4a`)**, or a **720×1280 Neon Visualizer Video (`.mp4`)**!
 
-### 2. Universal Microphone Adaptation & USB Mic Support
-- **Automatic Hardware Routing (`AudioRoutingMonitor`):** Plug-and-play support for **External USB Microphones & USB Audio Interfaces** (`TYPE_USB_DEVICE`, `TYPE_USB_HEADSET`, `InputPreset::Unprocessed`) as well as **Wired Headset Mics** and the **Built-in Phone Microphone** (automatically preferring the primary bottom capsule).
+### 2. Universal Microphone Adaptation, USB Mic & Chirp Sync Calibration
+- **Automatic Hardware Routing (`AudioRoutingMonitor`):** Plug-and-play support for **External USB Microphones & USB Audio Interfaces** (`TYPE_USB_DEVICE`, `TYPE_USB_HEADSET`, `InputPreset::Unprocessed`) as well as **Wired Headset Mics** and the **Built-in Phone Microphone** (automatically preferring the primary bottom capsule), plus a manual `-12..+18 dB` **Mic Preamp Trim** for external audio interfaces.
+- **Matched-Filter Acoustic Chirp Calibrator (`LatencyCalibrator`):** Combines live Oboe input+output stream latency diagnostics with an optional 1-tap `1.15 s` logarithmic sine-sweep (`800 Hz → 4.2 kHz`) loopback calibrator measuring true physical DAC → Headphones → Mic → ADC round-trip delay within `< 0.5 ms`.
 - **Universal Phone Mic Conditioner v2 (`UniversalMicConditioner` + `BarkSpectralDenoiser`):** Normalizes raw microphone differences across Android OEMs automatically using a DC blocker, 85 Hz plosive/rumble Butterworth HPF, **Split-Band Dynamic Vocal De-Esser** (`> 4.8 kHz`, clamping harsh MEMS *"S/Sh"* spikes while keeping open vowels airy), **24-Bark Singing-Safe Spectral Denoiser**, hysteresis noise gate, and adaptive vocal RMS auto-leveler (`-18 dBFS` studio target).
 - **Mandatory Acoustic Feedback Guard:** When singing into the **Built-in Phone Microphone**, Chune requires **Headphones** to prevent speaker-to-microphone feedback loops. A clear status card guides the user and unlocks live monitoring **automatically in <100 ms** the moment headphones are plugged in.
 
-### 3. Real-Time C++17 Auto-Tune DSP Engine v2.0 (`libchune_audio.so`)
+### 3. Real-Time C++17 Auto-Tune DSP Engine v2.1 (`libchune_audio.so`)
 - **Sub-12 ms Low-Latency Oboe + ADPF Pipeline:** Exclusive-mode AAudio full-duplex callback with Android Dynamic Performance Framework (`setPerformanceHintEnabled(true)`), `oboe::LatencyTuner`, zero heap allocations (`~3.1%` single-core CPU @ 48 kHz!), and 16 KB ELF page alignment (Android 15/16 ready).
 - **FFT-Accelerated Probabilistic `pYIN` Pitch Tracker:** Radix-2 Wiener-Khinchin cross-correlation (`FastFft` + ARM NEON) with multi-candidate Beta-prior valley scoring and pitch continuity tracking to eliminate subharmonic octave flips.
 - **Smart Auto-Key, Auto-BPM & Scale Quantizer:** Real-time Krumhansl-Schmuckler chroma key detection + 12 root keys (`C`–`B`) and 8 scales (*Chromatic, Major, Minor, Harmonic Minor, Major/Minor Pentatonic, Blues, Dark Trap Phrygian*) with 18-cent note-boundary hysteresis.
 - **GCI Epoch TD-PSOLA + 14-Pole LPC Formant Preservation:** Glottal Closure Instant phase-locked overlap-add paired with 14-pole Levinson-Durbin Linear Predictive Coding vocal-tract envelope synthesis — keeping harmonies and large pitch jumps natural and chipmunk-free.
 
-### 4. Built-In Genre Main Presets (8 Studio Presets)
+### 4. Built-In Genre Main Presets (10 Studio Presets + Custom User Presets)
 1. **Trap / Hard** — `0 ms` instant robotic pitch snap, crisp 6.5 kHz air, tight compression, dark plate reverb (*Hip-Hop, Trap, Drill, Rage*).
 2. **Modern Pop** — `16 ms` tight radio gloss, stereo vocal doubler, upfront optical leveling (*Pop, Dance, EDM, K-Pop*).
 3. **R&B / Melodic** — `28 ms` silky glide preserving vocal runs & vibrato with lush hall space (*R&B, Soul, Afrobeats*).
 4. **Choir Harmony** — `12 ms` snap + **Scale-Locked Diatonic `+3rd` & `-4th` Vocal Harmony Stack** with LPC formant preservation.
 5. **Ad-Lib Echo** — `4 ms` crisp snap + **Vocal-Ducked BPM-Synced Stereo Ping-Pong Delay** (*Melodic Rap, Ad-Libs*).
-6. **Natural / Indie** — `65 ms` invisible pitch assistance with intimate acoustic room (*Singer-Songwriter, Rock, Ballads*).
-7. **Hyperpop** — `0 ms` hard cyber snap + `+1.8 st` bright LPC formant lift + wide stereo chorus (*Hyperpop, Digicore, Electro*).
-8. **Studio Raw** — `38 ms` clean dry vocal polish with `0%` wet space FX (*Clean Tracking, Vocals Only*).
+6. **Dark Octave** — `2 ms` hard snap + **`-12 st` Deep Sub-Octave Vocal Layer & `-2.6 st` Dark Throat Formant** (*Dark Trap, Drill*).
+7. **Lo-Fi Phone** — `8 ms` snap + **`380 Hz–3.3 kHz` Vintage Telephone Bandpass & Warm Tube Grit** (*Intros, Bridges, Lo-Fi*).
+8. **Natural / Indie** — `65 ms` invisible pitch assistance with intimate acoustic room (*Singer-Songwriter, Rock, Ballads*).
+9. **Hyperpop** — `0 ms` hard cyber snap + `+1.8 st` bright LPC formant lift + wide stereo chorus (*Hyperpop, Digicore, Electro*).
+10. **Studio Raw** — `38 ms` clean dry vocal polish with `0%` wet space FX (*Clean Tracking, Vocals Only*).
 
 ---
 

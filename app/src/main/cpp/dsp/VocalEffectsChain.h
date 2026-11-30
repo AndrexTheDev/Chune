@@ -98,11 +98,14 @@ private:
 
     float sampleRate_ = 48000.0f;
 
-    // Vocal Tone EQ
+    // Vocal Tone EQ + Lo-Fi Telephone Bandpass
     BiquadFilter warmthEq_;
     BiquadFilter airEq_;
+    BiquadFilter telHpf_;
+    BiquadFilter telLpf_;
     BiquadFilter reverbPreHpf_;
     BiquadFilter delayFeedbackLpf_;
+    float telephoneBandpass_ = 0.0f;
 
     // Optical Vocal Compressor
     float compAmount_ = 0.5f;
@@ -110,12 +113,15 @@ private:
     float compAttack_ = 0.0f;
     float compRelease_ = 0.0f;
 
-    // v2.0 Diatonic Scale-Locked Dual Harmony Voices (+3rd & -4th)
+    // v2.0 Diatonic Scale-Locked Dual Harmony Voices (+3rd & -4th) + v2.1 Sub-Octave (-12st)
     float harmonyMix_ = 0.0f;
+    float subOctaveMix_ = 0.0f;
     PitchCorrectorPsola harmonyHighShifter_;
     PitchCorrectorPsola harmonyLowShifter_;
+    PitchCorrectorPsola subOctaveShifter_;
     std::vector<float> harmHighScratch_;
     std::vector<float> harmLowScratch_;
+    std::vector<float> subOctaveScratch_;
 
     // Stereo Chorus / Vocal Doubler
     float doublerMix_ = 0.15f;

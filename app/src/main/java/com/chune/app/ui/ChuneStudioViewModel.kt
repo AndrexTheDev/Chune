@@ -13,6 +13,7 @@ import com.chune.app.audio.TakeRepository
 import com.chune.app.data.StudioPreferencesStore
 import com.chune.app.model.AudioRouteState
 import com.chune.app.model.BuiltInPresets
+import com.chune.app.model.CustomUserPreset
 import com.chune.app.model.ExportFormat
 import com.chune.app.model.InstrumentalTrackInfo
 import com.chune.app.model.LivePitchTelemetry
@@ -48,8 +49,11 @@ data class StudioUiState(
     val denoiserEnabled: Boolean = true,
     val bypassAutoTune: Boolean = false,
     val liveMonitorEnabled: Boolean = true,
+    val inputTrimDb: Float = 0.0f,
     val vocalVolume: Float = 1.0f,
     val instrumentalVolume: Float = 0.72f,
+    val customPresets: List<CustomUserPreset> = emptyList(),
+    val activeCustomPresetId: String? = null,
     val instrumentalTrack: InstrumentalTrackInfo? = null,
     val isDecodingInstrumental: Boolean = false,
     val lyricsText: String = "",
@@ -79,6 +83,8 @@ class ChuneStudioViewModel(
 
     private var telemetryJob: Job? = null
     private var currentRecordingFile: File? = null
+    private var calibratedLatencyMap: MutableMap<String, Float> = mutableMapOf()
+    private var wasCalibratingInTelemetry: Boolean = false
 
     init {
         engine.init()
@@ -102,6 +108,8 @@ class ChuneStudioViewModel(
                 if (!saved.autoKeyEnabled) {
                     engine.setKeyAndScale(key.pitchClass, scale.nativeOrdinal)
                 }
+                calibratedLatencyMap = saved.calibratedDeviceLatenciesMs.toMutableMap()
+                applySavedRouteCalibration(routingMonitor.routeState.value)
 
                 _uiState.update { prev ->
                     prev.copy(
@@ -113,7 +121,8 @@ class ChuneStudioViewModel(
                         reverbMix = saved.reverbMix,
                         harmonyMix = saved.harmonyMix,
                         denoiserEnabled = saved.denoiserEnabled,
-                        lyricsText = saved.lyricsText
+                        lyricsText = saved.lyricsText,
+                        customPresets = saved.customPresets
                     )
                 }
             }
@@ -185,7 +194,113 @@ class ChuneStudioViewModel(
                 _uiState.update { it.copy(engineRunning = started) }
             }
         }
+        applySavedRouteCalibration(route)
         _uiState.update { it.copy(route = route) }
+    }
+
+    private fun routeSignature(route: AudioRouteState): String =
+        "${route.inputDeviceName.trim()}|${route.outputDeviceName.trim()}"
+
+    private fun applySavedRouteCalibration(route: AudioRouteState) {
+        val sig = routeSignature(route)
+        val savedMs = calibratedLatencyMap[sig]
+        engine.setManualLatencyOverrideMs(savedMs ?: -1f)
+    }
+
+    fun startLatencyCalibration() {
+        val route = _uiState.value.route
+        if (!_uiState.value.engineRunning) {
+            startLiveAudioIfPermitted()
+        }
+        wasCalibratingInTelemetry = true
+        engine.startLatencyCalibration()
+        _uiState.update {
+            it.copy(
+                statusBannerMessage = "Calibrating round-trip latency (~1.2s chirp) for ${route.outputDeviceName}..."
+            )
+        }
+    }
+
+    fun resetLatencyCalibrationToAuto() {
+        val sig = routeSignature(_uiState.value.route)
+        calibratedLatencyMap.remove(sig)
+        engine.setManualLatencyOverrideMs(-1f)
+        _uiState.update {
+            it.copy(statusBannerMessage = "Latency compensation reset to automatic hardware AAudio query")
+        }
+        clearBannerAfterDelay()
+    }
+
+    fun setInputTrimDb(trimDb: Float) {
+        val clamped = trimDb.coerceIn(-12f, 18f)
+        engine.setInputTrimDb(clamped)
+        _uiState.update { it.copy(inputTrimDb = clamped) }
+    }
+
+    fun saveCurrentAsCustomPreset(customName: String) {
+        val clean = customName.trim().take(22)
+        if (clean.isEmpty()) return
+        val s = _uiState.value
+        val newPreset = CustomUserPreset(
+            id = "usr_${System.currentTimeMillis()}",
+            name = clean,
+            basePresetOrdinal = s.selectedPreset.nativeOrdinal,
+            retuneSpeedMs = s.retuneSpeedMs,
+            reverbMix = s.reverbMix,
+            harmonyMix = s.harmonyMix
+        )
+        val updated = (s.customPresets + newPreset).takeLast(12)
+        _uiState.update {
+            it.copy(
+                customPresets = updated,
+                activeCustomPresetId = newPreset.id,
+                statusBannerMessage = "Saved custom preset '${newPreset.name}'!"
+            )
+        }
+        viewModelScope.launch {
+            preferencesStore.saveCustomPresets(updated)
+        }
+        clearBannerAfterDelay()
+    }
+
+    fun selectCustomPreset(custom: CustomUserPreset) {
+        val base = BuiltInPresets.fromOrdinal(custom.basePresetOrdinal)
+        engine.setPreset(base.nativeOrdinal)
+        engine.setRetuneSpeedMs(custom.retuneSpeedMs)
+        engine.setReverbMix(custom.reverbMix)
+        engine.setHarmonyMix(custom.harmonyMix)
+        engine.setBypassAutoTune(false)
+        _uiState.update {
+            it.copy(
+                selectedPreset = base,
+                activeCustomPresetId = custom.id,
+                retuneSpeedMs = custom.retuneSpeedMs,
+                reverbMix = custom.reverbMix,
+                harmonyMix = custom.harmonyMix,
+                bypassAutoTune = false
+            )
+        }
+        viewModelScope.launch {
+            preferencesStore.savePresetAndParameters(
+                base.nativeOrdinal,
+                custom.retuneSpeedMs,
+                custom.reverbMix,
+                custom.harmonyMix
+            )
+        }
+    }
+
+    fun deleteCustomPreset(customId: String) {
+        val updated = _uiState.value.customPresets.filterNot { it.id == customId }
+        _uiState.update {
+            it.copy(
+                customPresets = updated,
+                activeCustomPresetId = if (it.activeCustomPresetId == customId) null else it.activeCustomPresetId
+            )
+        }
+        viewModelScope.launch {
+            preferencesStore.saveCustomPresets(updated)
+        }
     }
 
     fun selectInputDevice(deviceId: Int) {
@@ -198,6 +313,7 @@ class ChuneStudioViewModel(
         _uiState.update {
             it.copy(
                 selectedPreset = preset,
+                activeCustomPresetId = null,
                 retuneSpeedMs = preset.defaultRetuneMs,
                 reverbMix = preset.defaultReverbMix,
                 harmonyMix = preset.defaultHarmonyMix,
@@ -580,6 +696,65 @@ class ChuneStudioViewModel(
                 }
             }
 
+            ExportFormat.STEM_BUNDLE_ZIP -> {
+                val dryPath = take.dryStemPath ?: return
+                val dryFile = File(dryPath)
+                if (!dryFile.exists()) return
+                viewModelScope.launch {
+                    _uiState.update {
+                        it.copy(
+                            processingTakeId = take.id,
+                            statusBannerMessage = "Bundling Dry + 24-bit Tuned + Master DAW Stems (.zip)..."
+                        )
+                    }
+                    val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+                    val out24 = File(exportsDir, "${masterWav.nameWithoutExtension}_24bit_VocalStem.wav")
+                    val preset = BuiltInPresets.fromOrdinal(take.presetOrdinal)
+                    val stemOk = withContext(Dispatchers.Default) {
+                        engine.renderNonDestructiveTake(
+                            dryStemPath = dryPath,
+                            outputWavPath = out24.absolutePath,
+                            presetOrdinal = preset.nativeOrdinal,
+                            rootKey = s.selectedKey.pitchClass,
+                            scaleOrdinal = s.selectedScale.nativeOrdinal,
+                            retuneSpeedMs = preset.defaultRetuneMs,
+                            humanize = -1f,
+                            formantSemitones = -99f,
+                            harmonyMix = preset.defaultHarmonyMix,
+                            reverbMix = preset.defaultReverbMix,
+                            vocalVolume = 1.0f,
+                            backingVolume = 0f,
+                            backingStartFrame = 0.0,
+                            includeBackingTrack = false,
+                            bitsPerSample = 24
+                        )
+                    }
+                    if (!stemOk) {
+                        _uiState.update {
+                            it.copy(processingTakeId = null, statusBannerMessage = "Stem render failed")
+                        }
+                        clearBannerAfterDelay()
+                        return@launch
+                    }
+                    val zipRes = TakeExporter.exportDawStemBundleZip(
+                        context = context,
+                        titleBase = masterWav.nameWithoutExtension,
+                        masterMixWav = masterWav,
+                        dryStemWav = dryFile,
+                        tuned24BitStemWav = out24
+                    )
+                    _uiState.update { it.copy(processingTakeId = null) }
+                    zipRes.onSuccess { zip ->
+                        takeRepository.shareExportedFile(zip, "application/zip", "${take.title} • DAW Stems")
+                    }.onFailure { err ->
+                        _uiState.update {
+                            it.copy(statusBannerMessage = "ZIP bundle failed: ${err.message}")
+                        }
+                        clearBannerAfterDelay()
+                    }
+                }
+            }
+
             ExportFormat.M4A_AAC -> {
                 viewModelScope.launch {
                     _uiState.update { it.copy(processingTakeId = take.id) }
@@ -672,6 +847,29 @@ class ChuneStudioViewModel(
 
             while (isActive) {
                 val snap = engine.pollTelemetry()
+                if (wasCalibratingInTelemetry && !snap.isCalibratingLatency) {
+                    wasCalibratingInTelemetry = false
+                    val measuredMs = snap.roundTripCompMs
+                    val sig = routeSignature(_uiState.value.route)
+                    calibratedLatencyMap[sig] = measuredMs
+                    viewModelScope.launch {
+                        preferencesStore.saveCalibratedDeviceLatency(sig, measuredMs)
+                    }
+                    _uiState.update {
+                        it.copy(
+                            statusBannerMessage = String.format(
+                                java.util.Locale.US,
+                                "Calibrated round-trip sync: %.1f ms saved for %s",
+                                measuredMs,
+                                it.route.outputDeviceName
+                            )
+                        )
+                    }
+                    clearBannerAfterDelay()
+                } else if (snap.isCalibratingLatency) {
+                    wasCalibratingInTelemetry = true
+                }
+
                 val midiPoint = if (snap.isVoiced && snap.detectedHz > 45f) {
                     (69f + 12f * (kotlin.math.ln(snap.detectedHz / 440f) / kotlin.math.ln(2f)))
                 } else {

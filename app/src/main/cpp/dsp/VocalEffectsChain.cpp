@@ -14,8 +14,14 @@ void VocalEffectsChain::prepare(float sampleRate) {
     harmonyHighShifter_.setFormantShiftSemitones(-1.2f); // Keep +3rd harmony natural, non-chipmunk
     harmonyLowShifter_.prepare(sampleRate_);
     harmonyLowShifter_.setFormantShiftSemitones(1.0f);   // Keep -4th harmony clear & warm
+    subOctaveShifter_.prepare(sampleRate_);
+    subOctaveShifter_.setFormantShiftSemitones(-2.4f);   // Deep resonant chest sub-octave
     harmHighScratch_.assign(4096, 0.0f);
     harmLowScratch_.assign(4096, 0.0f);
+    subOctaveScratch_.assign(4096, 0.0f);
+
+    telHpf_.setHighPass(sampleRate_, 380.0f, 0.90f);
+    telLpf_.setLowPass(sampleRate_, 3300.0f, 0.90f);
 
     int32_t dCap = 1;
     while (dCap < static_cast<int32_t>(sampleRate_ * 0.055f)) {
@@ -61,11 +67,14 @@ void VocalEffectsChain::prepare(float sampleRate) {
 void VocalEffectsChain::reset() {
     warmthEq_.reset();
     airEq_.reset();
+    telHpf_.reset();
+    telLpf_.reset();
     reverbPreHpf_.reset();
     delayFeedbackLpf_.reset();
     compEnv_ = 0.0f;
     harmonyHighShifter_.reset();
     harmonyLowShifter_.reset();
+    subOctaveShifter_.reset();
     std::fill(doublerBuf_.begin(), doublerBuf_.end(), 0.0f);
     std::fill(pingBufL_.begin(), pingBufL_.end(), 0.0f);
     std::fill(pingBufR_.begin(), pingBufR_.end(), 0.0f);
@@ -84,6 +93,8 @@ void VocalEffectsChain::applyPresetParameters(const VocalPreset& preset) {
     compAmount_ = clampf(preset.compressionAmount, 0.0f, 1.0f);
     doublerMix_ = clampf(preset.doublerMix, 0.0f, 0.7f);
     harmonyMix_ = clampf(preset.harmonyMix, 0.0f, 0.65f);
+    subOctaveMix_ = clampf(preset.subOctaveMix, 0.0f, 0.65f);
+    telephoneBandpass_ = clampf(preset.telephoneBandpass, 0.0f, 1.0f);
     delayMix_ = clampf(preset.delayMix, 0.0f, 0.55f);
     reverbMix_ = clampf(preset.reverbMix, 0.0f, 0.65f);
     reverbFeedback_ = clampf(0.55f + preset.reverbDecay * 0.36f, 0.50f, 0.91f);
@@ -147,16 +158,19 @@ void VocalEffectsChain::processMonoToStereo(
 
     if (!monoIn || !outLeft || !outRight || numFrames <= 0) return;
 
-    // Pre-generate diatonic harmonies in block if harmonyMix_ is active
+    const float periodSamples = sampleRate_ / std::max(midiToHz(targetMidi), 65.0f);
     const bool useHarmony = (harmonyMix_ > 0.008f) && (numFrames <= static_cast<int32_t>(harmHighScratch_.size()));
     if (useHarmony) {
-        const float periodSamples = sampleRate_ / std::max(midiToHz(targetMidi), 65.0f);
-        // Upper Diatonic 3rd (+2 scale degrees) + Lower Diatonic 4th (-2 scale degrees)
         const float ratioUp3rd = computeDiatonicIntervalRatio(targetMidi, +2, rootKey, scale);
         const float ratioDown4th = computeDiatonicIntervalRatio(targetMidi, -2, rootKey, scale);
 
         harmonyHighShifter_.processBlock(monoIn, harmHighScratch_.data(), numFrames, ratioUp3rd, periodSamples, voiced);
         harmonyLowShifter_.processBlock(monoIn, harmLowScratch_.data(), numFrames, ratioDown4th, periodSamples, voiced);
+    }
+
+    const bool useSubOctave = (subOctaveMix_ > 0.008f) && (numFrames <= static_cast<int32_t>(subOctaveScratch_.size()));
+    if (useSubOctave) {
+        subOctaveShifter_.processBlock(monoIn, subOctaveScratch_.data(), numFrames, 0.5f, periodSamples, voiced);
     }
 
     const float compThreshold = 0.16f;
@@ -166,9 +180,14 @@ void VocalEffectsChain::processMonoToStereo(
     const float modDepth = sampleRate_ * 0.0018f;
 
     for (int32_t i = 0; i < numFrames; ++i) {
-        // 1. Tone EQ
+        // 1. Tone EQ + Optional Vintage Lo-Fi Telephone Bandpass + Warm Tube Drive
         float v = warmthEq_.process(monoIn[i]);
         v = airEq_.process(v);
+        if (telephoneBandpass_ > 0.01f) {
+            const float band = telLpf_.process(telHpf_.process(v));
+            const float grit = std::tanh(band * 2.35f) * 0.86f;
+            v = v * (1.0f - telephoneBandpass_) + grit * telephoneBandpass_;
+        }
 
         // 2. Optical Vocal Compressor
         const float absV = std::fabs(v);
@@ -210,12 +229,17 @@ void VocalEffectsChain::processMonoToStereo(
         float sigL = v + doublerMix_ * 0.45f * dblL;
         float sigR = v + doublerMix_ * 0.45f * dblR;
 
-        // 4. Blend Scale-Locked Stereo Harmonies (+3rd panned 70% Left, -4th panned 70% Right)
+        // 4. Blend Scale-Locked Stereo Harmonies (+3rd Left / -4th Right) + Centered Sub-Octave (-12st)
         if (useHarmony) {
             const float hUp = harmHighScratch_[i] * compGain;
             const float hLo = harmLowScratch_[i] * compGain;
             sigL += harmonyMix_ * (0.68f * hUp + 0.32f * hLo);
             sigR += harmonyMix_ * (0.32f * hUp + 0.68f * hLo);
+        }
+        if (useSubOctave) {
+            const float sub = subOctaveScratch_[i] * compGain * subOctaveMix_;
+            sigL += sub;
+            sigR += sub;
         }
 
         // 5. Ducked Stereo Ping-Pong Delay (automatically ducks by up to -9 dB while singing actively!)

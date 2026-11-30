@@ -173,6 +173,29 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetVocalVolume(
     getOrCreateEngine()->dsp().setVocalVolume(gain01);
 }
 
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetInputTrimDb(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat trimDb) {
+    getOrCreateEngine()->dsp().setInputTrimDb(trimDb);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeStartLatencyCalibration(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/) {
+    getOrCreateEngine()->dsp().startChirpLatencyCalibration();
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetManualLatencyOverrideMs(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat latencyMs) {
+    getOrCreateEngine()->dsp().setManualLatencyOverrideMs(latencyMs);
+}
+
 JNIEXPORT jintArray JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeLoadInstrumental(
     JNIEnv* env,
@@ -375,13 +398,13 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     jobject /*thiz*/,
     jfloatArray outArray) {
 
-    if (outArray == nullptr || env->GetArrayLength(outArray) < 26) return;
+    if (outArray == nullptr || env->GetArrayLength(outArray) < 28) return;
 
     auto* engine = getOrCreateEngine();
     engine->pollHardwareDiagnostics();
     const auto snap = engine->dsp().getTelemetry();
 
-    jfloat packed[26];
+    jfloat packed[28];
     packed[0] = snap.detectedHz;
     packed[1] = snap.targetMidi;
     packed[2] = snap.centsError;
@@ -408,8 +431,10 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     packed[23] = snap.deEsserReductionDb;
     packed[24] = static_cast<jfloat>(engine->getXRunCount());
     packed[25] = engine->dsp().hasOverdubReference() ? 1.0f : 0.0f;
+    packed[26] = engine->dsp().isCalibratingLatency() ? 1.0f : 0.0f;
+    packed[27] = engine->dsp().getRoundTripLatencyMs();
 
-    env->SetFloatArrayRegion(outArray, 0, 26, packed);
+    env->SetFloatArrayRegion(outArray, 0, 28, packed);
 }
 
 } // extern "C"

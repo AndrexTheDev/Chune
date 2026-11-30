@@ -269,6 +269,13 @@ fun TakesBottomSheet(
                                         icon = Icons.Default.Share,
                                         onClick = { onExportTake(take, ExportFormat.WAV_24_STEM) }
                                     )
+                                    ActionChipPill(
+                                        label = "STEMS .ZIP",
+                                        active = false,
+                                        accentYellow = true,
+                                        icon = Icons.Default.Share,
+                                        onClick = { onExportTake(take, ExportFormat.STEM_BUNDLE_ZIP) }
+                                    )
                                 }
                             }
 

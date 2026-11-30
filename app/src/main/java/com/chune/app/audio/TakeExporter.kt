@@ -8,10 +8,14 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -49,6 +53,43 @@ object TakeExporter {
                 outM4a
             }
         }
+
+    suspend fun exportDawStemBundleZip(
+        context: Context,
+        titleBase: String,
+        masterMixWav: File,
+        dryStemWav: File,
+        tuned24BitStemWav: File
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val cleanName = titleBase.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            val outZip = File(exportsDir, "${cleanName}_DAW_Stems.zip")
+            if (outZip.exists()) outZip.delete()
+
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(outZip))).use { zos ->
+                val entries = listOf(
+                    "01_${cleanName}_Dry_Vocal.wav" to dryStemWav,
+                    "02_${cleanName}_Tuned_Vocal_24bit.wav" to tuned24BitStemWav,
+                    "03_${cleanName}_Master_Mix.wav" to masterMixWav
+                )
+                val buffer = ByteArray(16384)
+                for ((entryName, srcFile) in entries) {
+                    if (!srcFile.exists()) continue
+                    zos.putNextEntry(ZipEntry(entryName))
+                    srcFile.inputStream().use { input ->
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n <= 0) break
+                            zos.write(buffer, 0, n)
+                        }
+                    }
+                    zos.closeEntry()
+                }
+            }
+            outZip
+        }
+    }
 
     suspend fun exportNeonVisualizerMp4(
         context: Context,
