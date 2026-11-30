@@ -1,0 +1,348 @@
+#include "dsp/ChuneDspPipeline.h"
+#include "dsp/DspMath.h"
+#include "dsp/PitchCorrectorPsola.h"
+#include "dsp/Presets.h"
+#include "dsp/ScaleQuantizer.h"
+#include "dsp/UniversalMicConditioner.h"
+#include "dsp/YinPitchDetector.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+
+using namespace chune::dsp;
+
+namespace {
+
+int gFailures = 0;
+
+#define EXPECT_TRUE(cond, msg)                                                              \
+    do {                                                                                    \
+        if (!(cond)) {                                                                      \
+            std::cerr << "[FAIL] " << __FUNCTION__ << ":" << __LINE__ << " -> " << (msg)    \
+                      << "\n";                                                              \
+            gFailures++;                                                                    \
+        }                                                                                   \
+    } while (0)
+
+#define EXPECT_NEAR(actual, expected, tol, msg)                                             \
+    do {                                                                                    \
+        const double _a = static_cast<double>(actual);                                      \
+        const double _e = static_cast<double>(expected);                                    \
+        const double _t = static_cast<double>(tol);                                         \
+        if (std::fabs(_a - _e) > _t) {                                                      \
+            std::cerr << "[FAIL] " << __FUNCTION__ << ":" << __LINE__ << " -> " << (msg)    \
+                      << " (actual=" << _a << ", expected=" << _e << ", tol=" << _t << ")\n"; \
+            gFailures++;                                                                    \
+        }                                                                                   \
+    } while (0)
+
+// Generates a realistic synthetic glottal human vowel waveform (fundamental + 6 formant-shaped harmonics)
+std::vector<float> generateSyntheticVocal(float sampleRate, float f0Hz, float durationSec, float amplitude = 0.25f) {
+    const int32_t totalSamples = static_cast<int32_t>(sampleRate * durationSec);
+    std::vector<float> signal(static_cast<size_t>(totalSamples), 0.0f);
+
+    double phase = 0.0;
+    const double phaseInc = static_cast<double>(kTwoPi) * static_cast<double>(f0Hz) / static_cast<double>(sampleRate);
+
+    for (int32_t n = 0; n < totalSamples; ++n) {
+        // Rich harmonic series shaped like an open "Ah" vocal formant (~730 Hz, ~1100 Hz)
+        float sample = 0.0f;
+        const float weights[6] = {1.0f, 0.72f, 0.50f, 0.32f, 0.18f, 0.09f};
+        for (int h = 1; h <= 6; ++h) {
+            if (f0Hz * static_cast<float>(h) < sampleRate * 0.45f) {
+                sample += weights[h - 1] * static_cast<float>(std::sin(phase * h));
+            }
+        }
+        phase += phaseInc;
+        if (phase >= kTwoPi) phase -= kTwoPi;
+        signal[n] = sample * amplitude * 0.48f;
+    }
+    return signal;
+}
+
+void testYinPitchAccuracy() {
+    std::cout << "[RUN ] testYinPitchAccuracy..." << std::endl;
+    constexpr float kSr = 48000.0f;
+    YinPitchDetector detector;
+    detector.prepare(kSr, 65.0f, 1000.0f);
+
+    const float testFrequencies[] = {82.41f, 110.0f, 146.83f, 220.0f, 261.63f, 329.63f, 440.0f, 587.33f, 783.99f};
+    for (float targetHz : testFrequencies) {
+        detector.reset();
+        auto vocal = generateSyntheticVocal(kSr, targetHz, 0.20f, 0.30f);
+
+        PitchEstimate est{};
+        for (size_t offset = 0; offset + 128 <= vocal.size(); offset += 128) {
+            est = detector.processBlock(vocal.data() + offset, 128);
+        }
+
+        const float errCents = std::fabs(centsBetweenHz(est.frequencyHz, targetHz));
+        EXPECT_TRUE(est.voiced, "Expected voiced detection for synthetic glottal vowel");
+        EXPECT_TRUE(est.confidence > 0.80f, "Expected high confidence (>0.80) on clean harmonic vowel");
+        EXPECT_TRUE(errCents < 2.5f,
+                    "YIN pitch accuracy must be within 2.5 cents for f0=" + std::to_string(targetHz) +
+                    " Hz, got=" + std::to_string(est.frequencyHz) + " (" + std::to_string(errCents) + " cents)");
+    }
+
+    // Test unvoiced white noise sibilant rejection ("sss")
+    detector.reset();
+    uint32_t rng = 1234567U;
+    std::vector<float> noise(4800, 0.0f);
+    for (float& s : noise) {
+        rng = rng * 1664525U + 1013904223U;
+        s = (static_cast<float>(rng & 0xFFFFU) / 32768.0f - 1.0f) * 0.15f;
+    }
+    PitchEstimate noiseEst{};
+    for (size_t offset = 0; offset + 128 <= noise.size(); offset += 128) {
+        noiseEst = detector.processBlock(noise.data() + offset, 128);
+    }
+    EXPECT_TRUE(!noiseEst.voiced, "Unvoiced broadband sibilant noise must NOT trigger voiced pitch snap");
+}
+
+void testScaleQuantizerAndRetuneSpeed() {
+    std::cout << "[RUN ] testScaleQuantizerAndRetuneSpeed..." << std::endl;
+    ScaleQuantizer quantizer;
+    quantizer.prepare(375.0f); // 48kHz / 128 hop
+    quantizer.setRootKey(0);   // C
+    quantizer.setScaleType(ScaleType::Major); // C, D, E, F, G, A, B
+    quantizer.setRetuneSpeedMs(0.0f);         // Hard 0ms snap
+    quantizer.setHumanize(0.0f);
+    quantizer.setCorrectionAmount(1.0f);
+
+    // Sing slightly sharp of A4 (448.5 Hz ~ +33 cents) -> must snap immediately to A4 (MIDI 69 = 440 Hz)
+    auto res = quantizer.update(448.5f, true, 0.95f);
+    EXPECT_NEAR(res.targetMidi, 69.0f, 0.01f, "448.5 Hz in C Major must snap to MIDI 69 (A4)");
+    EXPECT_NEAR(res.smoothedTargetMidi, 69.0f, 0.01f, "At 0ms retune speed, smoothed target must snap in 1 frame");
+    const float correctedHz = 448.5f * res.pitchRatio;
+    EXPECT_NEAR(correctedHz, 440.0f, 0.25f, "Pitch ratio * 448.5 Hz must equal 440.0 Hz");
+
+    // Sing F#4 (MIDI 66 = 369.99 Hz, out-of-scale in C Major) slightly below midpoint (MIDI 65.8 = 365.7 Hz) -> F4 (65)
+    quantizer.reset();
+    auto resOutScale = quantizer.update(365.7f, true, 0.95f);
+    EXPECT_NEAR(resOutScale.targetMidi, 65.0f, 0.01f, "Out-of-scale F#-ish note must snap to F4 (MIDI 65) in C Major");
+
+    // Verify 18-cent hysteresis prevents boundary chatter when drifting slightly across 65.5 -> 65.58
+    auto resHyst = quantizer.update(midiToHz(65.58f), true, 0.95f);
+    EXPECT_NEAR(resHyst.targetMidi, 65.0f, 0.01f, "Hysteresis must hold F4 (65) against small 8-cent boundary wobble");
+
+    // Move decisively to G4 (MIDI 66.85) -> must transition to G4 (MIDI 67)
+    auto resJump = quantizer.update(midiToHz(66.85f), true, 0.95f);
+    EXPECT_NEAR(resJump.targetMidi, 67.0f, 0.01f, "Decisive glide must snap to G4 (MIDI 67)");
+}
+
+void testAutoKeyDetection() {
+    std::cout << "[RUN ] testAutoKeyDetection..." << std::endl;
+    constexpr float kSr = 48000.0f;
+
+    // Synthesize a 4-second A Natural Minor chord progression: Am (A-C-E) -> F (F-A-C) -> Dm (D-F-A) -> E/G (G-B-D)
+    const int32_t framesPerChord = static_cast<int32_t>(kSr * 1.0f);
+    std::vector<float> backingStereo(static_cast<size_t>(framesPerChord * 4 * 2), 0.0f);
+
+    const float chords[4][3] = {
+        {220.00f, 261.63f, 329.63f}, // Am: A3, C4, E4
+        {174.61f, 220.00f, 261.63f}, // F:  F3, A3, C4
+        {146.83f, 174.61f, 220.00f}, // Dm: D3, F3, A3
+        {196.00f, 246.94f, 293.66f}  // G:  G3, B3, D4
+    };
+
+    for (int c = 0; c < 4; ++c) {
+        for (int32_t n = 0; n < framesPerChord; ++n) {
+            const float t = static_cast<float>(n) / kSr;
+            const float sample = 0.22f * (
+                std::sin(kTwoPi * chords[c][0] * t) +
+                0.8f * std::sin(kTwoPi * chords[c][1] * t) +
+                0.7f * std::sin(kTwoPi * chords[c][2] * t)
+            );
+            const int32_t idx = (c * framesPerChord + n) * 2;
+            backingStereo[idx] = sample;
+            backingStereo[idx + 1] = sample;
+        }
+    }
+
+    AutoKeyDetector keyDetector;
+    const auto detected = keyDetector.analyzeBufferOffline(
+        backingStereo.data(), framesPerChord * 4, 2, kSr);
+
+    EXPECT_TRUE(detected.locked, "Offline instrumental analyzer must lock onto harmonic progression");
+    // A Minor (root 9, NaturalMinor) or relative C Major (root 0, Major) share the exact same 7 diatonic pitch classes!
+    const bool isAMinorOrRelativeCMaj =
+        (detected.rootKey == 9 && detected.scale == ScaleType::NaturalMinor) ||
+        (detected.rootKey == 0 && detected.scale == ScaleType::Major);
+    EXPECT_TRUE(isAMinorOrRelativeCMaj,
+                "Expected A Minor (9) or relative C Major (0), got root=" + std::to_string(detected.rootKey));
+}
+
+void testUniversalPhoneMicAdaptation() {
+    std::cout << "[RUN ] testUniversalPhoneMicAdaptation..." << std::endl;
+    constexpr float kSr = 48000.0f;
+    UniversalMicConditioner conditioner;
+    conditioner.prepare(kSr);
+    conditioner.setMicProfile(MicProfile::BuiltInPhoneMic);
+
+    // Simulate a very quiet OEM phone mic (-32 dBFS RMS, common on VOICE_PERFORMANCE path) + DC offset
+    auto quietSignal = generateSyntheticVocal(kSr, 220.0f, 1.2f, 0.035f);
+    for (float& s : quietSignal) {
+        s += 0.08f; // Simulated ADC DC offset
+    }
+
+    conditioner.process(quietSignal.data(), static_cast<int32_t>(quietSignal.size()));
+
+    // Measure steady-state RMS in final 0.3 seconds and verify DC offset was removed & gain boosted toward -18 dBFS
+    double sum = 0.0;
+    double sumSq = 0.0;
+    const size_t tailStart = quietSignal.size() - static_cast<size_t>(kSr * 0.3f);
+    const size_t count = quietSignal.size() - tailStart;
+    for (size_t i = tailStart; i < quietSignal.size(); ++i) {
+        sum += quietSignal[i];
+        sumSq += static_cast<double>(quietSignal[i]) * static_cast<double>(quietSignal[i]);
+    }
+    const double dcMean = sum / static_cast<double>(count);
+    const double outRmsDb = linearToDb(static_cast<float>(std::sqrt(sumSq / static_cast<double>(count))));
+
+    EXPECT_TRUE(std::fabs(dcMean) < 0.003, "DC blocker must eliminate OEM mic DC offset");
+    EXPECT_TRUE(outRmsDb > -24.5 && outRmsDb < -12.0,
+                "Universal phone mic auto-leveler must boost quiet -32dBFS vocal into studio range (-24..-12 dBFS), got " +
+                std::to_string(outRmsDb));
+    EXPECT_TRUE(conditioner.getCurrentAutoGainDb() > 6.0f, "Expected positive auto-gain makeup for quiet phone mic");
+}
+
+void testEndToEndAutoTunePipelineAndBenchmark() {
+    std::cout << "[RUN ] testEndToEndAutoTunePipelineAndBenchmark..." << std::endl;
+    constexpr float kSr = 48000.0f;
+    ChuneDspPipeline pipeline;
+    pipeline.prepare(kSr, 512);
+    pipeline.setMicProfile(MicProfile::ExternalUsbMic);
+    pipeline.setPreset(PresetId::StudioRaw);
+    pipeline.setRetuneSpeedMs(0.0f);     // 0 ms hard robotic snap
+    pipeline.setCorrectionAmount(1.0f);  // 100% correction strength
+    pipeline.setHumanize(0.0f);          // Zero humanize relaxation
+    pipeline.setAutoKeyEnabled(false);
+    pipeline.setKeyAndScale(0, ScaleType::Chromatic);
+    pipeline.setReverbMix(0.0f);         // Dry output so YIN measures pure output f0!
+
+    // Sing off-tune at 450.2 Hz (+39.7 cents sharp of A4 = 440.0 Hz) for 1.0 second
+    const float offTuneInputHz = 450.2f;
+    auto offTuneVocal = generateSyntheticVocal(kSr, offTuneInputHz, 1.0f, 0.35f);
+    std::vector<float> stereoOut(offTuneVocal.size() * 2U, 0.0f);
+
+    const std::string wavPath = "/tmp/chune_test_take.wav";
+    EXPECT_TRUE(pipeline.startRecordingTake(wavPath, false), "WAV recorder should open /tmp/chune_test_take.wav");
+
+    const auto tStart = std::chrono::high_resolution_clock::now();
+    constexpr int32_t kBurst = 128; // Typical Oboe low-latency 2.67 ms burst
+    for (size_t frame = 0; frame + kBurst <= offTuneVocal.size(); frame += kBurst) {
+        pipeline.processFullDuplex(
+            offTuneVocal.data() + frame,
+            1,
+            kBurst,
+            stereoOut.data() + frame * 2U,
+            2,
+            kBurst);
+    }
+    const auto tEnd = std::chrono::high_resolution_clock::now();
+    pipeline.stopRecordingTake();
+
+    const double elapsedMs = std::chrono::duration<double, std::milli>(tEnd - tStart).count();
+    const double realtimeBudgetMs = 1000.0; // 1.0 second of 48kHz audio
+    const double cpuLoadPercent = (elapsedMs / realtimeBudgetMs) * 100.0;
+    std::cout << "       1.0s @ 48kHz (128-frame bursts) processed in " << elapsedMs
+              << " ms (" << cpuLoadPercent << "% of 1 CPU core)" << std::endl;
+    EXPECT_TRUE(cpuLoadPercent < 25.0, "Real-time DSP CPU load must be well below 25% of a single core");
+
+    // Extract last 0.45s of tuned left channel and verify its pitch was snapped onto 440.0 Hz!
+    YinPitchDetector verifier;
+    verifier.prepare(kSr, 65.0f, 1000.0f);
+    const size_t verifyStartFrame = static_cast<size_t>(kSr * 0.45f);
+    PitchEstimate tunedEst{};
+    for (size_t frame = verifyStartFrame; frame + 128 <= offTuneVocal.size(); frame += 128) {
+        float monoOut[128];
+        for (int i = 0; i < 128; ++i) {
+            monoOut[i] = stereoOut[(frame + i) * 2U];
+        }
+        tunedEst = verifier.processBlock(monoOut, 128);
+    }
+
+    const float outputCentsOff440 = std::fabs(centsBetweenHz(tunedEst.frequencyHz, 440.0f));
+    std::cout << "       Input f0 = " << offTuneInputHz << " Hz (+39.7c) -> Tuned Output f0 = "
+              << tunedEst.frequencyHz << " Hz (" << outputCentsOff440 << " cents from A4=440Hz)" << std::endl;
+    EXPECT_TRUE(tunedEst.voiced, "Tuned output vocal must remain cleanly periodic and voiced");
+    EXPECT_TRUE(outputCentsOff440 < 4.5f,
+                "End-to-end PSOLA Auto-Tune must snap +39.7c off-tune vocal within 4.5 cents of 440.0 Hz");
+
+    // Verify recorded RIFF WAVE file integrity
+    std::ifstream wavIn(wavPath, std::ios::binary | std::ios::ate);
+    EXPECT_TRUE(wavIn.good(), "Recorded WAV file must exist");
+    const auto fileSize = wavIn.tellg();
+    EXPECT_TRUE(fileSize > 180000, "1s stereo 48kHz 16-bit WAV must exceed 180 KB, got " + std::to_string(fileSize));
+    std::remove(wavPath.c_str());
+
+    // Verify Headphone Safety Mute Gate zeroes speaker output completely
+    pipeline.setMonitoringMuted(true);
+    float mutedCheck[256] = {};
+    pipeline.processFullDuplex(offTuneVocal.data(), 1, 128, mutedCheck, 2, 128);
+    float maxMutedAbs = 0.0f;
+    for (float s : mutedCheck) {
+        maxMutedAbs = std::max(maxMutedAbs, std::fabs(s));
+    }
+    EXPECT_NEAR(maxMutedAbs, 0.0f, 1e-7f, "Headphone guard mute must produce bit-exact 0.0 speaker output");
+}
+
+void testAllSixGenrePresets() {
+    std::cout << "[RUN ] testAllSixGenrePresets..." << std::endl;
+    constexpr float kSr = 48000.0f;
+    ChuneDspPipeline pipeline;
+    pipeline.prepare(kSr, 256);
+
+    auto vocal = generateSyntheticVocal(kSr, 268.0f, 0.25f, 0.30f); // Slightly sharp C4
+    std::vector<float> out(vocal.size() * 2U, 0.0f);
+
+    for (int32_t p = 0; p < kNumPresets; ++p) {
+        pipeline.reset();
+        pipeline.setPreset(static_cast<PresetId>(p));
+        for (size_t f = 0; f + 128 <= vocal.size(); f += 128) {
+            pipeline.processFullDuplex(vocal.data() + f, 1, 128, out.data() + f * 2U, 2, 128);
+        }
+        bool hasFiniteEnergy = false;
+        for (float s : out) {
+            if (!std::isfinite(s)) {
+                EXPECT_TRUE(false, "Non-finite NaN/Inf sample in preset " + std::to_string(p));
+                break;
+            }
+            if (std::fabs(s) > 0.01f) hasFiniteEnergy = true;
+        }
+        EXPECT_TRUE(hasFiniteEnergy, "Preset " + std::to_string(p) + " must produce clean finite audio output");
+    }
+}
+
+} // namespace
+
+int main() {
+    std::cout << "========================================================" << std::endl;
+    std::cout << " Chune Native C++17 Real-Time Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << "========================================================" << std::endl;
+
+    testYinPitchAccuracy();
+    testScaleQuantizerAndRetuneSpeed();
+    testAutoKeyDetection();
+    testUniversalPhoneMicAdaptation();
+    testEndToEndAutoTunePipelineAndBenchmark();
+    testAllSixGenrePresets();
+
+    if (gFailures == 0) {
+        std::cout << "========================================================" << std::endl;
+        std::cout << " [PASS] All Chune C++17 DSP tests & benchmarks succeeded!" << std::endl;
+        std::cout << "========================================================" << std::endl;
+        return 0;
+    } else {
+        std::cerr << "========================================================" << std::endl;
+        std::cerr << " [FAIL] " << gFailures << " test assertion(s) failed." << std::endl;
+        std::cerr << "========================================================" << std::endl;
+        return 1;
+    }
+}

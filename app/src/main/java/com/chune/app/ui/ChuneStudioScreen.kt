@@ -1,0 +1,809 @@
+package com.chune.app.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Usb
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.chune.app.model.BuiltInPresets
+import com.chune.app.model.MusicalKey
+import com.chune.app.model.MusicalScale
+import com.chune.app.model.RecordedTake
+import com.chune.app.model.VocalPresetUi
+import com.chune.app.ui.components.BackingTrackDeck
+import com.chune.app.ui.components.PitchMeterVisualizer
+import com.chune.app.ui.components.TakesBottomSheet
+import com.chune.app.ui.components.formatDuration
+import com.chune.app.ui.theme.ChuneBlack
+import com.chune.app.ui.theme.ChuneCardBorder
+import com.chune.app.ui.theme.ChuneCarbonSurface
+import com.chune.app.ui.theme.ChuneCyberYellow
+import com.chune.app.ui.theme.ChuneElevatedCard
+import com.chune.app.ui.theme.ChuneGreenGlow
+import com.chune.app.ui.theme.ChuneNeonGreen
+import com.chune.app.ui.theme.ChuneTextMuted
+import com.chune.app.ui.theme.ChuneTextPrimary
+import com.chune.app.ui.theme.ChuneTextSecondary
+import com.chune.app.ui.theme.ChuneYellowGlow
+import java.util.Locale
+
+@Composable
+fun ChuneStudioScreen(
+    state: StudioUiState,
+    onRequestMicPermission: () -> Unit,
+    onSelectInputDevice: (Int) -> Unit,
+    onSelectPreset: (VocalPresetUi) -> Unit,
+    onToggleAutoKey: (Boolean) -> Unit,
+    onSelectKey: (MusicalKey) -> Unit,
+    onSelectScale: (MusicalScale) -> Unit,
+    onRetuneSpeedChange: (Float) -> Unit,
+    onReverbMixChange: (Float) -> Unit,
+    onToggleBypass: () -> Unit,
+    onToggleLiveMonitor: () -> Unit,
+    onPickInstrumental: () -> Unit,
+    onToggleInstrumentalPlay: () -> Unit,
+    onSeekInstrumental: (Float) -> Unit,
+    onInstrumentalVolumeChange: (Float) -> Unit,
+    onClearInstrumental: () -> Unit,
+    onToggleRecord: () -> Unit,
+    onOpenTakes: () -> Unit,
+    onDismissTakes: () -> Unit,
+    onPlayTake: (RecordedTake) -> Unit,
+    onShareTake: (RecordedTake) -> Unit,
+    onDeleteTake: (RecordedTake) -> Unit
+) {
+    val verticalScroll = rememberScrollState()
+    var showMicSelectorMenu by remember { mutableStateOf(false) }
+    var showScaleMenu by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ChuneBlack)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(verticalScroll)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            // =========================================================================
+            // 1. TOP STUDIO HEADER BAR (CHUNE Brand + Hardware Route Badge + Takes Pill)
+            // =========================================================================
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ChuneElevatedCard)
+                            .border(1.5.dp, ChuneNeonGreen, RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.GraphicEq,
+                            contentDescription = "Chune Logo",
+                            tint = ChuneNeonGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "CHUNE",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = ChuneNeonGreen
+                        )
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "REAL-TIME AUTO-TUNE • %.0f ms",
+                                state.telemetry.latencyMs.coerceIn(3f, 65f)
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextSecondary
+                        )
+                    }
+                }
+
+                // Saved Takes Button
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(ChuneCarbonSurface)
+                        .border(1.dp, ChuneCardBorder, RoundedCornerShape(20.dp))
+                        .clickable { onOpenTakes() }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Album,
+                        contentDescription = "Saved Takes",
+                        tint = ChuneCyberYellow,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "TAKES (${state.savedTakes.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChuneTextPrimary
+                    )
+                }
+            }
+
+            // =========================================================================
+            // 2. HARDWARE MICROPHONE & HEADPHONE STATUS STRIP
+            // =========================================================================
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Active Microphone Pill (Tap to switch if multiple inputs e.g. USB + Phone Mic)
+                Box(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (state.route.isExternalUsbMic) ChuneGreenGlow else ChuneCarbonSurface)
+                            .border(
+                                width = 1.dp,
+                                color = if (state.route.isExternalUsbMic) ChuneNeonGreen else ChuneCardBorder,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clickable {
+                                if (state.route.availableInputs.size > 1) {
+                                    showMicSelectorMenu = true
+                                }
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (state.route.isExternalUsbMic) Icons.Default.Usb else Icons.Default.Mic,
+                            contentDescription = "Microphone Input",
+                            tint = ChuneNeonGreen,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = state.route.micProfile.badgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextPrimary,
+                            maxLines = 1
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showMicSelectorMenu,
+                        onDismissRequest = { showMicSelectorMenu = false },
+                        modifier = Modifier.background(ChuneElevatedCard)
+                    ) {
+                        state.route.availableInputs.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = option.displayName,
+                                        color = if (option.deviceId == state.route.inputDeviceId) {
+                                            ChuneNeonGreen
+                                        } else {
+                                            ChuneTextPrimary
+                                        }
+                                    )
+                                },
+                                onClick = {
+                                    showMicSelectorMenu = false
+                                    onSelectInputDevice(option.deviceId)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Headphone / Output Status Badge
+                val hpConnected = state.route.hasHeadphonesConnected
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (hpConnected) ChuneCarbonSurface else ChuneYellowGlow)
+                        .border(
+                            width = 1.dp,
+                            color = if (hpConnected) ChuneCardBorder else ChuneCyberYellow,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Headphones,
+                        contentDescription = "Headphones",
+                        tint = if (hpConnected) ChuneNeonGreen else ChuneCyberYellow,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = when {
+                            hpConnected && state.route.isBluetoothOutput -> "BT AUDIO"
+                            hpConnected -> "HEADPHONES OK"
+                            else -> "NO HEADPHONES"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hpConnected) ChuneNeonGreen else ChuneCyberYellow
+                    )
+                }
+            }
+
+            // Transient Status Toast Banner (e.g., Auto-Locked Song Key or Take Saved)
+            AnimatedVisibility(
+                visible = state.statusBannerMessage != null,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(ChuneYellowGlow)
+                        .border(1.dp, ChuneCyberYellow, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = state.statusBannerMessage.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChuneCyberYellow
+                    )
+                }
+            }
+
+            // =========================================================================
+            // 3. PERMISSION GATE OR MANDATORY PHONE-MIC HEADPHONE SAFETY CARD
+            // =========================================================================
+            if (!state.hasMicPermission) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(ChuneElevatedCard)
+                        .border(1.5.dp, ChuneCyberYellow, RoundedCornerShape(18.dp))
+                        .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Mic,
+                        contentDescription = null,
+                        tint = ChuneCyberYellow,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Microphone Access Required",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ChuneTextPrimary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Enable microphone access so Chune can tune your voice in real time.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ChuneTextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = onRequestMicPermission,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ChuneNeonGreen,
+                            contentColor = ChuneBlack
+                        )
+                    ) {
+                        Text("Enable Microphone & Sing", fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else if (state.route.requiresHeadphonePrompt) {
+                // Mandatory Headphone Requirement Card when singing on Built-in Phone Mic!
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(ChuneElevatedCard)
+                        .border(1.5.dp, ChuneCyberYellow, RoundedCornerShape(18.dp))
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Headphones,
+                            contentDescription = "Connect Headphones",
+                            tint = ChuneCyberYellow,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Connect Headphones to Sing",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = ChuneCyberYellow
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "Phone Microphone is active. Headphones are required to prevent speaker feedback loops — or plug in an external USB microphone. Live Auto-Tune starts automatically as soon as headphones are connected!",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ChuneTextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else if (state.route.isBluetoothOutput) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ChuneCarbonSurface)
+                        .border(1.dp, ChuneCyberYellow.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = "Tip: Wired or USB-C headphones give instant (<10 ms) vocal monitoring. Bluetooth adds wireless delay.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ChuneCyberYellow
+                    )
+                }
+            }
+
+            // =========================================================================
+            // 4. CENTRAL LIVE PITCH VISUALIZER & NOTE RING
+            // =========================================================================
+            PitchMeterVisualizer(
+                telemetry = state.telemetry,
+                pitchHistoryMidi = state.pitchHistoryMidi,
+                bypassAutoTune = state.bypassAutoTune
+            )
+
+            // =========================================================================
+            // 5. AUTOMATIC / MANUAL KEY & SCALE BAR
+            // =========================================================================
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(ChuneCarbonSurface)
+                    .border(1.dp, ChuneCardBorder, RoundedCornerShape(18.dp))
+                    .padding(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // AUTO-KEY Toggle Pill
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (state.autoKeyEnabled) ChuneNeonGreen else ChuneElevatedCard)
+                            .border(
+                                1.dp,
+                                if (state.autoKeyEnabled) ChuneNeonGreen else ChuneCardBorder,
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable { onToggleAutoKey(!state.autoKeyEnabled) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoFixHigh,
+                            contentDescription = "Auto Key",
+                            tint = if (state.autoKeyEnabled) ChuneBlack else ChuneNeonGreen,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (state.autoKeyEnabled) "AUTO-KEY ON" else "MANUAL KEY",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (state.autoKeyEnabled) ChuneBlack else ChuneTextPrimary
+                        )
+                    }
+
+                    // Scale Selector Dropdown Pill
+                    Box {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(ChuneElevatedCard)
+                                .border(1.dp, ChuneCyberYellow.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                .clickable { showScaleMenu = true }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "SCALE: ${state.selectedScale.shortLabel.uppercase(Locale.US)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ChuneCyberYellow
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = showScaleMenu,
+                            onDismissRequest = { showScaleMenu = false },
+                            modifier = Modifier.background(ChuneElevatedCard)
+                        ) {
+                            MusicalScale.entries.forEach { scale ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = scale.label,
+                                            color = if (scale == state.selectedScale) {
+                                                ChuneNeonGreen
+                                            } else {
+                                                ChuneTextPrimary
+                                            }
+                                        )
+                                    },
+                                    onClick = {
+                                        showScaleMenu = false
+                                        onSelectScale(scale)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(9.dp))
+
+                // 12 Root Key Pills (C .. B)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    MusicalKey.entries.forEach { key ->
+                        val active = key == state.selectedKey
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) ChuneNeonGreen else ChuneElevatedCard)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (active) ChuneNeonGreen else ChuneCardBorder,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .clickable { onSelectKey(key) }
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = key.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) ChuneBlack else ChuneTextPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 6. MAIN GENRE PRESETS ("HAUPTPRESETS") + MACRO SLIDERS
+            // =========================================================================
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(ChuneCarbonSurface)
+                    .border(1.dp, ChuneCardBorder, RoundedCornerShape(18.dp))
+                    .padding(vertical = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "VOCAL PRESETS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChuneTextSecondary
+                    )
+                    Text(
+                        text = if (state.bypassAutoTune) "TAP TO ENABLE TUNE" else "BYPASS OFF",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (state.bypassAutoTune) ChuneCyberYellow else ChuneNeonGreen,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onToggleBypass() }
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(BuiltInPresets.all, key = { it.nativeOrdinal }) { preset ->
+                        val selected = preset.nativeOrdinal == state.selectedPreset.nativeOrdinal
+                        Column(
+                            modifier = Modifier
+                                .width(146.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) ChuneElevatedCard else ChuneBlack)
+                                .border(
+                                    width = if (selected) 1.8.dp else 1.dp,
+                                    color = if (selected) ChuneNeonGreen else ChuneCardBorder,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onSelectPreset(preset) }
+                                .padding(12.dp)
+                        ) {
+                            Text(
+                                text = preset.genreTag,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) ChuneCyberYellow else ChuneTextMuted,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = preset.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (selected) ChuneNeonGreen else ChuneTextPrimary
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = if (preset.defaultRetuneMs <= 0.5f) "0 ms Hard Snap" else "${preset.defaultRetuneMs.toInt()} ms Retune",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ChuneTextSecondary
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                // Fine-Tune Macro Sliders: Retune Speed & Studio Reverb Space
+                Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "RETUNE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextSecondary,
+                            modifier = Modifier.width(62.dp)
+                        )
+                        Slider(
+                            value = state.retuneSpeedMs,
+                            onValueChange = onRetuneSpeedChange,
+                            valueRange = 0f..120f,
+                            modifier = Modifier.weight(1f).height(26.dp),
+                            colors = SliderDefaults.colors(
+                                thumbColor = ChuneNeonGreen,
+                                activeTrackColor = ChuneNeonGreen,
+                                inactiveTrackColor = ChuneElevatedCard
+                            )
+                        )
+                        Text(
+                            text = if (state.retuneSpeedMs < 1f) "0 ms" else "${state.retuneSpeedMs.toInt()} ms",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneNeonGreen,
+                            modifier = Modifier.width(46.dp),
+                            textAlign = TextAlign.End
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "SPACE FX",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextSecondary,
+                            modifier = Modifier.width(62.dp)
+                        )
+                        Slider(
+                            value = state.reverbMix,
+                            onValueChange = onReverbMixChange,
+                            valueRange = 0f..0.55f,
+                            modifier = Modifier.weight(1f).height(26.dp),
+                            colors = SliderDefaults.colors(
+                                thumbColor = ChuneCyberYellow,
+                                activeTrackColor = ChuneCyberYellow,
+                                inactiveTrackColor = ChuneElevatedCard
+                            )
+                        )
+                        Text(
+                            text = "${((state.reverbMix / 0.55f) * 100f).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneCyberYellow,
+                            modifier = Modifier.width(46.dp),
+                            textAlign = TextAlign.End
+                        )
+                    }
+                }
+            }
+
+            // =========================================================================
+            // 7. OPTIONAL INSTRUMENTAL BACKING TRACK DECK
+            // =========================================================================
+            BackingTrackDeck(
+                track = state.instrumentalTrack,
+                isDecoding = state.isDecodingInstrumental,
+                isPlaying = state.telemetry.backingPlaying,
+                progress = state.telemetry.backingProgress,
+                positionSec = state.telemetry.backingPositionSec,
+                volume = state.instrumentalVolume,
+                onPickInstrumental = onPickInstrumental,
+                onTogglePlay = onToggleInstrumentalPlay,
+                onSeek = onSeekInstrumental,
+                onVolumeChange = onInstrumentalVolumeChange,
+                onClearTrack = onClearInstrumental
+            )
+
+            // =========================================================================
+            // 8. BOTTOM PRIMARY RECORD & LIVE MONITOR BAR
+            // =========================================================================
+            val canRecord = state.hasMicPermission && !state.route.requiresHeadphonePrompt
+            val isRec = state.telemetry.isRecording
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(ChuneCarbonSurface)
+                    .border(
+                        width = 1.dp,
+                        color = if (isRec) ChuneCyberYellow else ChuneCardBorder,
+                        shape = RoundedCornerShape(24.dp)
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Live Ear Monitor Toggle
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (state.liveMonitorEnabled && canRecord) ChuneGreenGlow else ChuneElevatedCard)
+                        .border(
+                            1.dp,
+                            if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneCardBorder,
+                            RoundedCornerShape(14.dp)
+                        )
+                        .clickable(enabled = canRecord) { onToggleLiveMonitor() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (state.liveMonitorEnabled && canRecord) Icons.Default.Headphones else Icons.Default.MicOff,
+                        contentDescription = "Live Monitor",
+                        tint = if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneTextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (state.liveMonitorEnabled && canRecord) "LIVE ON" else "MUTED",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneTextSecondary
+                    )
+                }
+
+                // Central Instant Record / Stop Button
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(
+                            when {
+                                !canRecord -> ChuneElevatedCard
+                                isRec -> ChuneCyberYellow
+                                else -> ChuneNeonGreen
+                            }
+                        )
+                        .clickable(enabled = canRecord) { onToggleRecord() }
+                        .padding(horizontal = 22.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(ChuneBlack),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isRec) Icons.Default.Stop else Icons.Default.FiberManualRecord,
+                            contentDescription = if (isRec) "Stop Recording" else "Start Recording",
+                            tint = if (isRec) ChuneCyberYellow else ChuneNeonGreen,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(9.dp))
+                    Text(
+                        text = if (isRec) {
+                            "STOP • ${formatDuration(state.telemetry.recordedDurationSec)}"
+                        } else {
+                            "RECORD"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (canRecord) ChuneBlack else ChuneTextMuted
+                    )
+                }
+            }
+        }
+
+        // Recorded Takes Bottom Sheet
+        if (state.showTakesSheet) {
+            TakesBottomSheet(
+                takes = state.savedTakes,
+                playingTakeId = state.playingTakeId,
+                onDismiss = onDismissTakes,
+                onTogglePlay = onPlayTake,
+                onShare = onShareTake,
+                onDelete = onDeleteTake
+            )
+        }
+    }
+}

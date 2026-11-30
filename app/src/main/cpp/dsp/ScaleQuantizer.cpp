@@ -1,0 +1,363 @@
+#include "ScaleQuantizer.h"
+#include "YinPitchDetector.h"
+#include <cmath>
+
+namespace chune::dsp {
+
+namespace {
+
+// 12-semitone scale masks relative to root (bit i = interval i semitones above root)
+constexpr uint16_t getScaleBitmask(ScaleType scale) {
+    switch (scale) {
+        case ScaleType::Chromatic:
+            return 0b111111111111; // All 12 semitones
+        case ScaleType::Major:
+            // 0, 2, 4, 5, 7, 9, 11
+            return (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11);
+        case ScaleType::NaturalMinor:
+            // 0, 2, 3, 5, 7, 8, 10
+            return (1 << 0) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 10);
+        case ScaleType::HarmonicMinor:
+            // 0, 2, 3, 5, 7, 8, 11
+            return (1 << 0) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 11);
+        case ScaleType::MajorPentatonic:
+            // 0, 2, 4, 7, 9
+            return (1 << 0) | (1 << 2) | (1 << 4) | (1 << 7) | (1 << 9);
+        case ScaleType::MinorPentatonic:
+            // 0, 3, 5, 7, 10
+            return (1 << 0) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 10);
+        case ScaleType::Blues:
+            // 0, 3, 5, 6, 7, 10
+            return (1 << 0) | (1 << 3) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 10);
+        case ScaleType::TrapPhrygian:
+            // 0, 1, 3, 5, 7, 8, 10 (Dark Trap / Drill signature minor-b2 scale)
+            return (1 << 0) | (1 << 1) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 10);
+    }
+    return 0b111111111111;
+}
+
+// Krumhansl-Kessler / Temperley normalized tonal profiles
+constexpr std::array<float, 12> kMajorProfile = {
+    6.35f, 2.23f, 3.48f, 2.33f, 4.38f, 4.09f,
+    2.52f, 5.19f, 2.39f, 3.66f, 2.29f, 2.88f
+};
+
+constexpr std::array<float, 12> kMinorProfile = {
+    6.33f, 2.68f, 3.52f, 5.38f, 2.60f, 3.53f,
+    2.54f, 4.75f, 3.98f, 2.69f, 3.34f, 3.17f
+};
+
+float pearsonCorrelation(const std::array<float, 12>& chroma,
+                         const std::array<float, 12>& profile,
+                         int32_t rootOffset) {
+    float meanX = 0.0f;
+    float meanY = 0.0f;
+    for (int i = 0; i < 12; ++i) {
+        meanX += chroma[i];
+        meanY += profile[i];
+    }
+    meanX /= 12.0f;
+    meanY /= 12.0f;
+
+    float num = 0.0f;
+    float denX = 0.0f;
+    float denY = 0.0f;
+    for (int i = 0; i < 12; ++i) {
+        const float dx = chroma[(i + rootOffset) % 12] - meanX;
+        const float dy = profile[i] - meanY;
+        num += dx * dy;
+        denX += dx * dx;
+        denY += dy * dy;
+    }
+    const float denom = std::sqrt(denX * denY);
+    if (denom < 1e-9f) return 0.0f;
+    return num / denom;
+}
+
+} // namespace
+
+void ScaleQuantizer::prepare(float controlUpdateRateHz) {
+    updateRateHz_ = (controlUpdateRateHz > 10.0f) ? controlUpdateRateHz : 375.0f;
+    reset();
+}
+
+void ScaleQuantizer::reset() {
+    hasLockedNote_ = false;
+    lockedTargetMidi_ = 60.0f;
+    smoothedShiftSemitones_ = 0.0f;
+    sustainedFramesOnNote_ = 0;
+}
+
+bool ScaleQuantizer::isNoteInScale(int32_t pitchClass, int32_t rootKey, ScaleType scale) {
+    const int32_t rel = (((pitchClass - rootKey) % 12) + 12) % 12;
+    const uint16_t mask = getScaleBitmask(scale);
+    return ((mask >> rel) & 1U) != 0;
+}
+
+const char* ScaleQuantizer::noteName(int32_t pitchClass) {
+    static constexpr const char* kNames[12] = {
+        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+    };
+    const int32_t idx = ((pitchClass % 12) + 12) % 12;
+    return kNames[idx];
+}
+
+float ScaleQuantizer::snapToNearestScaleMidi(float inputMidi) {
+    const int32_t centerMidi = static_cast<int32_t>(std::round(inputMidi));
+    int32_t bestMidi = centerMidi;
+    float bestDist = 999.0f;
+
+    for (int32_t candidate = centerMidi - 6; candidate <= centerMidi + 6; ++candidate) {
+        if (isNoteInScale(candidate, rootKey_, scaleType_)) {
+            const float dist = std::fabs(inputMidi - static_cast<float>(candidate));
+            if (dist < bestDist) {
+                bestDist = dist;
+                bestMidi = candidate;
+            }
+        }
+    }
+    return static_cast<float>(bestMidi);
+}
+
+QuantizedPitchResult ScaleQuantizer::update(float detectedHz, bool voiced, float confidence) {
+    QuantizedPitchResult out{};
+
+    if (!voiced || detectedHz <= 40.0f || confidence < 0.25f) {
+        // Unvoiced / breath / silence: smoothly decay shift ratio toward 1.0 (0 semitones)
+        const float releaseAlpha = calcOnePoleCoeff(18.0f, updateRateHz_);
+        smoothedShiftSemitones_ *= releaseAlpha;
+        hasLockedNote_ = false;
+        sustainedFramesOnNote_ = 0;
+        out.pitchRatio = semitonesToRatio(smoothedShiftSemitones_);
+        return out;
+    }
+
+    const float detectedMidi = hzToMidi(detectedHz, a4Hz_);
+    const float candidateTarget = snapToNearestScaleMidi(detectedMidi);
+
+    // 18-cent note-boundary hysteresis: keep previous target note unless the singer moves
+    // decisively (> 0.18 semitones past the midpoint) toward the new candidate note.
+    if (!hasLockedNote_) {
+        lockedTargetMidi_ = candidateTarget;
+        hasLockedNote_ = true;
+        sustainedFramesOnNote_ = 1;
+    } else if (std::fabs(candidateTarget - lockedTargetMidi_) > 0.01f) {
+        const float distToCurrent = std::fabs(detectedMidi - lockedTargetMidi_);
+        const float distToCandidate = std::fabs(detectedMidi - candidateTarget);
+        if (distToCandidate + 0.18f < distToCurrent) {
+            lockedTargetMidi_ = candidateTarget;
+            sustainedFramesOnNote_ = 1;
+        } else {
+            sustainedFramesOnNote_++;
+        }
+    } else {
+        sustainedFramesOnNote_++;
+    }
+
+    const float rawErrorSemitones = lockedTargetMidi_ - detectedMidi;
+
+    // Humanize: on sustained notes (> ~120 ms), allow subtle natural micro-drift/vibrato
+    // proportional to humanize_ while still pulling larger pitch errors cleanly into tune.
+    float effectiveAmount = correctionAmount_;
+    const float holdTimeMs = (static_cast<float>(sustainedFramesOnNote_) / updateRateHz_) * 1000.0f;
+    if (humanize_ > 0.01f && holdTimeMs > 110.0f) {
+        const float absErrCents = std::fabs(rawErrorSemitones) * 100.0f;
+        const float deadzoneCents = humanize_ * 26.0f; // Up to 26 cents gentle vibrato window
+        if (absErrCents < deadzoneCents) {
+            const float relax = (absErrCents / std::max(deadzoneCents, 1.0f));
+            effectiveAmount *= (1.0f - 0.65f * humanize_ * (1.0f - relax));
+        }
+    }
+
+    // Clamp maximum pitch jump to +/- 7 semitones for natural vocal stability
+    const float desiredShift = clampf(rawErrorSemitones * effectiveAmount, -7.0f, 7.0f);
+
+    // Retune Speed Smoother: tau = retuneSpeedMs / 3 so that 95% convergence occurs in retuneSpeedMs!
+    // At 0 ms (Trap / Hard Tune), alpha = 0 -> immediate stair-step snap!
+    if (retuneSpeedMs_ <= 0.5f) {
+        smoothedShiftSemitones_ = desiredShift;
+    } else {
+        const float alpha = calcOnePoleCoeff(retuneSpeedMs_ * 0.333f, updateRateHz_);
+        smoothedShiftSemitones_ = alpha * smoothedShiftSemitones_ + (1.0f - alpha) * desiredShift;
+    }
+
+    const int32_t midiInt = static_cast<int32_t>(std::round(lockedTargetMidi_));
+    out.detectedMidi = detectedMidi;
+    out.targetMidi = lockedTargetMidi_;
+    out.smoothedTargetMidi = detectedMidi + smoothedShiftSemitones_;
+    out.pitchRatio = semitonesToRatio(smoothedShiftSemitones_);
+    out.centsError = (detectedMidi - lockedTargetMidi_) * 100.0f; // negative = flat, positive = sharp
+    out.targetNoteClass = ((midiInt % 12) + 12) % 12;
+    out.targetOctave = (midiInt / 12) - 1;
+    return out;
+}
+
+// ============================================================================
+// AutoKeyDetector
+// ============================================================================
+
+void AutoKeyDetector::reset() {
+    chromaHistogram_.fill(0.0f);
+    totalWeight_ = 0.0f;
+    currentKey_ = {0, ScaleType::NaturalMinor, 0.0f, false};
+}
+
+void AutoKeyDetector::feedPitch(float frequencyHz, float pitchConfidence, float durationWeight) {
+    if (frequencyHz < 55.0f || frequencyHz > 1200.0f || pitchConfidence < 0.65f) {
+        return;
+    }
+    const float midi = hzToMidi(frequencyHz);
+    const int32_t nearestMidi = static_cast<int32_t>(std::round(midi));
+    const int32_t pc = ((nearestMidi % 12) + 12) % 12;
+
+    // Gentle exponential forgetting factor so key adapts over multi-minute live sessions
+    if (totalWeight_ > 450.0f) {
+        for (float& bin : chromaHistogram_) {
+            bin *= 0.996f;
+        }
+        totalWeight_ *= 0.996f;
+    }
+
+    const float w = pitchConfidence * durationWeight;
+    chromaHistogram_[pc] += w;
+    totalWeight_ += w;
+
+    // Need ~1.5 seconds of confident pitched singing before locking key automatically
+    if (totalWeight_ >= 35.0f) {
+        evaluateProfiles();
+    }
+}
+
+void AutoKeyDetector::evaluateProfiles() {
+    int32_t bestRoot = 0;
+    ScaleType bestScale = ScaleType::NaturalMinor;
+    float bestCorr = -2.0f;
+    float secondBestCorr = -2.0f;
+
+    for (int32_t root = 0; root < 12; ++root) {
+        const float majCorr = pearsonCorrelation(chromaHistogram_, kMajorProfile, root);
+        if (majCorr > bestCorr) {
+            secondBestCorr = bestCorr;
+            bestCorr = majCorr;
+            bestRoot = root;
+            bestScale = ScaleType::Major;
+        } else if (majCorr > secondBestCorr) {
+            secondBestCorr = majCorr;
+        }
+
+        const float minCorr = pearsonCorrelation(chromaHistogram_, kMinorProfile, root);
+        if (minCorr > bestCorr) {
+            secondBestCorr = bestCorr;
+            bestCorr = minCorr;
+            bestRoot = root;
+            bestScale = ScaleType::NaturalMinor;
+        } else if (minCorr > secondBestCorr) {
+            secondBestCorr = minCorr;
+        }
+    }
+
+    // Hysteresis against key flipping unless new key correlation beats current key by margin
+    if (currentKey_.locked) {
+        const auto& activeProf = (currentKey_.scale == ScaleType::Major) ? kMajorProfile : kMinorProfile;
+        const float currentKeyCorr = pearsonCorrelation(chromaHistogram_, activeProf, currentKey_.rootKey);
+        if (bestCorr < currentKeyCorr + 0.06f) {
+            currentKey_.confidence = clampf((currentKeyCorr + 1.0f) * 0.5f, 0.0f, 1.0f);
+            return;
+        }
+    }
+
+    const float margin = clampf((bestCorr - secondBestCorr) * 2.5f, 0.0f, 1.0f);
+    const float conf = clampf(bestCorr * 0.75f + margin * 0.25f, 0.0f, 1.0f);
+    if (bestCorr > 0.38f) {
+        currentKey_.rootKey = bestRoot;
+        currentKey_.scale = bestScale;
+        currentKey_.confidence = conf;
+        currentKey_.locked = true;
+    }
+}
+
+AutoKeyDetector::DetectedKey AutoKeyDetector::analyzeBufferOffline(
+    const float* interleavedSamples,
+    int32_t numFrames,
+    int32_t numChannels,
+    float sampleRate) {
+
+    reset();
+    if (!interleavedSamples || numFrames <= 0 || numChannels <= 0 || sampleRate <= 8000.0f) {
+        return currentKey_;
+    }
+
+    // Analyze bass + midrange harmonic energy across up to first 60 seconds of the backing track
+    // using Goertzel / DFT pitch-class chroma accumulation across octaves C2 (65.4Hz) -> B5 (987.8Hz)
+    const int32_t maxAnalyzeFrames = std::min(numFrames, static_cast<int32_t>(sampleRate * 60.0f));
+    const int32_t frameLen = 4096;
+    const int32_t hopFrames = 8192;
+
+    std::array<float, 12> trackChroma{};
+    std::vector<float> monoWindow(static_cast<size_t>(frameLen), 0.0f);
+
+    // Precompute Hann window
+    std::vector<float> hann(static_cast<size_t>(frameLen), 0.0f);
+    for (int32_t n = 0; n < frameLen; ++n) {
+        hann[n] = 0.5f * (1.0f - std::cos(kTwoPi * static_cast<float>(n) / static_cast<float>(frameLen - 1)));
+    }
+
+    // Precompute Goertzel coefficients for 4 octaves x 12 pitch classes = 48 musical notes (MIDI 36..83)
+    struct NoteCoeff {
+        int32_t pitchClass;
+        float coeff;
+        float octaveWeight;
+    };
+    std::array<NoteCoeff, 48> notes{};
+    for (int32_t idx = 0; idx < 48; ++idx) {
+        const int32_t midi = 36 + idx; // C2 (65.4 Hz) to B5 (987.8 Hz)
+        const float freq = midiToHz(static_cast<float>(midi));
+        const float w = kTwoPi * freq / sampleRate;
+        notes[idx].pitchClass = midi % 12;
+        notes[idx].coeff = 2.0f * std::cos(w);
+        // Bass & lower-midrange roots carry stronger tonal weight in modern instrumentals
+        notes[idx].octaveWeight = (midi < 60) ? 1.25f : 0.85f;
+    }
+
+    int32_t analyzedWindows = 0;
+    for (int32_t offset = 0; offset + frameLen <= maxAnalyzeFrames; offset += hopFrames) {
+        float frameRms = 0.0f;
+        for (int32_t n = 0; n < frameLen; ++n) {
+            float mono = 0.0f;
+            const int32_t base = (offset + n) * numChannels;
+            for (int32_t c = 0; c < numChannels; ++c) {
+                mono += interleavedSamples[base + c];
+            }
+            mono /= static_cast<float>(numChannels);
+            frameRms += mono * mono;
+            monoWindow[n] = mono * hann[n];
+        }
+        frameRms = std::sqrt(frameRms / static_cast<float>(frameLen));
+        if (frameRms < 0.005f) continue; // Skip silent intro/outro frames
+
+        for (const auto& nc : notes) {
+            float s1 = 0.0f;
+            float s2 = 0.0f;
+            const float c = nc.coeff;
+            for (int32_t n = 0; n < frameLen; ++n) {
+                const float s0 = monoWindow[n] + c * s1 - s2;
+                s2 = s1;
+                s1 = s0;
+            }
+            const float power = s1 * s1 + s2 * s2 - c * s1 * s2;
+            if (power > 0.0f) {
+                trackChroma[nc.pitchClass] += std::sqrt(power) * nc.octaveWeight;
+            }
+        }
+        analyzedWindows++;
+    }
+
+    if (analyzedWindows > 0) {
+        chromaHistogram_ = trackChroma;
+        totalWeight_ = 100.0f;
+        evaluateProfiles();
+    }
+    return currentKey_;
+}
+
+} // namespace chune::dsp

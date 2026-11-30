@@ -1,0 +1,92 @@
+package com.chune.app
+
+import com.chune.app.audio.InstrumentalDecoder
+import com.chune.app.model.AudioRouteState
+import com.chune.app.model.BuiltInPresets
+import com.chune.app.model.MicProfileType
+import com.chune.app.model.MusicalKey
+import com.chune.app.model.MusicalScale
+import com.chune.app.ui.components.formatDuration
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.sin
+
+class StudioModelsTest {
+
+    @Test
+    fun `phone microphone without headphones requires headphone safety gate`() {
+        val route = AudioRouteState(
+            micProfile = MicProfileType.BUILTIN_PHONE_MIC,
+            hasHeadphonesConnected = false
+        )
+        assertTrue(route.requiresHeadphonePrompt)
+        assertFalse(route.canMonitorAndSingLive)
+    }
+
+    @Test
+    fun `phone microphone with wired or usb-c headphones unlocks live singing`() {
+        val route = AudioRouteState(
+            micProfile = MicProfileType.BUILTIN_PHONE_MIC,
+            hasHeadphonesConnected = true
+        )
+        assertFalse(route.requiresHeadphonePrompt)
+        assertTrue(route.canMonitorAndSingLive)
+    }
+
+    @Test
+    fun `external usb microphone does not block on phone-mic headphone rule`() {
+        val route = AudioRouteState(
+            micProfile = MicProfileType.EXTERNAL_USB_MIC,
+            isExternalUsbMic = true,
+            hasHeadphonesConnected = false
+        )
+        assertFalse(route.requiresHeadphonePrompt)
+        assertTrue(route.canMonitorAndSingLive)
+    }
+
+    @Test
+    fun `all 6 genre main presets cover unique native ordinals and valid DSP bounds`() {
+        assertEquals(6, BuiltInPresets.all.size)
+        val ordinals = BuiltInPresets.all.map { it.nativeOrdinal }.toSet()
+        assertEquals(setOf(0, 1, 2, 3, 4, 5), ordinals)
+
+        for (preset in BuiltInPresets.all) {
+            assertTrue(preset.title.isNotBlank())
+            assertTrue(preset.defaultRetuneMs in 0f..150f)
+            assertTrue(preset.defaultReverbMix in 0f..0.65f)
+        }
+    }
+
+    @Test
+    fun `musical key pitch-class wrap-around handles negative and multi-octave indices`() {
+        assertEquals(MusicalKey.C, MusicalKey.fromPitchClass(0))
+        assertEquals(MusicalKey.C, MusicalKey.fromPitchClass(12))
+        assertEquals(MusicalKey.B, MusicalKey.fromPitchClass(-1))
+        assertEquals(MusicalKey.A, MusicalKey.fromPitchClass(21))
+        assertEquals(MusicalScale.TRAP_PHRYGIAN, MusicalScale.fromOrdinal(7))
+    }
+
+    @Test
+    fun `waveform peak summary normalizes stereo audio into requested bar count`() {
+        val frames = 4800
+        val stereo = FloatArray(frames * 2)
+        for (i in 0 until frames) {
+            val v = (0.5 * sin(i * 0.05)).toFloat()
+            stereo[i * 2] = v
+            stereo[i * 2 + 1] = v
+        }
+        val bars = InstrumentalDecoder.buildWaveformSummary(stereo, frames, 2, 72)
+        assertEquals(72, bars.size)
+        assertTrue(bars.all { it in 0.10f..1.0f })
+        assertEquals(1.0f, bars.maxOrNull() ?: 0f, 0.02f)
+    }
+
+    @Test
+    fun `duration formatter renders mm ss accurately`() {
+        assertEquals("0:00", formatDuration(0f))
+        assertEquals("0:09", formatDuration(9.4f))
+        assertEquals("3:25", formatDuration(205.8f))
+    }
+}

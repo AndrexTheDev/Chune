@@ -1,0 +1,302 @@
+package com.chune.app.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.chune.app.model.InstrumentalTrackInfo
+import com.chune.app.ui.theme.ChuneBlack
+import com.chune.app.ui.theme.ChuneCardBorder
+import com.chune.app.ui.theme.ChuneCarbonSurface
+import com.chune.app.ui.theme.ChuneCyberYellow
+import com.chune.app.ui.theme.ChuneElevatedCard
+import com.chune.app.ui.theme.ChuneNeonGreen
+import com.chune.app.ui.theme.ChuneTextMuted
+import com.chune.app.ui.theme.ChuneTextPrimary
+import com.chune.app.ui.theme.ChuneTextSecondary
+import java.util.Locale
+
+@Composable
+fun BackingTrackDeck(
+    track: InstrumentalTrackInfo?,
+    isDecoding: Boolean,
+    isPlaying: Boolean,
+    progress: Float,
+    positionSec: Float,
+    volume: Float,
+    onPickInstrumental: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onSeek: (Float) -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    onClearTrack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(ChuneCarbonSurface)
+            .border(1.dp, ChuneCardBorder, RoundedCornerShape(18.dp))
+            .padding(12.dp)
+    ) {
+        when {
+            isDecoding -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = ChuneCyberYellow,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Decoding instrumental & detecting musical key...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ChuneCyberYellow
+                    )
+                }
+            }
+
+            track == null -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ChuneElevatedCard)
+                        .clickable { onPickInstrumental() }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(ChuneBlack),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LibraryMusic,
+                                contentDescription = "Load Instrumental",
+                                tint = ChuneCyberYellow,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Load Instrumental Song (Optional)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = ChuneTextPrimary
+                            )
+                            Text(
+                                text = "MP3, WAV, M4A, FLAC • Auto-detects Key & syncs",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ChuneTextSecondary
+                            )
+                        }
+                    }
+                    Text(
+                        text = "IMPORT",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ChuneNeonGreen
+                    )
+                }
+            }
+
+            else -> {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            IconButton(
+                                onClick = onTogglePlay,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isPlaying) ChuneCyberYellow else ChuneNeonGreen)
+                            ) {
+                                Icon(
+                                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (isPlaying) "Pause Instrumental" else "Play Instrumental",
+                                    tint = ChuneBlack
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = ChuneTextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val keyTag = if (track.detectedKey != null && track.detectedScale != null) {
+                                    " • Key: ${track.detectedKey.label} ${track.detectedScale.shortLabel}"
+                                } else ""
+                                Text(
+                                    text = "${formatDuration(positionSec)} / ${formatDuration(track.durationSec)}$keyTag",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ChuneCyberYellow
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "CHANGE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ChuneNeonGreen,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onPickInstrumental() }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                            IconButton(
+                                onClick = onClearTrack,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Remove Instrumental",
+                                    tint = ChuneTextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(8.dp))
+
+                    // Interactive Seekable Waveform Bar
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(32.dp)
+                            .pointerInput(track) {
+                                detectTapGestures { offset ->
+                                    if (size.width > 0) {
+                                        onSeek((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
+                                    }
+                                }
+                            }
+                    ) {
+                        val bars = track.waveformPeaks
+                        if (bars.isNotEmpty()) {
+                            val totalBars = bars.size
+                            val slotW = size.width / totalBars.toFloat()
+                            val barW = (slotW * 0.65f).coerceAtLeast(2f)
+
+                            bars.forEachIndexed { index, peak ->
+                                val barFrac = index.toFloat() / totalBars.toFloat()
+                                val barH = (peak * size.height * 0.92f).coerceAtLeast(4f)
+                                val x = index * slotW + (slotW - barW) * 0.5f
+                                val y = (size.height - barH) * 0.5f
+                                val played = barFrac <= progress
+
+                                drawRoundRect(
+                                    color = if (played) ChuneCyberYellow else ChuneTextMuted.copy(alpha = 0.45f),
+                                    topLeft = Offset(x, y),
+                                    size = Size(barW, barH),
+                                    cornerRadius = CornerRadius(3f, 3f)
+                                )
+                            }
+                        }
+                    }
+
+                    // Beat Volume Slider
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.VolumeUp,
+                            contentDescription = "Beat Volume",
+                            tint = ChuneTextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "BEAT VOL",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextSecondary
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Slider(
+                            value = volume,
+                            onValueChange = onVolumeChange,
+                            valueRange = 0f..1.2f,
+                            modifier = Modifier.weight(1f).height(26.dp),
+                            colors = SliderDefaults.colors(
+                                thumbColor = ChuneCyberYellow,
+                                activeTrackColor = ChuneCyberYellow,
+                                inactiveTrackColor = ChuneElevatedCard
+                            )
+                        )
+                        Text(
+                            text = "${(volume * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = ChuneTextPrimary,
+                            modifier = Modifier.width(38.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun formatDuration(seconds: Float): String {
+    val totalSec = seconds.toInt().coerceAtLeast(0)
+    val mins = totalSec / 60
+    val secs = totalSec % 60
+    return String.format(Locale.US, "%d:%02d", mins, secs)
+}

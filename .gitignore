@@ -1,0 +1,41 @@
+# Gradle & Build Artifacts
+.gradle/
+build/
+**/build/
+local.properties
+.externalNativeBuild/
+.cxx/
+app/.cxx/
+captures/
+output/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE / Android Studio
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+
+# Native Host Test Build
+build-host/
+build_test/
+*.o
+*.so
+*.dylib
+*.dll
+*.exe
+
+# Python / Node caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db
