@@ -859,6 +859,8 @@ class ChuneStudioViewModel(
                         backingVolume = 0f,
                         backingStartFrame = 0.0,
                         includeBackingTrack = false,
+                        enableDenoiser = take.offlineCleanDenoise,
+                        latencyShiftMode = 1, // Shift vocal to align dead-on live BackingTrackPlayer!
                         bitsPerSample = 16
                     )
                 }
@@ -963,7 +965,9 @@ class ChuneStudioViewModel(
     fun retuneTakeWithPreset(
         take: RecordedTake,
         newPreset: VocalPresetUi,
-        useStudioKey: Boolean = false
+        useStudioKey: Boolean = false,
+        includeBeatMix: Boolean = true,
+        offlineCleanDenoise: Boolean = take.offlineCleanDenoise
     ) {
         val dryPath = take.dryStemPath ?: return
         takeRepository.stopPreview()
@@ -980,6 +984,7 @@ class ChuneStudioViewModel(
                 take.scaleOrdinal
             }
             val targetMask = if (useStudioKey) s.customNoteMask else take.customNoteMask
+            val withBeat = includeBeatMix && (s.instrumentalTrack != null)
             _uiState.update {
                 it.copy(
                     processingTakeId = take.id,
@@ -1003,7 +1008,9 @@ class ChuneStudioViewModel(
                     vocalVolume = s.vocalVolume,
                     backingVolume = s.instrumentalVolume,
                     backingStartFrame = take.backingStartFrame,
-                    includeBackingTrack = (s.instrumentalTrack != null),
+                    includeBackingTrack = withBeat,
+                    enableDenoiser = offlineCleanDenoise,
+                    latencyShiftMode = if (withBeat) 1 else 0,
                     bitsPerSample = 16
                 )
             }
@@ -1019,13 +1026,18 @@ class ChuneStudioViewModel(
                     retuneSpeedMs = newPreset.defaultRetuneMs,
                     reverbMix = newPreset.defaultReverbMix,
                     harmonyMix = newPreset.defaultHarmonyMix,
-                    formantSemitones = newPreset.defaultFormantSemitones
+                    formantSemitones = newPreset.defaultFormantSemitones,
+                    offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()
                 _uiState.update {
                     it.copy(
                         processingTakeId = null,
-                        statusBannerMessage = "Re-rendered with '${newPreset.title}'!"
+                        statusBannerMessage = if (withBeat) {
+                            "Re-rendered '${newPreset.title}' + Beat!"
+                        } else {
+                            "Re-rendered '${newPreset.title}' (Vocal Only)!"
+                        }
                     )
                 }
             } else {
@@ -1043,7 +1055,9 @@ class ChuneStudioViewModel(
     fun retuneTakeWithCustomPreset(
         take: RecordedTake,
         custom: CustomUserPreset,
-        useStudioKey: Boolean = false
+        useStudioKey: Boolean = false,
+        includeBeatMix: Boolean = true,
+        offlineCleanDenoise: Boolean = take.offlineCleanDenoise
     ) {
         val dryPath = take.dryStemPath ?: return
         takeRepository.stopPreview()
@@ -1060,6 +1074,7 @@ class ChuneStudioViewModel(
                 take.scaleOrdinal
             }
             val targetMask = if (useStudioKey) s.customNoteMask else take.customNoteMask
+            val withBeat = includeBeatMix && (s.instrumentalTrack != null)
             _uiState.update {
                 it.copy(
                     processingTakeId = take.id,
@@ -1084,7 +1099,9 @@ class ChuneStudioViewModel(
                     vocalVolume = s.vocalVolume,
                     backingVolume = s.instrumentalVolume,
                     backingStartFrame = take.backingStartFrame,
-                    includeBackingTrack = (s.instrumentalTrack != null),
+                    includeBackingTrack = withBeat,
+                    enableDenoiser = offlineCleanDenoise,
+                    latencyShiftMode = if (withBeat) 1 else 0,
                     bitsPerSample = 16
                 )
             }
@@ -1100,13 +1117,18 @@ class ChuneStudioViewModel(
                     retuneSpeedMs = custom.retuneSpeedMs,
                     reverbMix = custom.reverbMix,
                     harmonyMix = custom.harmonyMix,
-                    formantSemitones = custom.formantSemitones
+                    formantSemitones = custom.formantSemitones,
+                    offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()
                 _uiState.update {
                     it.copy(
                         processingTakeId = null,
-                        statusBannerMessage = "Re-rendered with custom preset '${custom.name}'!"
+                        statusBannerMessage = if (withBeat) {
+                            "Re-rendered with '${custom.name}' + Beat!"
+                        } else {
+                            "Re-rendered with '${custom.name}' (Vocal Only)!"
+                        }
                     )
                 }
             } else {
@@ -1122,13 +1144,15 @@ class ChuneStudioViewModel(
     }
 
     /**
-     * Live Studio Chain Post-Take Re-Tuning (v2.8):
+     * Live Studio Chain Post-Take Re-Tuning (v2.8 / v3.0):
      * Applies the exact currently dialed live studio preset + macro sliders (`retuneSpeedMs`,
      * `reverbMix`, `harmonyMix`, `formantSemitones`) to a recorded take's dry stem in one tap!
      */
     fun retuneTakeWithLiveStudioChain(
         take: RecordedTake,
-        useStudioKey: Boolean = false
+        useStudioKey: Boolean = false,
+        includeBeatMix: Boolean = true,
+        offlineCleanDenoise: Boolean = take.offlineCleanDenoise
     ) {
         val dryPath = take.dryStemPath ?: return
         takeRepository.stopPreview()
@@ -1145,6 +1169,7 @@ class ChuneStudioViewModel(
                 take.scaleOrdinal
             }
             val targetMask = if (useStudioKey) s.customNoteMask else take.customNoteMask
+            val withBeat = includeBeatMix && (s.instrumentalTrack != null)
             val activeCustom = s.customPresets.firstOrNull { it.id == s.activeCustomPresetId }
             val chainLabel = activeCustom?.name ?: "${s.selectedPreset.title} (Live)"
 
@@ -1171,7 +1196,9 @@ class ChuneStudioViewModel(
                     vocalVolume = s.vocalVolume,
                     backingVolume = s.instrumentalVolume,
                     backingStartFrame = take.backingStartFrame,
-                    includeBackingTrack = (s.instrumentalTrack != null),
+                    includeBackingTrack = withBeat,
+                    enableDenoiser = offlineCleanDenoise,
+                    latencyShiftMode = if (withBeat) 1 else 0,
                     bitsPerSample = 16
                 )
             }
@@ -1187,13 +1214,18 @@ class ChuneStudioViewModel(
                     retuneSpeedMs = s.retuneSpeedMs,
                     reverbMix = s.reverbMix,
                     harmonyMix = s.harmonyMix,
-                    formantSemitones = s.formantSemitones
+                    formantSemitones = s.formantSemitones,
+                    offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()
                 _uiState.update {
                     it.copy(
                         processingTakeId = null,
-                        statusBannerMessage = "Re-rendered '${take.title}' with live studio sliders!"
+                        statusBannerMessage = if (withBeat) {
+                            "Re-rendered '${take.title}' with live sliders + Beat!"
+                        } else {
+                            "Re-rendered '${take.title}' with live sliders (Vocal Only)!"
+                        }
                     )
                 }
             } else {
@@ -1239,10 +1271,12 @@ class ChuneStudioViewModel(
                             formantSemitones = take.formantSemitones,
                             harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else preset.defaultHarmonyMix,
                             reverbMix = if (take.reverbMix >= 0f) take.reverbMix else preset.defaultReverbMix,
-                            vocalVolume = 1.0f,
+                            vocalVolume = s.vocalVolume,
                             backingVolume = 0f,
                             backingStartFrame = 0.0,
                             includeBackingTrack = false, // Pure 24-bit studio vocal stem for DAWs!
+                            enableDenoiser = take.offlineCleanDenoise,
+                            latencyShiftMode = 0, // Zero-shift: 1:1 sample-aligned with 01_Dry_Vocal.wav!
                             bitsPerSample = 24
                         )
                     }
@@ -1280,10 +1314,12 @@ class ChuneStudioViewModel(
                             formantSemitones = take.formantSemitones,
                             harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else preset.defaultHarmonyMix,
                             reverbMix = if (take.reverbMix >= 0f) take.reverbMix else preset.defaultReverbMix,
-                            vocalVolume = 1.0f,
+                            vocalVolume = s.vocalVolume,
                             backingVolume = 0f,
                             backingStartFrame = 0.0,
                             includeBackingTrack = false,
+                            enableDenoiser = take.offlineCleanDenoise,
+                            latencyShiftMode = 0, // Zero-shift: 1:1 sample-aligned with 01_Dry_Vocal.wav & 03_Master_Mix.wav!
                             bitsPerSample = 24
                         )
                     }

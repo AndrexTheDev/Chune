@@ -78,14 +78,15 @@ fun TakesBottomSheet(
     takes: List<RecordedTake>,
     customPresets: List<CustomUserPreset>,
     studioKeyLabel: String,
+    hasInstrumentalLoaded: Boolean,
     playingTakeId: String?,
     overdubTakeId: String?,
     processingTakeId: String?,
     onDismiss: () -> Unit,
     onTogglePlay: (RecordedTake) -> Unit,
-    onRetuneWithLiveChain: (RecordedTake, Boolean) -> Unit,
-    onRetuneWithPreset: (RecordedTake, VocalPresetUi, Boolean) -> Unit,
-    onRetuneWithCustomPreset: (RecordedTake, CustomUserPreset, Boolean) -> Unit,
+    onRetuneWithLiveChain: (RecordedTake, Boolean, Boolean, Boolean) -> Unit,
+    onRetuneWithPreset: (RecordedTake, VocalPresetUi, Boolean, Boolean, Boolean) -> Unit,
+    onRetuneWithCustomPreset: (RecordedTake, CustomUserPreset, Boolean, Boolean, Boolean) -> Unit,
     onToggleOverdubLayer: (RecordedTake) -> Unit,
     onDuplicateTake: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
@@ -94,6 +95,8 @@ fun TakesBottomSheet(
 ) {
     var expandedRemixId by remember { mutableStateOf<String?>(null) }
     var retuneUseStudioKey by remember { mutableStateOf(false) }
+    var retuneIncludeBeat by remember { mutableStateOf(true) }
+    var retuneCleanDenoise by remember { mutableStateOf(false) }
     var renamingTake by remember { mutableStateOf<RecordedTake?>(null) }
     var renameDraft by remember { mutableStateOf("") }
 
@@ -256,7 +259,12 @@ fun TakesBottomSheet(
                                         accentYellow = false,
                                         icon = Icons.Default.AutoFixHigh,
                                         onClick = {
-                                            expandedRemixId = if (isExpanded) null else take.id
+                                            if (isExpanded) {
+                                                expandedRemixId = null
+                                            } else {
+                                                expandedRemixId = take.id
+                                                retuneCleanDenoise = take.offlineCleanDenoise
+                                            }
                                         }
                                     )
                                 }
@@ -329,17 +337,16 @@ fun TakesBottomSheet(
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Text(
+                                        text = "RE-RENDER VOCAL STEM:",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ChuneCyberYellow
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(
-                                            text = "RE-RENDER VOCAL STEM:",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = ChuneCyberYellow
-                                        )
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
@@ -363,6 +370,46 @@ fun TakesBottomSheet(
                                                 color = if (retuneUseStudioKey) ChuneCyberYellow else ChuneNeonGreen
                                             )
                                         }
+                                        if (hasInstrumentalLoaded) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (retuneIncludeBeat) ChuneGreenGlow else ChuneYellowGlow)
+                                                    .border(
+                                                        1.dp,
+                                                        if (retuneIncludeBeat) ChuneNeonGreen else ChuneCyberYellow,
+                                                        RoundedCornerShape(8.dp)
+                                                    )
+                                                    .clickable { retuneIncludeBeat = !retuneIncludeBeat }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (retuneIncludeBeat) "MIX: + BEAT" else "MIX: VOCAL ONLY",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (retuneIncludeBeat) ChuneNeonGreen else ChuneCyberYellow
+                                                )
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (retuneCleanDenoise) ChuneGreenGlow else ChuneCarbonSurface)
+                                                .border(
+                                                    1.dp,
+                                                    if (retuneCleanDenoise) ChuneNeonGreen else ChuneCardBorder,
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .clickable { retuneCleanDenoise = !retuneCleanDenoise }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = if (retuneCleanDenoise) "NR CLEAN: ON" else "NR CLEAN: OFF",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (retuneCleanDenoise) ChuneNeonGreen else ChuneTextSecondary
+                                            )
+                                        }
                                     }
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         item(key = "live_studio_chain") {
@@ -376,7 +423,12 @@ fun TakesBottomSheet(
                                                         RoundedCornerShape(10.dp)
                                                     )
                                                     .clickable(enabled = !isProcessing) {
-                                                        onRetuneWithLiveChain(take, retuneUseStudioKey)
+                                                        onRetuneWithLiveChain(
+                                                            take,
+                                                            retuneUseStudioKey,
+                                                            retuneIncludeBeat,
+                                                            retuneCleanDenoise
+                                                        )
                                                     }
                                                     .padding(horizontal = 11.dp, vertical = 7.dp)
                                             ) {
@@ -400,7 +452,13 @@ fun TakesBottomSheet(
                                                         RoundedCornerShape(10.dp)
                                                     )
                                                     .clickable(enabled = !isProcessing) {
-                                                        onRetuneWithCustomPreset(take, custom, retuneUseStudioKey)
+                                                        onRetuneWithCustomPreset(
+                                                            take,
+                                                            custom,
+                                                            retuneUseStudioKey,
+                                                            retuneIncludeBeat,
+                                                            retuneCleanDenoise
+                                                        )
                                                     }
                                                     .padding(horizontal = 10.dp, vertical = 7.dp)
                                             ) {
@@ -424,7 +482,13 @@ fun TakesBottomSheet(
                                                         RoundedCornerShape(10.dp)
                                                     )
                                                     .clickable(enabled = !isProcessing) {
-                                                        onRetuneWithPreset(take, p, retuneUseStudioKey)
+                                                        onRetuneWithPreset(
+                                                            take,
+                                                            p,
+                                                            retuneUseStudioKey,
+                                                            retuneIncludeBeat,
+                                                            retuneCleanDenoise
+                                                        )
                                                     }
                                                     .padding(horizontal = 10.dp, vertical = 7.dp)
                                             ) {
