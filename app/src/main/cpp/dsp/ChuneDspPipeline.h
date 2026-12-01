@@ -50,6 +50,7 @@ struct NonDestructiveRemixParams {
     PresetId presetId = PresetId::ModernPop;
     int32_t rootKey = 0;
     ScaleType scaleType = ScaleType::NaturalMinor;
+    uint16_t customNoteMask = 0U;    // v2.3: 12-bit scale bypass bitmask (bit c = 1 bypasses pitch class c)
     float retuneSpeedMs = -1.0f;     // < 0 uses preset default
     float humanize = -1.0f;          // < 0 uses preset default
     float formantSemitones = -99.0f; // < -50 uses preset default

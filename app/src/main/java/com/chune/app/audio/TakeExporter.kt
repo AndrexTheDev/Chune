@@ -278,14 +278,14 @@ object TakeExporter {
                     ch = bb.getShort(2).toInt().coerceIn(1, 2)
                     sr = bb.getInt(4).coerceIn(8000, 96000)
                     bits = bb.getShort(14).toInt()
-                    val rem = size - fmtBytes.size
+                    val rem = size - fmtBytes.size + (size and 1L)
                     if (rem > 0) raf.seek(raf.filePointer + rem)
                 } else if (id == "data") {
                     dataOffset = raf.filePointer
                     dataLen = min(size, raf.length() - dataOffset)
                     break
                 } else {
-                    raf.seek(raf.filePointer + size)
+                    raf.seek(raf.filePointer + size + (size and 1L))
                 }
             }
             return WavHeaderInfo(sr, ch, bits, dataOffset, dataLen)

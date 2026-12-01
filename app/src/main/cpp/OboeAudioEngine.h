@@ -72,6 +72,7 @@ private:
     dsp::ChuneDspPipeline dspPipeline_;
 
     std::atomic<bool> isRunning_{false};
+    std::atomic<bool> disconnectingRecoveryActive_{false};
     std::atomic<int32_t> recordingDeviceId_{oboe::kUnspecified};
     std::atomic<int32_t> playbackDeviceId_{oboe::kUnspecified};
     std::atomic<int32_t> micProfile_{static_cast<int32_t>(dsp::MicProfile::BuiltInPhoneMic)};

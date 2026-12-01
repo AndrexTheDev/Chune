@@ -267,12 +267,7 @@ void ChuneDspPipeline::processFullDuplex(
             chunkFrames,
             telVoiced_.load(std::memory_order_relaxed));
 
-        const int32_t countRemPre = countInRemainingFrames_.load(std::memory_order_acquire);
-
-        // Capture conditioned clean dry mono stem ONLY once count-in has finished!
-        if (!muted && countRemPre <= 0 && dryStemRecorder_.isRecording()) {
-            dryStemRecorder_.pushMonoFrames(monoMicScratch_.data(), chunkFrames);
-        }
+        // (Conditioned dry vocal stem is pushed sample-accurately in step 6 using `firstRecSampleIdx` & `recValidCount`!)
 
         // 3. Process in tight 64-sample sub-blocks (~1.33 ms @ 48 kHz) for smooth pitch trajectories
         constexpr int32_t kSubBlock = 64;
@@ -350,13 +345,15 @@ void ChuneDspPipeline::processFullDuplex(
             std::max(0, static_cast<int32_t>(std::round((effLatencyMs * 0.001f) * sampleRate_))));
 
         int32_t recValidCount = 0;
+        int32_t firstRecSampleIdx = -1;
 
         for (int32_t i = 0; i < chunkFrames; ++i) {
             const float vocL = vocalLeftScratch_[i] * vocGain;
             const float vocR = vocalRightScratch_[i] * vocGain;
+            const bool isCountingThisFrame = (countRem > 0);
 
             float clickSample = 0.0f;
-            if (countRem > 0) {
+            if (isCountingThisFrame) {
                 const int32_t elapsed = countTotal - countRem;
                 const int32_t beatIdx = std::min(totalBeats - 1, elapsed / framesPerBeat);
                 const int32_t posInBeat = elapsed % framesPerBeat;
@@ -393,6 +390,19 @@ void ChuneDspPipeline::processFullDuplex(
                     }
                     lastRecordingBackingStartFrame_.store(
                         backingPlayer_.getPlayheadFrames(), std::memory_order_release);
+
+                    // Immediately mix remaining sub-block accompaniment from exact downbeat sample!
+                    const int32_t remAfterCountIn = chunkFrames - (i + 1);
+                    if (remAfterCountIn > 0) {
+                        overdubPlayer_.mixIntoStereo(
+                            accompLeftScratch_.data() + (i + 1),
+                            accompRightScratch_.data() + (i + 1),
+                            remAfterCountIn);
+                        backingPlayer_.mixIntoStereo(
+                            accompLeftScratch_.data() + (i + 1),
+                            accompRightScratch_.data() + (i + 1),
+                            remAfterCountIn);
+                    }
                 }
             }
 
@@ -413,8 +423,9 @@ void ChuneDspPipeline::processFullDuplex(
             mixLeftScratch_[i] = liveMonL;
             mixRightScratch_[i] = liveMonR;
 
-            // Recorded Stereo Master Mix: live vocal + round-trip-latency-delayed accompaniment (zero click bleed!)
-            if (countRem <= 0 && countRemPre <= 0) {
+            // Recorded Stereo Master Mix & Dry Stem: start on the EXACT same frame (`!isCountingThisFrame`)!
+            if (!isCountingThisFrame) {
+                if (firstRecSampleIdx < 0) firstRecSampleIdx = i;
                 recLeftScratch_[recValidCount]  = softClip(vocL + delayedAccL, 0.966f);
                 recRightScratch_[recValidCount] = softClip(vocR + delayedAccR, 0.966f);
                 recValidCount++;
@@ -439,9 +450,14 @@ void ChuneDspPipeline::processFullDuplex(
         }
         countInRemainingFrames_.store(countRem, std::memory_order_release);
 
-        // 6. Push beat-synced stereo master mix to lock-free WAV recorder once count-in is finished
-        if (!muted && recValidCount > 0 && recorder_.isRecording()) {
-            recorder_.pushStereoFrames(recLeftScratch_.data(), recRightScratch_.data(), recValidCount);
+        // 6. Push identical-length beat-synced stereo master mix AND dry stem slice to lock-free WAV recorders!
+        if (!muted && recValidCount > 0) {
+            if (recorder_.isRecording()) {
+                recorder_.pushStereoFrames(recLeftScratch_.data(), recRightScratch_.data(), recValidCount);
+            }
+            if (firstRecSampleIdx >= 0 && dryStemRecorder_.isRecording()) {
+                dryStemRecorder_.pushMonoFrames(monoMicScratch_.data() + firstRecSampleIdx, recValidCount);
+            }
         }
 
         // Update UI telemetry atomics
@@ -645,9 +661,14 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     const VocalPreset preset = getBuiltInPreset(params.presetId);
     offlineQuantizer.setRootKey(params.rootKey);
     offlineQuantizer.setScaleType(params.scaleType);
+    offlineQuantizer.setCustomNoteMask(static_cast<uint16_t>(params.customNoteMask & 0x0FFFU));
     offlineQuantizer.setRetuneSpeedMs(params.retuneSpeedMs >= 0.0f ? params.retuneSpeedMs : preset.retuneSpeedMs);
     offlineQuantizer.setHumanize(params.humanize >= 0.0f ? params.humanize : preset.humanize);
     offlineQuantizer.setCorrectionAmount(preset.correctionAmount);
+    const float vibCents = (params.presetId == PresetId::RnBMelodic) ? 9.5f
+                         : (params.presetId == PresetId::LushHarmony) ? 7.0f
+                         : (params.presetId == PresetId::NaturalIndie) ? 6.0f : 0.0f;
+    offlineQuantizer.setSustainedVibratoCents(vibCents);
 
     offlinePsola.setFormantShiftSemitones(
         params.formantSemitones > -50.0f ? params.formantSemitones : preset.formantSemitones);

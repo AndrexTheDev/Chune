@@ -683,11 +683,128 @@ void testCustomNoteMaskAndSustainedVibrato() {
                 "Delayed-onset 5.6 Hz natural vibrato must modulate sustained notes smoothly after 210 ms");
 }
 
+void testWavFloatJunkChunksAndSampleAccurateDryStem() {
+    std::cout << "[RUN ] testWavFloatJunkChunksAndSampleAccurateDryStem..." << std::endl;
+
+    // Part 1: Write a synthetic 32-bit IEEE Float WAV with an odd-sized 7-byte JUNK chunk BEFORE "fmt "
+    // (+ 1 RIFF alignment pad byte) and verify WavRecorder::readMonoOrStereoWav parses it accurately!
+    const std::string floatWavPath = "/tmp/chune_v23_ieee_float_junk.wav";
+    {
+        std::FILE* fp = std::fopen(floatWavPath.c_str(), "wb");
+        EXPECT_TRUE(fp != nullptr, "Must open temp IEEE float WAV for writing");
+        const uint32_t numSamples = 512;
+        const uint32_t dataBytes = numSamples * sizeof(float);
+        // RIFF layout: "WAVE" (4) + JUNK hdr (8) + JUNK payload (7) + pad (1) + fmt (24) + data hdr (8) + dataBytes
+        const uint32_t riffSize = 4U + 8U + 8U + 24U + 8U + dataBytes;
+        const uint32_t junkSize = 7U; // Odd size tests RIFF word-alignment pad byte!
+        const char junkPayload[8] = {'D', 'A', 'W', 'J', 'U', 'N', 'K', 0}; // 7 bytes + 1 pad byte
+        const uint32_t fmtSize = 16U;
+        const uint16_t audioFmt = 3U; // IEEE 32-bit Float
+        const uint16_t ch = 1U;
+        const uint32_t sr = 48000U;
+        const uint32_t byteRate = sr * ch * 4U;
+        const uint16_t blockAlign = ch * 4U;
+        const uint16_t bits = 32U;
+
+        std::fwrite("RIFF", 1, 4, fp);
+        std::fwrite(&riffSize, 4, 1, fp);
+        std::fwrite("WAVE", 1, 4, fp);
+        std::fwrite("JUNK", 1, 4, fp);
+        std::fwrite(&junkSize, 4, 1, fp);
+        std::fwrite(junkPayload, 1, 8, fp); // 7 payload + 1 pad
+        std::fwrite("fmt ", 1, 4, fp);
+        std::fwrite(&fmtSize, 4, 1, fp);
+        std::fwrite(&audioFmt, 2, 1, fp);
+        std::fwrite(&ch, 2, 1, fp);
+        std::fwrite(&sr, 4, 1, fp);
+        std::fwrite(&byteRate, 4, 1, fp);
+        std::fwrite(&blockAlign, 2, 1, fp);
+        std::fwrite(&bits, 2, 1, fp);
+        std::fwrite("data", 1, 4, fp);
+        std::fwrite(&dataBytes, 4, 1, fp);
+
+        std::vector<float> samples(numSamples);
+        for (uint32_t i = 0; i < numSamples; ++i) {
+            samples[i] = 0.65f * std::sin(2.0f * 3.14159265f * 440.0f * static_cast<float>(i) / 48000.0f);
+        }
+        std::fwrite(samples.data(), sizeof(float), numSamples, fp);
+        std::fclose(fp);
+    }
+
+    std::vector<float> parsedFloat;
+    int32_t parsedSr = 0;
+    int32_t parsedCh = 0;
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(floatWavPath, parsedFloat, parsedSr, parsedCh),
+                "WavRecorder must parse 32-bit IEEE Float WAV with odd-sized JUNK chunk before fmt");
+    EXPECT_TRUE(parsedSr == 48000 && parsedCh == 1 && parsedFloat.size() == 512U,
+                "Parsed IEEE float WAV metadata and sample count must match exactly");
+    EXPECT_NEAR(parsedFloat[12], 0.65f * std::sin(2.0f * 3.14159265f * 440.0f * 12.0f / 48000.0f), 1e-5f,
+                "Parsed IEEE float WAV samples must be bit-accurate");
+
+    // Part 2: Verify mid-block count-in expiration produces exact frame-identical master .wav & .dry.wav lengths!
+    ChuneDspPipeline pipeline;
+    pipeline.prepare(48000.0f, 512);
+    pipeline.setPreset(PresetId::ModernPop);
+    pipeline.setDenoiserEnabled(false);
+
+    // Load a 127 BPM beat so 1 beat = 22677 frames (NOT divisible by 128-frame audio burst -> expires mid-block!)
+    const int32_t beatFrames = 48000;
+    std::vector<float> synthBeat(static_cast<size_t>(beatFrames * 2), 0.0f);
+    // Put clicks at 127 BPM intervals (22677 frames)
+    for (int b = 0; b < 2; ++b) {
+        const int idx = b * 22677;
+        if (idx + 32 < beatFrames) {
+            for (int k = 0; k < 32; ++k) synthBeat[(idx + k) * 2] = 0.8f;
+        }
+    }
+    pipeline.loadInstrumentalTrack(synthBeat.data(), beatFrames, 2, 48000, false);
+
+    const std::string masterSub = "/tmp/chune_v23_subblock.wav";
+    const std::string drySub = "/tmp/chune_v23_subblock.dry.wav";
+    const std::string remixSub = "/tmp/chune_v23_subblock_remix.wav";
+    EXPECT_TRUE(pipeline.startRecordingTake(masterSub, false, 1),
+                "startRecordingTake with 1-beat count-in must succeed");
+
+    float micBuf[128] = {};
+    float spkBuf[256] = {};
+    for (int i = 0; i < 128; ++i) micBuf[i] = 0.25f * std::sin(2.0f * 3.14159265f * 293.66f * i / 48000.0f);
+    for (int b = 0; b < 320; ++b) {
+        pipeline.processFullDuplex(micBuf, 1, 128, spkBuf, 2, 128);
+    }
+    pipeline.stopRecordingTake();
+
+    std::vector<float> masterSamples, drySamples;
+    int32_t mSr = 0, mCh = 0, dSr = 0, dCh = 0;
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(masterSub, masterSamples, mSr, mCh), "Master WAV readable");
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(drySub, drySamples, dSr, dCh), "Dry stem WAV readable");
+    const size_t masterFrames = masterSamples.size() / static_cast<size_t>(mCh);
+    const size_t dryFrames = drySamples.size() / static_cast<size_t>(dCh);
+    EXPECT_TRUE(masterFrames == dryFrames && masterFrames > 10000U,
+                "Master WAV and Dry Stem WAV must have identical sample-accurate frame counts (" +
+                std::to_string(masterFrames) + " vs " + std::to_string(dryFrames) + ")");
+
+    // Part 3: Verify NonDestructiveRemixParams customNoteMask renders cleanly
+    NonDestructiveRemixParams remixParams{};
+    remixParams.presetId = PresetId::RnBMelodic;
+    remixParams.rootKey = 0;
+    remixParams.scaleType = ScaleType::Major;
+    remixParams.customNoteMask = static_cast<uint16_t>((1U << 0) | (1U << 7));
+    remixParams.includeBackingTrack = false;
+    remixParams.outputBitsPerSample = 24;
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(drySub, remixSub, remixParams),
+                "Offline non-destructive render with customNoteMask & RnBMelodic vibrato must succeed");
+
+    std::remove(floatWavPath.c_str());
+    std::remove(masterSub.c_str());
+    std::remove(drySub.c_str());
+    std::remove(remixSub.c_str());
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v2.2 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v2.3 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -703,6 +820,7 @@ int main() {
     testAcousticChirpLatencyCalibrator();
     testBeatSyncRecordingDelayAndCountIn();
     testCustomNoteMaskAndSustainedVibrato();
+    testWavFloatJunkChunksAndSampleAccurateDryStem();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;
