@@ -386,6 +386,8 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     jfloat backingVolume,
     jdouble backingStartFrame,
     jboolean includeBackingTrack,
+    jboolean enableDenoiser,
+    jint latencyShiftMode,
     jint bitsPerSample) {
 
     if (!dryStemPath || !outputWavPath) return JNI_FALSE;
@@ -419,6 +421,8 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     params.latencyCompensationMs = engine->dsp().getRoundTripLatencyMs();
     params.backingStartFrame = backingStartFrame;
     params.includeBackingTrack = (includeBackingTrack == JNI_TRUE);
+    params.enableDenoiser = (enableDenoiser == JNI_TRUE);
+    params.latencyShiftMode = static_cast<int32_t>(latencyShiftMode);
     params.outputBitsPerSample = static_cast<int16_t>(bitsPerSample);
 
     return engine->dsp().renderNonDestructiveTake(dryStr, outStr, params) ? JNI_TRUE : JNI_FALSE;

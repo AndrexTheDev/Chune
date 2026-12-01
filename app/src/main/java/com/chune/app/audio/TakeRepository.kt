@@ -42,7 +42,8 @@ class TakeRepository(private val context: Context) {
         retuneSpeedMs: Float = -1f,
         reverbMix: Float = -1f,
         harmonyMix: Float = -1f,
-        formantSemitones: Float = -99f
+        formantSemitones: Float = -99f,
+        offlineCleanDenoise: Boolean = false
     ) {
         runCatching {
             val metaFile = File(masterWavFile.parentFile, "${masterWavFile.nameWithoutExtension}.meta.json")
@@ -58,7 +59,8 @@ class TakeRepository(private val context: Context) {
                         retuneSpeedMs = retuneSpeedMs,
                         reverbMix = reverbMix,
                         harmonyMix = harmonyMix,
-                        formantSemitones = formantSemitones
+                        formantSemitones = formantSemitones,
+                        offlineCleanDenoise = offlineCleanDenoise
                     )
                 )
             )
@@ -103,6 +105,7 @@ class TakeRepository(private val context: Context) {
                     rootKeyPitchClass = meta.rootKeyPitchClass,
                     scaleOrdinal = meta.scaleOrdinal,
                     customNoteMask = meta.customNoteMask,
+                    offlineCleanDenoise = meta.offlineCleanDenoise,
                     durationSec = readWavDurationSeconds(file),
                     createdAtEpochMs = file.lastModified(),
                     sizeBytes = file.length()
@@ -291,18 +294,20 @@ data class TakeMetadataSnapshot(
     val retuneSpeedMs: Float = -1f,
     val reverbMix: Float = -1f,
     val harmonyMix: Float = -1f,
-    val formantSemitones: Float = -99f
+    val formantSemitones: Float = -99f,
+    val offlineCleanDenoise: Boolean = false
 )
 
 /**
- * Pure-Kotlin JSON serializer/parser for `.meta.json` sidecar files (v2.8).
+ * Pure-Kotlin JSON serializer/parser for `.meta.json` sidecar files (v3.0).
  * Avoids `org.json.JSONObject` Android stub pitfalls in JVM unit tests while remaining
- * 100% backward-compatible with `.meta.json` files written by Chune v2.0 – v2.7!
+ * 100% backward-compatible with `.meta.json` files written by Chune v2.0 – v2.9!
  */
 object TakeMetadataCodec {
 
     private val numberFieldRegex = Regex(""""([a-zA-Z0-9_]+)"\s*:\s*(-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)""")
     private val stringFieldRegex = Regex(""""([a-zA-Z0-9_]+)"\s*:\s*"((?:\\.|[^"\\])*)"""")
+    private val booleanFieldRegex = Regex(""""([a-zA-Z0-9_]+)"\s*:\s*(true|false)""")
 
     fun encodeJson(meta: TakeMetadataSnapshot): String {
         val entries = mutableListOf<String>()
@@ -326,6 +331,9 @@ object TakeMetadataCodec {
         if (meta.formantSemitones > -50f) {
             entries.add(String.format(Locale.US, """"formantSemitones":%.4f""", meta.formantSemitones))
         }
+        if (meta.offlineCleanDenoise) {
+            entries.add(""""offlineCleanDenoise":true""")
+        }
         return "{${entries.joinToString(",")}}"
     }
 
@@ -341,6 +349,10 @@ object TakeMetadataCodec {
         stringFieldRegex.findAll(rawJson).forEach { match ->
             strings[match.groupValues[1]] = unescapeJsonString(match.groupValues[2])
         }
+        val booleans = mutableMapOf<String, Boolean>()
+        booleanFieldRegex.findAll(rawJson).forEach { match ->
+            booleans[match.groupValues[1]] = (match.groupValues[2] == "true")
+        }
 
         return TakeMetadataSnapshot(
             presetOrdinal = numbers["presetOrdinal"]?.toInt() ?: 1,
@@ -352,7 +364,8 @@ object TakeMetadataCodec {
             retuneSpeedMs = numbers["retuneSpeedMs"]?.toFloat() ?: -1f,
             reverbMix = numbers["reverbMix"]?.toFloat() ?: -1f,
             harmonyMix = numbers["harmonyMix"]?.toFloat() ?: -1f,
-            formantSemitones = numbers["formantSemitones"]?.toFloat() ?: -99f
+            formantSemitones = numbers["formantSemitones"]?.toFloat() ?: -99f,
+            offlineCleanDenoise = booleans["offlineCleanDenoise"] ?: false
         )
     }
 

@@ -681,10 +681,17 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
         }
     }
 
-    // Apply round-trip latency compensation shift: advance recorded vocal by latencyFrames
-    // so the vocal transient lands dead-on the beat!
-    const int32_t latencyFrames = std::max(0, static_cast<int32_t>(
-        std::round((params.latencyCompensationMs * 0.001f) * static_cast<float>(sr))));
+    // Apply round-trip latency compensation shift when aligning against an un-delayed beat
+    // (`includeBackingTrack == true` or `latencyShiftMode == 1` for live Overdub stem playback).
+    // When exporting pure DAW vocal stems (`latencyShiftMode == 0`, or `latencyShiftMode == -1` with
+    // `includeBackingTrack == false`), preserve 1:1 sample alignment with `01_Dry_Vocal.wav` and `03_Master_Mix.wav`!
+    const bool shouldShiftVocal = (params.latencyShiftMode < 0)
+        ? params.includeBackingTrack
+        : (params.latencyShiftMode > 0);
+    const int32_t latencyFrames = shouldShiftVocal
+        ? std::max(0, static_cast<int32_t>(
+            std::round((params.latencyCompensationMs * 0.001f) * static_cast<float>(sr))))
+        : 0;
     if (latencyFrames > 0 && latencyFrames < totalFrames / 2) {
         std::memmove(
             monoDry.data(),

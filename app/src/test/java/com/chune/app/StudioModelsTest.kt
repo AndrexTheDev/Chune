@@ -280,7 +280,8 @@ class StudioModelsTest {
             retuneSpeedMs = 4.5f,
             reverbMix = 0.32f,
             harmonyMix = 0.24f,
-            formantSemitones = -1.75f
+            formantSemitones = -1.75f,
+            offlineCleanDenoise = true
         )
         val encoded = TakeMetadataCodec.encodeJson(original)
         val decoded = TakeMetadataCodec.decodeJson(encoded)
@@ -295,8 +296,9 @@ class StudioModelsTest {
         assertEquals(0.32f, decoded.reverbMix, 0.005f)
         assertEquals(0.24f, decoded.harmonyMix, 0.005f)
         assertEquals(-1.75f, decoded.formantSemitones, 0.01f)
+        assertTrue(decoded.offlineCleanDenoise)
 
-        // Also verify backward compatibility with legacy v2.0-v2.7 minimal JSONObject sidecars
+        // Also verify backward compatibility with legacy v2.0-v2.9 minimal JSONObject sidecars
         val legacyJson = """{"presetOrdinal":0,"backingStartFrame":48000,"rootKeyPitchClass":9,"scaleOrdinal":7}"""
         val legacyDecoded = TakeMetadataCodec.decodeJson(legacyJson)
         assertEquals(0, legacyDecoded.presetOrdinal)
@@ -305,6 +307,7 @@ class StudioModelsTest {
         assertEquals(7, legacyDecoded.scaleOrdinal)
         assertEquals(-1f, legacyDecoded.retuneSpeedMs, 0.01f)
         assertEquals(-99f, legacyDecoded.formantSemitones, 0.01f)
+        assertFalse(legacyDecoded.offlineCleanDenoise)
     }
 
     @Test

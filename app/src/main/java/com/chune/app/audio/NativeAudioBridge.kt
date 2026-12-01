@@ -66,6 +66,8 @@ interface AudioEngineController {
         backingVolume: Float,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
+        enableDenoiser: Boolean = false,
+        latencyShiftMode: Int = -1,
         bitsPerSample: Int
     ): Boolean
     fun pollTelemetry(): LivePitchTelemetry
@@ -139,6 +141,8 @@ object NativeAudioBridge : AudioEngineController {
         backingVolume: Float,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
+        enableDenoiser: Boolean,
+        latencyShiftMode: Int,
         bitsPerSample: Int
     ): Boolean
     external fun nativePollTelemetry(outArray: FloatArray)
@@ -218,6 +222,8 @@ object NativeAudioBridge : AudioEngineController {
         backingVolume: Float,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
+        enableDenoiser: Boolean,
+        latencyShiftMode: Int,
         bitsPerSample: Int
     ): Boolean = nativeRenderNonDestructiveTake(
         dryStemPath,
@@ -235,6 +241,8 @@ object NativeAudioBridge : AudioEngineController {
         backingVolume,
         backingStartFrame,
         includeBackingTrack,
+        enableDenoiser,
+        latencyShiftMode,
         bitsPerSample
     )
 

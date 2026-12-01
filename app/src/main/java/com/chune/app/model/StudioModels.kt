@@ -242,6 +242,7 @@ data class RecordedTake(
     val rootKeyPitchClass: Int = 0,
     val scaleOrdinal: Int = 2,
     val customNoteMask: Int = 0,
+    val offlineCleanDenoise: Boolean = false,
     val durationSec: Float,
     val createdAtEpochMs: Long,
     val sizeBytes: Long

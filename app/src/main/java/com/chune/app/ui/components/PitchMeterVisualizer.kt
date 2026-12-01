@@ -65,13 +65,14 @@ fun PitchMeterVisualizer(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Left: Live Input Level Meter Pill
+            // Left: Live Input Level Meter Pill + Hot Headroom Guard (-1.2 dBFS)
             val normLevel = ((telemetry.inputLevelDb + 60f) / 54f).coerceIn(0f, 1f)
+            val isPeakHot = telemetry.inputLevelDb >= -3.0f || telemetry.outputLevelDb >= -1.2f
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "IN",
+                    text = if (isPeakHot) "HOT!" else "IN",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ChuneTextSecondary
+                    color = if (isPeakHot) ChuneCyberYellow else ChuneTextSecondary
                 )
                 Spacer(Modifier.width(6.dp))
                 Box(
@@ -87,7 +88,11 @@ fun PitchMeterVisualizer(
                             .height(7.dp)
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(ChuneNeonGreen, ChuneCyberYellow)
+                                    if (isPeakHot) {
+                                        listOf(ChuneCyberYellow, ChuneCyberYellow)
+                                    } else {
+                                        listOf(ChuneNeonGreen, ChuneCyberYellow)
+                                    }
                                 )
                             )
                     )

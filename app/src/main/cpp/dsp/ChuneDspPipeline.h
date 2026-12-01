@@ -62,8 +62,9 @@ struct NonDestructiveRemixParams {
     float bpm = 120.0f;
     float latencyCompensationMs = 0.0f;
     double backingStartFrame = 0.0;
-    bool enableDenoiser = false;     // v2.5: optional offline 24-Bark spectral denoiser pass
+    bool enableDenoiser = false;     // v3.0: optional offline 24-Bark spectral denoiser pass
     bool includeBackingTrack = true;
+    int32_t latencyShiftMode = -1;   // v3.0: -1 = auto (shift iff includeBackingTrack), 0 = zero-shift (DAW stem), 1 = force-shift (live Overdub stem)
     int16_t outputBitsPerSample = 16; // 16 or 24-bit PCM WAV
 };
 

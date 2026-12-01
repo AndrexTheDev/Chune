@@ -1238,11 +1238,86 @@ void testHardwareDirectMonitorKeepsBeatPitchAndRecordingLive() {
     std::remove(recDry.c_str());
 }
 
+void testZeroShiftDawVocalStemVsShiftedMasterAndOverdubRender() {
+    std::cout << "[RUN ] testZeroShiftDawVocalStemVsShiftedMasterAndOverdubRender..." << std::endl;
+
+    constexpr int32_t kSr = 48000;
+    constexpr int32_t kTotalFrames = 16000;
+    constexpr int32_t kOnsetFrame = 4800; // Sharp vocal onset at 100.0 ms (frame 4800)
+    constexpr float kLatencyMs = 25.0f;   // 25.0 ms round-trip = 1200 frames @ 48 kHz
+
+    // Write synthetic mono dry vocal stem with silence [0..4799] and 220 Hz burst [4800..15999]
+    const std::string dryPath  = "/tmp/chune_v30_onset_dry.wav";
+    const std::string dawPath  = "/tmp/chune_v30_daw_stem.wav";
+    const std::string ovdPath  = "/tmp/chune_v30_overdub_stem.wav";
+
+    {
+        WavRecorder rec;
+        EXPECT_TRUE(rec.startRecording(dryPath, kSr, 1), "Start v3.0 dry vocal onset fixture");
+        std::vector<float> dryPcm(kTotalFrames, 0.0f);
+        for (int32_t i = kOnsetFrame; i < kTotalFrames; ++i) {
+            const float t = static_cast<float>(i - kOnsetFrame) / static_cast<float>(kSr);
+            dryPcm[i] = 0.42f * std::sin(kTwoPi * 220.0f * t);
+        }
+        rec.pushMonoFrames(dryPcm.data(), kTotalFrames);
+        rec.stopRecording();
+    }
+
+    ChuneDspPipeline pipeline;
+    pipeline.prepare(static_cast<float>(kSr), 256);
+
+    auto findFirstActiveStereoFrame = [](const std::vector<float>& stereoPcm, float thresh) -> int32_t {
+        const int32_t frames = static_cast<int32_t>(stereoPcm.size() / 2);
+        for (int32_t f = 0; f < frames; ++f) {
+            if (std::fabs(stereoPcm[f * 2]) > thresh || std::fabs(stereoPcm[f * 2 + 1]) > thresh) {
+                return f;
+            }
+        }
+        return -1;
+    };
+
+    // 1. Render DAW 24-bit Vocal Stem (`includeBackingTrack = false`, `latencyShiftMode = -1` auto -> zero-shift!)
+    NonDestructiveRemixParams dawParams{};
+    dawParams.presetId = PresetId::StudioRaw;
+    dawParams.latencyCompensationMs = kLatencyMs;
+    dawParams.includeBackingTrack = false;
+    dawParams.latencyShiftMode = -1; // Default auto: must NOT shift pure DAW vocal stem!
+    dawParams.outputBitsPerSample = 24;
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(dryPath, dawPath, dawParams),
+                "Render zero-shift 24-bit DAW vocal stem");
+
+    // 2. Render Overdub Stem (`includeBackingTrack = false`, `latencyShiftMode = 1` -> shifts 1200 frames earlier!)
+    NonDestructiveRemixParams ovdParams = dawParams;
+    ovdParams.latencyShiftMode = 1;
+    ovdParams.outputBitsPerSample = 16;
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(dryPath, ovdPath, ovdParams),
+                "Render beat-aligned live Overdub stem");
+
+    std::vector<float> dawPcm, ovdPcm;
+    int32_t sr1 = 0, ch1 = 0, sr2 = 0, ch2 = 0;
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(dawPath, dawPcm, sr1, ch1), "Read DAW 24-bit stem");
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(ovdPath, ovdPcm, sr2, ch2), "Read Overdub 16-bit stem");
+
+    const int32_t dawOnset = findFirstActiveStereoFrame(dawPcm, 0.04f);
+    const int32_t ovdOnset = findFirstActiveStereoFrame(ovdPcm, 0.04f);
+    const int32_t onsetDeltaFrames = dawOnset - ovdOnset;
+
+    // DAW stem onset must stay near kOnsetFrame (4800), whereas Overdub stem must be shifted ~1200 frames earlier (~3600)!
+    EXPECT_TRUE(dawOnset >= kOnsetFrame && dawOnset < kOnsetFrame + 512,
+                "DAW vocal stem must preserve unshifted onset alignment with 01_Dry_Vocal.wav & 03_Master_Mix.wav!");
+    EXPECT_NEAR(static_cast<float>(onsetDeltaFrames), 1200.0f, 32.0f,
+                "Overdub / Beat-Mix stem must advance vocal onset by exact round-trip latencyFrames (1200 frames @ 25 ms)!");
+
+    std::remove(dryPath.c_str());
+    std::remove(dawPath.c_str());
+    std::remove(ovdPath.c_str());
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v2.9 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v3.0 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -1265,6 +1340,7 @@ int main() {
     testDelayedOverdubPreRollAndAbSectionLoop();
     testHardwareReprepareOverridePreservationAndLoopedOfflineRender();
     testHardwareDirectMonitorKeepsBeatPitchAndRecordingLive();
+    testZeroShiftDawVocalStemVsShiftedMasterAndOverdubRender();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;
