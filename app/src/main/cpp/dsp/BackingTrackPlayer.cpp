@@ -38,6 +38,7 @@ void BackingTrackPlayer::loadTrack(
     totalFrames_.store(numFrames, std::memory_order_release);
     trackRate_.store(trackSampleRate, std::memory_order_release);
     playheadFrames_.store(0.0, std::memory_order_release);
+    clearLoopRegion();
 }
 
 void BackingTrackPlayer::clearTrack() {
@@ -45,6 +46,42 @@ void BackingTrackPlayer::clearTrack() {
     std::atomic_store(&activeTrack_, std::shared_ptr<const BackingTrackBuffer>(nullptr));
     totalFrames_.store(0, std::memory_order_release);
     playheadFrames_.store(0.0, std::memory_order_release);
+    clearLoopRegion();
+}
+
+void BackingTrackPlayer::setLoopRegionNormalized(float start01, float end01) {
+    float s = clampf(start01, 0.0f, 1.0f);
+    float e = clampf(end01, 0.0f, 1.0f);
+    if (e < s) std::swap(s, e);
+    if (e - s < 0.01f) {
+        clearLoopRegion();
+        return;
+    }
+    loopStartNorm_.store(s, std::memory_order_relaxed);
+    loopEndNorm_.store(e, std::memory_order_relaxed);
+    loopRegionActive_.store(true, std::memory_order_release);
+    isLooping_.store(true, std::memory_order_relaxed);
+}
+
+void BackingTrackPlayer::clearLoopRegion() {
+    loopRegionActive_.store(false, std::memory_order_release);
+    loopStartNorm_.store(0.0f, std::memory_order_relaxed);
+    loopEndNorm_.store(1.0f, std::memory_order_relaxed);
+}
+
+void BackingTrackPlayer::seekToSignedFrame(int64_t signedFrameIndex) {
+    const int32_t total = totalFrames_.load(std::memory_order_acquire);
+    if (total <= 0) {
+        playheadFrames_.store(0.0, std::memory_order_release);
+        return;
+    }
+    if (signedFrameIndex >= static_cast<int64_t>(total)) {
+        // Already past the end of this clip: park at end and pause cleanly
+        playheadFrames_.store(static_cast<double>(total - 1), std::memory_order_release);
+        isPlaying_.store(false, std::memory_order_release);
+        return;
+    }
+    playheadFrames_.store(static_cast<double>(signedFrameIndex), std::memory_order_release);
 }
 
 void BackingTrackPlayer::seekToFrame(int64_t frameIndex) {
@@ -79,7 +116,8 @@ float BackingTrackPlayer::getProgressNormalized() const {
 float BackingTrackPlayer::getPositionSeconds() const {
     const int32_t sr = trackRate_.load(std::memory_order_acquire);
     if (sr <= 0) return 0.0f;
-    return static_cast<float>(playheadFrames_.load(std::memory_order_acquire) / static_cast<double>(sr));
+    const double pos = std::max(0.0, playheadFrames_.load(std::memory_order_acquire));
+    return static_cast<float>(pos / static_cast<double>(sr));
 }
 
 float BackingTrackPlayer::getDurationSeconds() const {
@@ -89,7 +127,8 @@ float BackingTrackPlayer::getDurationSeconds() const {
     return static_cast<float>(total) / static_cast<float>(sr);
 }
 
-void BackingTrackPlayer::mixIntoStereo(float* addLeft, float* addRight, int32_t numFrames) {
+void BackingTrackPlayer::mixIntoStereo(float* addLeft, float* addRight, int32_t numFrames, bool* outDidWrapLoop) {
+    if (outDidWrapLoop) *outDidWrapLoop = false;
     if (!addLeft || !addRight || numFrames <= 0) return;
     if (!isPlaying_.load(std::memory_order_acquire)) return;
 
@@ -103,11 +142,29 @@ void BackingTrackPlayer::mixIntoStereo(float* addLeft, float* addRight, int32_t 
     const int32_t maxFrame = track->numFrames - 1;
     const float* data = track->interleavedStereo.data();
     const bool loop = isLooping_.load(std::memory_order_relaxed);
+    const bool abActive = loopRegionActive_.load(std::memory_order_acquire);
+    const double abStartFrame = abActive
+        ? static_cast<double>(loopStartNorm_.load(std::memory_order_relaxed)) * static_cast<double>(maxFrame)
+        : 0.0;
+    const double abEndFrame = abActive
+        ? static_cast<double>(loopEndNorm_.load(std::memory_order_relaxed)) * static_cast<double>(maxFrame)
+        : static_cast<double>(maxFrame);
+    const double abSpan = std::max(1.0, abEndFrame - abStartFrame);
 
     for (int32_t i = 0; i < numFrames; ++i) {
-        if (pos >= static_cast<double>(maxFrame)) {
+        // Silent pre-roll support for delayed mid-song overdub punch-ins (`pos < 0.0`)
+        if (pos < 0.0) {
+            pos += step;
+            continue;
+        }
+
+        if (abActive && loop && pos >= abEndFrame) {
+            pos = abStartFrame + std::fmod(pos - abStartFrame, abSpan);
+            if (outDidWrapLoop) *outDidWrapLoop = true;
+        } else if (pos >= static_cast<double>(maxFrame)) {
             if (loop) {
                 pos = std::fmod(pos, static_cast<double>(maxFrame));
+                if (outDidWrapLoop) *outDidWrapLoop = true;
             } else {
                 isPlaying_.store(false, std::memory_order_release);
                 pos = 0.0;

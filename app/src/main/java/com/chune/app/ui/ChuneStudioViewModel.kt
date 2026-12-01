@@ -60,6 +60,8 @@ data class StudioUiState(
     val customPresets: List<CustomUserPreset> = emptyList(),
     val activeCustomPresetId: String? = null,
     val instrumentalTrack: InstrumentalTrackInfo? = null,
+    val loopMarkerStart01: Float? = null,
+    val loopMarkerEnd01: Float? = null,
     val isDecodingInstrumental: Boolean = false,
     val lyricsText: String = "",
     val showLyricsPad: Boolean = false,
@@ -657,6 +659,8 @@ class ChuneStudioViewModel(
                         prev.copy(
                             isDecodingInstrumental = false,
                             instrumentalTrack = info,
+                            loopMarkerStart01 = null,
+                            loopMarkerEnd01 = null,
                             selectedKey = detKey ?: prev.selectedKey,
                             selectedScale = detScale ?: prev.selectedScale,
                             autoKeyEnabled = if (keyLocked) false else prev.autoKeyEnabled,
@@ -683,10 +687,16 @@ class ChuneStudioViewModel(
     }
 
     fun removeInstrumental() {
+        engine.clearInstrumentalLoopRegion()
         engine.setInstrumentalLooping(false)
         engine.clearInstrumental()
         _uiState.update {
-            it.copy(instrumentalTrack = null, autoKeyEnabled = true)
+            it.copy(
+                instrumentalTrack = null,
+                loopMarkerStart01 = null,
+                loopMarkerEnd01 = null,
+                autoKeyEnabled = true
+            )
         }
         engine.setAutoKeyEnabled(true)
     }
@@ -700,11 +710,72 @@ class ChuneStudioViewModel(
 
     fun toggleInstrumentalLooping() {
         val next = !_uiState.value.telemetry.backingLooping
+        if (!next) {
+            engine.clearInstrumentalLoopRegion()
+        }
         engine.setInstrumentalLooping(next)
         _uiState.update {
             it.copy(
+                loopMarkerStart01 = if (next) it.loopMarkerStart01 else null,
+                loopMarkerEnd01 = if (next) it.loopMarkerEnd01 else null,
                 statusBannerMessage = if (next) "Instrumental loop ON" else "Instrumental loop OFF"
             )
+        }
+        clearBannerAfterDelay()
+    }
+
+    fun cycleAbSectionLoop() {
+        val s = _uiState.value
+        if (s.instrumentalTrack == null) return
+        val curPos = s.telemetry.backingProgress.coerceIn(0f, 1f)
+        val a = s.loopMarkerStart01
+        val b = s.loopMarkerEnd01
+
+        when {
+            a == null -> {
+                _uiState.update {
+                    it.copy(
+                        loopMarkerStart01 = curPos,
+                        loopMarkerEnd01 = null,
+                        statusBannerMessage = "Loop Point A set — tap 'SET B' at end of hook/verse!"
+                    )
+                }
+            }
+            b == null -> {
+                val start01 = minOf(a, curPos)
+                val end01 = maxOf(a, curPos)
+                if (end01 - start01 < 0.015f) {
+                    engine.clearInstrumentalLoopRegion()
+                    _uiState.update {
+                        it.copy(
+                            loopMarkerStart01 = null,
+                            loopMarkerEnd01 = null,
+                            statusBannerMessage = "A-B section too short — cleared loop markers"
+                        )
+                    }
+                } else {
+                    engine.setInstrumentalLoopRegion(start01, end01)
+                    engine.seekInstrumental(start01)
+                    _uiState.update {
+                        it.copy(
+                            loopMarkerStart01 = start01,
+                            loopMarkerEnd01 = end01,
+                            statusBannerMessage = "A–B Section Loop active! Tap 'A-B' again to clear."
+                        )
+                    }
+                }
+            }
+            else -> {
+                engine.clearInstrumentalLoopRegion()
+                engine.setInstrumentalLooping(false)
+                _uiState.update {
+                    it.copy(
+                        loopMarkerStart01 = null,
+                        loopMarkerEnd01 = null,
+                        statusBannerMessage = "Cleared A–B section loop"
+                    )
+                }
+            }
         }
         clearBannerAfterDelay()
     }

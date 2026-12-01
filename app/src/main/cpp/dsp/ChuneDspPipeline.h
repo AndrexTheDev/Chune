@@ -168,8 +168,23 @@ public:
                                                        bool autoApplyDetectedKey = true);
     void clearInstrumentalTrack();
     void setInstrumentalPlaying(bool playing);
-    void setInstrumentalLooping(bool looping) { backingPlayer_.setLooping(looping); }
+    void setInstrumentalLooping(bool looping) {
+        if (!looping) {
+            backingPlayer_.clearLoopRegion();
+        }
+        backingPlayer_.setLooping(looping);
+    }
     bool isInstrumentalLooping() const { return backingPlayer_.isLooping(); }
+    void setInstrumentalLoopRegionNormalized(float start01, float end01) {
+        backingPlayer_.setLoopRegionNormalized(start01, end01);
+        syncOverdubPlayheadToBacking();
+    }
+    void clearInstrumentalLoopRegion() {
+        backingPlayer_.clearLoopRegion();
+    }
+    bool hasInstrumentalLoopRegion() const { return backingPlayer_.hasLoopRegion(); }
+    float getInstrumentalLoopStartNormalized() const { return backingPlayer_.getLoopStartNormalized(); }
+    float getInstrumentalLoopEndNormalized() const { return backingPlayer_.getLoopEndNormalized(); }
     void seekInstrumentalNormalized(float pos01);
     void setInstrumentalVolume(float gain01);
     float getDetectedBpm() const { return detectedBpm_.load(std::memory_order_relaxed); }

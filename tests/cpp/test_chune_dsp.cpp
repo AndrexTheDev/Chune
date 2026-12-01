@@ -997,11 +997,92 @@ void testSubSampleOddFractionalChirpLatencyCalibrator() {
                 "Normalized parabolic chirp calibrator must resolve odd + fractional 1711.40-sample delay within +/- 0.02 ms!");
 }
 
+void testDelayedOverdubPreRollAndAbSectionLoop() {
+    std::cout << "[RUN ] testDelayedOverdubPreRollAndAbSectionLoop..." << std::endl;
+    constexpr int32_t kSr = 48000;
+
+    // 1. Verify Pre-Song Overdub Guard:
+    // Create a short 0.1s (4800-frame) overdub vocal take whose very first 32 samples contain a 0.80f marker pulse,
+    // anchored at `backingStartFrame = 12000` (0.25s into a 1.0s silent instrumental).
+    // When playback starts from song frame 0 (0:00), frames 0..11999 MUST remain strictly silent (0.0f),
+    // and the 0.80f overdub vocal pulse MUST enter sample-accurately right at song frame 12000!
+    const std::string ovdPath = "/tmp/chune_v27_preroll_overdub.wav";
+    {
+        std::vector<float> ovdMono(4800, 0.0f);
+        for (int i = 0; i < 32; ++i) {
+            ovdMono[i] = 0.80f;
+        }
+        EXPECT_TRUE(WavRecorder::writeOfflineWav(ovdPath, ovdMono.data(), 4800, kSr, 1, 16),
+                    "Write pre-roll overdub marker WAV");
+    }
+
+    ChuneDspPipeline pipeline;
+    pipeline.prepare(static_cast<float>(kSr), 256);
+    pipeline.setVocalVolume(0.0f);
+    pipeline.setInstrumentalVolume(0.0f); // Mute beat so speaker output isolates overdub vocal!
+
+    std::vector<float> silentBeat(48000 * 2, 0.0f);
+    pipeline.loadInstrumentalTrack(silentBeat.data(), 48000, 2, kSr, false);
+    EXPECT_TRUE(pipeline.loadOverdubReferenceWav(ovdPath, 12000.0),
+                "loadOverdubReferenceWav at backingStartFrame=12000 must succeed");
+
+    pipeline.seekInstrumentalNormalized(0.0f);
+    pipeline.setInstrumentalPlaying(true);
+
+    constexpr int32_t kBlock = 100; // 120 blocks * 100 = 12000 frames exact boundary!
+    float micSilence[kBlock] = {};
+    float spkOut[kBlock * 2] = {};
+
+    float maxEarlyLeak = 0.0f;
+    for (int b = 0; b < 120; ++b) {
+        pipeline.processFullDuplex(micSilence, 1, kBlock, spkOut, 2, kBlock);
+        for (int i = 0; i < kBlock * 2; ++i) {
+            maxEarlyLeak = std::max(maxEarlyLeak, std::fabs(spkOut[i]));
+        }
+    }
+    EXPECT_TRUE(maxEarlyLeak < 1e-4f,
+                "Overdub anchored at 0.25s must stay strictly silent during 0.00s..0.25s pre-roll!");
+
+    // Block 120 covers frames 12000..12099 -> the 0.80f overdub vocal pulse must fire right now!
+    pipeline.processFullDuplex(micSilence, 1, kBlock, spkOut, 2, kBlock);
+    float onTimePeak = 0.0f;
+    for (int i = 0; i < kBlock * 2; ++i) {
+        onTimePeak = std::max(onTimePeak, std::fabs(spkOut[i]));
+    }
+    EXPECT_TRUE(onTimePeak > 0.50f,
+                "Overdub anchored at frame 12000 must enter sample-accurately on frame 12000!");
+
+    // 2. Verify A-B Section Loop (`[0.20 .. 0.40]` of a 10000-frame track = frames `2000 .. 4000` approx):
+    BackingTrackPlayer abPlayer;
+    abPlayer.setEngineSampleRate(static_cast<float>(kSr));
+    std::vector<float> rampStereo(10001 * 2, 0.0f);
+    for (int i = 0; i <= 10000; ++i) {
+        rampStereo[i * 2]     = static_cast<float>(i) / 10000.0f;
+        rampStereo[i * 2 + 1] = static_cast<float>(i) / 10000.0f;
+    }
+    abPlayer.loadTrack(rampStereo.data(), 10001, 2, kSr);
+    abPlayer.setVolume(1.0f);
+    abPlayer.setLoopRegionNormalized(0.20f, 0.40f); // Frames 2000 .. 4000
+    abPlayer.seekNormalized(0.20f);
+    abPlayer.setPlaying(true);
+
+    std::vector<float> mixL(2500, 0.0f);
+    std::vector<float> mixR(2500, 0.0f);
+    bool wrapped = false;
+    // Advancing 2500 frames from 2000 crosses 4000 (+500 past end) and must wrap to 2500 (0.25 normalized)!
+    abPlayer.mixIntoStereo(mixL.data(), mixR.data(), 2500, &wrapped);
+    EXPECT_TRUE(wrapped, "A-B section loop must report wrap when playhead crosses B marker");
+    EXPECT_NEAR(abPlayer.getPlayheadFrames(), 2500.0, 1.5,
+                "A-B section loop [2000..4000] after 2500 frames must wrap cleanly to frame 2500");
+
+    std::remove(ovdPath.c_str());
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v2.6 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v2.7 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -1021,6 +1102,7 @@ int main() {
     testCustomMaskHarmonyIntervalsAndMidSongOverdubSync();
     testConcertPitch432HzAndManualBpmAndOfflineDenoiser();
     testSubSampleOddFractionalChirpLatencyCalibrator();
+    testDelayedOverdubPreRollAndAbSectionLoop();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

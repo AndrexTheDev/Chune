@@ -159,6 +159,13 @@ object TakeExporter {
             var sawInputEos = false
             var sawOutputEos = false
 
+            val hudTitle = title.replace('_', ' ').trim().uppercase( java.util.Locale.US ).take(24)
+            val hudSubBadge = listOf(presetBadge.trim(), keyBadge.trim())
+                .filter { it.isNotEmpty() }
+                .joinToString(" - ")
+                .uppercase(java.util.Locale.US)
+                .take(28)
+
             try {
                 while (!sawOutputEos) {
                     if (!sawInputEos) {
@@ -174,7 +181,9 @@ object TakeExporter {
                                 val ptsUs = (frameIdx.toLong() * 1_000_000L) / fps.toLong()
                                 val env = envelopePerVideoFrame[frameIdx]
                                 if (inImg != null) {
-                                    renderNeonYuvFrame(inImg, width, height, frameIdx, env)
+                                    renderNeonYuvFrame(
+                                        inImg, width, height, frameIdx, env, hudTitle, hudSubBadge
+                                    )
                                     videoEncoder.queueInputBuffer(
                                         inIdx, 0, width * height * 3 / 2, ptsUs, 0
                                     )
@@ -183,7 +192,9 @@ object TakeExporter {
                                     buf.clear()
                                     val yuvBytes = width * height * 3 / 2
                                     val raw = ByteArray(yuvBytes)
-                                    fillFallbackNeonNv12(raw, width, height, frameIdx, env)
+                                    fillFallbackNeonNv12(
+                                        raw, width, height, frameIdx, env, hudTitle, hudSubBadge
+                                    )
                                     buf.put(raw, 0, min(buf.remaining(), raw.size))
                                     videoEncoder.queueInputBuffer(inIdx, 0, raw.size, ptsUs, 0)
                                 }
@@ -249,8 +260,6 @@ object TakeExporter {
                 runCatching { tempM4a.delete() }
             }
 
-            // Touch unused badge strings so future metadata writers can inspect them cleanly
-            if (presetBadge.isEmpty() && keyBadge.isEmpty()) Unit
             outMp4
         }
     }
@@ -439,7 +448,9 @@ object TakeExporter {
         width: Int,
         height: Int,
         frameIdx: Int,
-        envelope: Float
+        envelope: Float,
+        hudTitle: String,
+        hudSubBadge: String
     ) {
         val yPlane = image.planes[0]
         val uPlane = image.planes[1]
@@ -512,9 +523,38 @@ object TakeExporter {
                 }
             }
         }
+
+        // Render crisp 5x7 Neon Studio HUD Typography (Top Brand + Bottom Track & Preset/Key Badge)
+        drawCenteredTextOnImage(
+            yBuf, uBuf, vBuf, yRowStride, uvRowStride, uvPixelStride,
+            width, height, topY = 148, scale = 6, text = "CHUNE STUDIO",
+            luma = 176, cb = 74, cr = 44 // Neon Green
+        )
+        if (hudTitle.isNotEmpty()) {
+            drawCenteredTextOnImage(
+                yBuf, uBuf, vBuf, yRowStride, uvRowStride, uvPixelStride,
+                width, height, topY = height - 252, scale = 4, text = hudTitle,
+                luma = 235, cb = 128, cr = 128 // Crisp Studio White
+            )
+        }
+        if (hudSubBadge.isNotEmpty()) {
+            drawCenteredTextOnImage(
+                yBuf, uBuf, vBuf, yRowStride, uvRowStride, uvPixelStride,
+                width, height, topY = height - 196, scale = 3, text = hudSubBadge,
+                luma = 224, cb = 22, cr = 148 // Cyber Yellow
+            )
+        }
     }
 
-    private fun fillFallbackNeonNv12(raw: ByteArray, width: Int, height: Int, frameIdx: Int, env: Float) {
+    private fun fillFallbackNeonNv12(
+        raw: ByteArray,
+        width: Int,
+        height: Int,
+        frameIdx: Int,
+        env: Float,
+        hudTitle: String,
+        hudSubBadge: String
+    ) {
         val ySize = width * height
         java.util.Arrays.fill(raw, 0, ySize, 12.toByte())
         java.util.Arrays.fill(raw, ySize, raw.size, 128.toByte())
@@ -523,9 +563,165 @@ object TakeExporter {
         val cy = height / 2
         for (deg in 0 until 360) {
             val rad = Math.toRadians(deg.toDouble())
-            val x = (cx + r * cos(rad)).toInt().coerceIn(0, width - 1)
-            val y = (cy + r * sin(rad)).toInt().coerceIn(0, height - 1)
-            raw[y * width + x] = 180.toByte()
+            val x = (cx + r * cos(rad)).toInt().coerceIn(0, width - 2)
+            val y = (cy + r * sin(rad)).toInt().coerceIn(0, height - 2)
+            raw[y * width + x] = 176.toByte()
+            raw[y * width + x + 1] = 176.toByte()
+            val uvBase = ySize + (y / 2) * width + (x / 2) * 2
+            if (uvBase + 1 < raw.size) {
+                raw[uvBase] = 74.toByte()
+                raw[uvBase + 1] = 44.toByte()
+            }
+        }
+        drawCenteredTextOnNv12(raw, width, height, 148, 6, "CHUNE STUDIO", 176, 74, 44)
+        if (hudTitle.isNotEmpty()) {
+            drawCenteredTextOnNv12(raw, width, height, height - 252, 4, hudTitle, 235, 128, 128)
+        }
+        if (hudSubBadge.isNotEmpty()) {
+            drawCenteredTextOnNv12(raw, width, height, height - 196, 3, hudSubBadge, 224, 22, 148)
+        }
+    }
+
+    /**
+     * Compact 5x7 uppercase studio bitmap font (5 columns x 7 rows packed into 35 bits, row-major MSB-first).
+     * Pure Kotlin & zero allocations — testable directly on JVM unit tests!
+     */
+    internal fun glyph5x7(ch: Char): Long = when (ch.uppercaseChar()) {
+        'A' -> 0b01110_10001_10001_11111_10001_10001_10001L
+        'B' -> 0b11110_10001_10001_11110_10001_10001_11110L
+        'C' -> 0b01110_10001_10000_10000_10000_10001_01110L
+        'D' -> 0b11100_10010_10001_10001_10001_10010_11100L
+        'E' -> 0b11111_10000_10000_11110_10000_10000_11111L
+        'F' -> 0b11111_10000_10000_11110_10000_10000_10000L
+        'G' -> 0b01110_10001_10000_10111_10001_10001_01110L
+        'H' -> 0b10001_10001_10001_11111_10001_10001_10001L
+        'I' -> 0b01110_00100_00100_00100_00100_00100_01110L
+        'J' -> 0b00111_00010_00010_00010_10010_10010_01100L
+        'K' -> 0b10001_10010_10100_11000_10100_10010_10001L
+        'L' -> 0b10000_10000_10000_10000_10000_10000_11111L
+        'M' -> 0b10001_11011_10101_10101_10001_10001_10001L
+        'N' -> 0b10001_11001_10101_10011_10001_10001_10001L
+        'O' -> 0b01110_10001_10001_10001_10001_10001_01110L
+        'P' -> 0b11110_10001_10001_11110_10000_10000_10000L
+        'Q' -> 0b01110_10001_10001_10001_10101_10010_01101L
+        'R' -> 0b11110_10001_10001_11110_10100_10010_10001L
+        'S' -> 0b01111_10000_10000_01110_00001_00001_11110L
+        'T' -> 0b11111_00100_00100_00100_00100_00100_00100L
+        'U' -> 0b10001_10001_10001_10001_10001_10001_01110L
+        'V' -> 0b10001_10001_10001_10001_10001_01010_00100L
+        'W' -> 0b10001_10001_10001_10101_10101_11011_10001L
+        'X' -> 0b10001_10001_01010_00100_01010_10001_10001L
+        'Y' -> 0b10001_10001_01010_00100_00100_00100_00100L
+        'Z' -> 0b11111_00001_00010_00100_01000_10000_11111L
+        '0' -> 0b01110_10001_10011_10101_11001_10001_01110L
+        '1' -> 0b00100_01100_00100_00100_00100_00100_01110L
+        '2' -> 0b01110_10001_00001_00110_01000_10000_11111L
+        '3' -> 0b11110_00001_00001_01110_00001_00001_11110L
+        '4' -> 0b00010_00110_01010_10010_11111_00010_00010L
+        '5' -> 0b11111_10000_10000_11110_00001_00001_11110L
+        '6' -> 0b01110_10000_10000_11110_10001_10001_01110L
+        '7' -> 0b11111_00001_00010_00100_01000_01000_01000L
+        '8' -> 0b01110_10001_10001_01110_10001_10001_01110L
+        '9' -> 0b01110_10001_10001_01111_00001_00001_01110L
+        '#' -> 0b01010_01010_11111_01010_11111_01010_01010L
+        '&' -> 0b01100_10010_10100_01000_10101_10010_01101L
+        '/' -> 0b00001_00010_00010_00100_01000_01000_10000L
+        '-' -> 0b00000_00000_00000_11111_00000_00000_00000L
+        '+' -> 0b00000_00100_00100_11111_00100_00100_00000L
+        '.' -> 0b00000_00000_00000_00000_00000_01100_01100L
+        else -> 0L
+    }
+
+    private fun drawCenteredTextOnImage(
+        yBuf: ByteBuffer,
+        uBuf: ByteBuffer,
+        vBuf: ByteBuffer,
+        yRowStride: Int,
+        uvRowStride: Int,
+        uvPixelStride: Int,
+        width: Int,
+        height: Int,
+        topY: Int,
+        scale: Int,
+        text: String,
+        luma: Int,
+        cb: Int,
+        cr: Int
+    ) {
+        if (text.isEmpty()) return
+        val charAdvance = 6 * scale
+        val totalW = text.length * charAdvance - scale
+        val startX = ((width - totalW) / 2).coerceAtLeast(8)
+
+        for (idx in text.indices) {
+            val bits = glyph5x7(text[idx])
+            if (bits == 0L) continue
+            val gx0 = startX + idx * charAdvance
+            for (row in 0 until 7) {
+                for (col in 0 until 5) {
+                    val shift = (6 - row) * 5 + (4 - col)
+                    if (((bits ushr shift) and 1L) == 0L) continue
+                    for (sy in 0 until scale) {
+                        val py = topY + row * scale + sy
+                        if (py !in 0 until height) continue
+                        val rowOffset = py * yRowStride
+                        for (sx in 0 until scale) {
+                            val px = gx0 + col * scale + sx
+                            if (px !in 0 until width) continue
+                            yBuf.put(rowOffset + px, luma.toByte())
+                            if ((sy and 1) == 0 && (sx and 1) == 0) {
+                                val uvIdx = (py / 2) * uvRowStride + (px / 2) * uvPixelStride
+                                if (uvIdx < uBuf.limit()) uBuf.put(uvIdx, cb.toByte())
+                                if (uvIdx < vBuf.limit()) vBuf.put(uvIdx, cr.toByte())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    internal fun drawCenteredTextOnNv12(
+        raw: ByteArray,
+        width: Int,
+        height: Int,
+        topY: Int,
+        scale: Int,
+        text: String,
+        luma: Int,
+        cb: Int,
+        cr: Int
+    ) {
+        if (text.isEmpty()) return
+        val ySize = width * height
+        val charAdvance = 6 * scale
+        val totalW = text.length * charAdvance - scale
+        val startX = ((width - totalW) / 2).coerceAtLeast(8)
+
+        for (idx in text.indices) {
+            val bits = glyph5x7(text[idx])
+            if (bits == 0L) continue
+            val gx0 = startX + idx * charAdvance
+            for (row in 0 until 7) {
+                for (col in 0 until 5) {
+                    val shift = (6 - row) * 5 + (4 - col)
+                    if (((bits ushr shift) and 1L) == 0L) continue
+                    for (sy in 0 until scale) {
+                        val py = topY + row * scale + sy
+                        if (py !in 0 until height) continue
+                        for (sx in 0 until scale) {
+                            val px = gx0 + col * scale + sx
+                            if (px !in 0 until width) continue
+                            raw[py * width + px] = luma.toByte()
+                            val uvBase = ySize + (py / 2) * width + (px / 2) * 2
+                            if (uvBase + 1 < raw.size) {
+                                raw[uvBase] = cb.toByte()
+                                raw[uvBase + 1] = cr.toByte()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

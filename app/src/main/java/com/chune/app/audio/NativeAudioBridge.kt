@@ -40,6 +40,8 @@ interface AudioEngineController {
     fun clearInstrumental()
     fun setInstrumentalPlaying(playing: Boolean)
     fun setInstrumentalLooping(looping: Boolean)
+    fun setInstrumentalLoopRegion(start01: Float, end01: Float)
+    fun clearInstrumentalLoopRegion()
     fun seekInstrumental(position01: Float)
     fun setInstrumentalVolume(gain01: Float)
     fun loadOverdubReference(wavPath: String, backingStartFrame: Double = 0.0): Boolean
@@ -110,6 +112,8 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeClearInstrumental()
     external fun nativeSetInstrumentalPlaying(playing: Boolean)
     external fun nativeSetInstrumentalLooping(looping: Boolean)
+    external fun nativeSetInstrumentalLoopRegion(start01: Float, end01: Float)
+    external fun nativeClearInstrumentalLoopRegion()
     external fun nativeSeekInstrumental(position01: Float)
     external fun nativeSetInstrumentalVolume(gain01: Float)
     external fun nativeLoadOverdubReference(wavPath: String, backingStartFrame: Double): Boolean
@@ -177,6 +181,9 @@ object NativeAudioBridge : AudioEngineController {
     override fun clearInstrumental() = nativeClearInstrumental()
     override fun setInstrumentalPlaying(playing: Boolean) = nativeSetInstrumentalPlaying(playing)
     override fun setInstrumentalLooping(looping: Boolean) = nativeSetInstrumentalLooping(looping)
+    override fun setInstrumentalLoopRegion(start01: Float, end01: Float) =
+        nativeSetInstrumentalLoopRegion(start01, end01)
+    override fun clearInstrumentalLoopRegion() = nativeClearInstrumentalLoopRegion()
     override fun seekInstrumental(position01: Float) = nativeSeekInstrumental(position01)
     override fun setInstrumentalVolume(gain01: Float) = nativeSetInstrumentalVolume(gain01)
 
