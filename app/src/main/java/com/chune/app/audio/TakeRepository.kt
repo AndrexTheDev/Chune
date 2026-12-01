@@ -43,10 +43,12 @@ class TakeRepository(private val context: Context) {
         humanize: Float = -1f,
         flexTune: Float = -1f,
         noteStabilizerMs: Float = -1f,
+        noteTransitionMs: Float = -1f,
         vibratoDepthCents: Float = -1f,
         transposeSemitones: Float = 0f,
         reverbMix: Float = -1f,
         harmonyMix: Float = -1f,
+        harmonyVoicingMode: Int = 0,
         subOctaveMix: Float = -1f,
         doublerMix: Float = -1f,
         delayMix: Float = -1f,
@@ -68,10 +70,12 @@ class TakeRepository(private val context: Context) {
                         humanize = humanize,
                         flexTune = flexTune,
                         noteStabilizerMs = noteStabilizerMs,
+                        noteTransitionMs = noteTransitionMs,
                         vibratoDepthCents = vibratoDepthCents,
                         transposeSemitones = transposeSemitones,
                         reverbMix = reverbMix,
                         harmonyMix = harmonyMix,
+                        harmonyVoicingMode = harmonyVoicingMode.coerceIn(0, 3),
                         subOctaveMix = subOctaveMix,
                         doublerMix = doublerMix,
                         delayMix = delayMix,
@@ -118,10 +122,12 @@ class TakeRepository(private val context: Context) {
                     humanize = meta.humanize,
                     flexTune = meta.flexTune,
                     noteStabilizerMs = meta.noteStabilizerMs,
+                    noteTransitionMs = meta.noteTransitionMs,
                     vibratoDepthCents = meta.vibratoDepthCents,
                     transposeSemitones = meta.transposeSemitones,
                     reverbMix = meta.reverbMix,
                     harmonyMix = meta.harmonyMix,
+                    harmonyVoicingMode = meta.harmonyVoicingMode,
                     subOctaveMix = meta.subOctaveMix,
                     doublerMix = meta.doublerMix,
                     delayMix = meta.delayMix,
@@ -325,10 +331,12 @@ data class TakeMetadataSnapshot(
     val humanize: Float = -1f,
     val flexTune: Float = -1f,
     val noteStabilizerMs: Float = -1f,
+    val noteTransitionMs: Float = -1f,
     val vibratoDepthCents: Float = -1f,
     val transposeSemitones: Float = 0f,
     val reverbMix: Float = -1f,
     val harmonyMix: Float = -1f,
+    val harmonyVoicingMode: Int = 0,
     val subOctaveMix: Float = -1f,
     val doublerMix: Float = -1f,
     val delayMix: Float = -1f,
@@ -369,6 +377,9 @@ object TakeMetadataCodec {
         if (meta.noteStabilizerMs >= 0f) {
             entries.add(String.format(Locale.US, """"noteStabilizerMs":%.4f""", meta.noteStabilizerMs))
         }
+        if (meta.noteTransitionMs >= 0f) {
+            entries.add(String.format(Locale.US, """"noteTransitionMs":%.4f""", meta.noteTransitionMs))
+        }
         if (meta.vibratoDepthCents >= 0f) {
             entries.add(String.format(Locale.US, """"vibratoDepthCents":%.4f""", meta.vibratoDepthCents))
         }
@@ -380,6 +391,9 @@ object TakeMetadataCodec {
         }
         if (meta.harmonyMix >= 0f) {
             entries.add(String.format(Locale.US, """"harmonyMix":%.4f""", meta.harmonyMix))
+        }
+        if (meta.harmonyVoicingMode != 0) {
+            entries.add(""""harmonyVoicingMode":${meta.harmonyVoicingMode.coerceIn(0, 3)}""")
         }
         if (meta.subOctaveMix >= 0f) {
             entries.add(String.format(Locale.US, """"subOctaveMix":%.4f""", meta.subOctaveMix))
@@ -427,10 +441,12 @@ object TakeMetadataCodec {
             humanize = numbers["humanize"]?.toFloat() ?: -1f,
             flexTune = numbers["flexTune"]?.toFloat() ?: -1f,
             noteStabilizerMs = numbers["noteStabilizerMs"]?.toFloat() ?: -1f,
+            noteTransitionMs = numbers["noteTransitionMs"]?.toFloat() ?: -1f,
             vibratoDepthCents = numbers["vibratoDepthCents"]?.toFloat() ?: -1f,
             transposeSemitones = numbers["transposeSemitones"]?.toFloat() ?: 0f,
             reverbMix = numbers["reverbMix"]?.toFloat() ?: -1f,
             harmonyMix = numbers["harmonyMix"]?.toFloat() ?: -1f,
+            harmonyVoicingMode = (numbers["harmonyVoicingMode"]?.toInt() ?: 0).coerceIn(0, 3),
             subOctaveMix = numbers["subOctaveMix"]?.toFloat() ?: -1f,
             doublerMix = numbers["doublerMix"]?.toFloat() ?: -1f,
             delayMix = numbers["delayMix"]?.toFloat() ?: -1f,

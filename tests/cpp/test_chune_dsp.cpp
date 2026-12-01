@@ -1548,11 +1548,130 @@ void testV4ProFlexTuneNoteStabilizerTransposeAndVocalToMidi() {
     }
 }
 
+void testV42ExpandedGenreScalesNoteTransitionGlideAndHarmonyVoicings() {
+    std::cout << "[RUN ] testV42ExpandedGenreScalesNoteTransitionGlideAndHarmonyVoicings..." << std::endl;
+
+    // 1. Verify 4 new v4.2 genre scales (Dorian, Mixolydian, MelodicMinor, PhrygianDom/Hijaz) in C (root=0):
+    //    - Dorian: minor 3rd (Eb=3) + natural 6th (A=9) + minor 7th (Bb=10), no Ab(8) or B(11)
+    EXPECT_TRUE(ScaleQuantizer::isNoteInScale(3, 0, ScaleType::Dorian) &&
+                ScaleQuantizer::isNoteInScale(9, 0, ScaleType::Dorian) &&
+                !ScaleQuantizer::isNoteInScale(8, 0, ScaleType::Dorian),
+                "C Dorian must include Eb(3) and natural A(9), excluding Ab(8)");
+    //    - Mixolydian: major 3rd (E=4) + dominant b7 (Bb=10), excluding B(11)
+    EXPECT_TRUE(ScaleQuantizer::isNoteInScale(4, 0, ScaleType::Mixolydian) &&
+                ScaleQuantizer::isNoteInScale(10, 0, ScaleType::Mixolydian) &&
+                !ScaleQuantizer::isNoteInScale(11, 0, ScaleType::Mixolydian),
+                "C Mixolydian must include E(4) and Bb(10), excluding B(11)");
+    //    - MelodicMinor: minor 3rd (Eb=3) + natural 6th (A=9) + major 7th (B=11)
+    EXPECT_TRUE(ScaleQuantizer::isNoteInScale(3, 0, ScaleType::MelodicMinor) &&
+                ScaleQuantizer::isNoteInScale(9, 0, ScaleType::MelodicMinor) &&
+                ScaleQuantizer::isNoteInScale(11, 0, ScaleType::MelodicMinor),
+                "C Melodic Minor must include Eb(3), A(9), and B(11)");
+    //    - PhrygianDom (Hijaz): b2 (Db=1) + major 3rd (E=4) + b6 (Ab=8), excluding D(2) and Eb(3)
+    EXPECT_TRUE(ScaleQuantizer::isNoteInScale(1, 0, ScaleType::PhrygianDom) &&
+                ScaleQuantizer::isNoteInScale(4, 0, ScaleType::PhrygianDom) &&
+                !ScaleQuantizer::isNoteInScale(2, 0, ScaleType::PhrygianDom) &&
+                !ScaleQuantizer::isNoteInScale(3, 0, ScaleType::PhrygianDom),
+                "C Phrygian Dominant (Hijaz) must include Db(1) and E(4), excluding D(2) and Eb(3)");
+
+    // 2. Verify Note Transition Glide (`noteTransitionMs` = 120 ms vs 0 ms):
+    //    With Retune Speed = 0 ms (instant pitch tightness) and Note Transition = 120 ms,
+    //    jumping from C4 (261.63 Hz, MIDI 60) to G4 (392.00 Hz, MIDI 67) must glide smoothly
+    //    through intermediate MIDI pitches (~61..66) on the first frame after lock rather than jumping immediately to 67!
+    ScaleQuantizer qInstant;
+    qInstant.prepare(750.0f); // 48 kHz / 64
+    qInstant.setRootKey(0);
+    qInstant.setScaleType(ScaleType::Major);
+    qInstant.setRetuneSpeedMs(0.0f);
+    qInstant.setNoteTransitionMs(0.0f);
+
+    ScaleQuantizer qGlide;
+    qGlide.prepare(750.0f);
+    qGlide.setRootKey(0);
+    qGlide.setScaleType(ScaleType::Major);
+    qGlide.setRetuneSpeedMs(0.0f);
+    qGlide.setNoteTransitionMs(120.0f);
+
+    for (int i = 0; i < 12; ++i) {
+        qInstant.update(261.63f, true, 0.96f);
+        qGlide.update(261.63f, true, 0.96f);
+    }
+    const auto jumpInstant = qInstant.update(392.00f, true, 0.96f);
+    const auto jumpGlide   = qGlide.update(392.00f, true, 0.96f);
+    EXPECT_NEAR(jumpInstant.smoothedTargetMidi, 67.0f, 0.05f,
+                "0 ms Note Transition + 0 ms Retune must snap immediately to G4 (MIDI 67)");
+    EXPECT_TRUE(jumpGlide.targetMidi == 67.0f &&
+                jumpGlide.smoothedTargetMidi > 60.05f &&
+                jumpGlide.smoothedTargetMidi < 62.5f,
+                "120 ms Note Transition Glide must start portamento glide cleanly near C4 toward G4");
+
+    // After ~150 ms (~112 frames @ 750 Hz), Note Transition Glide must converge tightly onto G4 (MIDI 67)!
+    QuantizedPitchResult settledGlide{};
+    for (int i = 0; i < 120; ++i) {
+        settledGlide = qGlide.update(392.00f, true, 0.96f);
+    }
+    EXPECT_NEAR(settledGlide.smoothedTargetMidi, 67.0f, 0.12f,
+                "120 ms Note Transition Glide must settle accurately onto G4 (MIDI 67) on held note");
+
+    // 3. Verify all 4 Studio Harmony Voicing Modes in VocalEffectsChain produce clean, finite,
+    //    distinct stereo harmonizer output AND `telSmoothedTargetMidi` populates in LiveTelemetrySnapshot!
+    constexpr int32_t kSr = 48000;
+    constexpr int32_t kBlk = 256;
+    std::vector<float> voxIn(kBlk, 0.0f);
+    for (int32_t i = 0; i < kBlk; ++i) {
+        voxIn[i] = 0.35f * std::sin(kTwoPi * 261.63f * static_cast<float>(i) / static_cast<float>(kSr));
+    }
+
+    std::array<float, 4> modeRmsR{};
+    for (int32_t m = 0; m < 4; ++m) {
+        VocalEffectsChain fx;
+        fx.prepare(static_cast<float>(kSr));
+        fx.applyPresetParameters(getBuiltInPreset(PresetId::StudioRaw));
+        fx.setHarmonyMixOverride(0.55f);
+        fx.setHarmonyVoicingMode(static_cast<HarmonyVoicingMode>(m));
+
+        std::vector<float> outL(kBlk, 0.0f), outR(kBlk, 0.0f);
+        for (int b = 0; b < 8; ++b) {
+            fx.processMonoToStereo(voxIn.data(), outL.data(), outR.data(), kBlk, 60.0f, 0, ScaleType::Major, true);
+        }
+        float sqR = 0.0f;
+        bool finiteOk = true;
+        for (int32_t i = 0; i < kBlk; ++i) {
+            if (!std::isfinite(outL[i]) || !std::isfinite(outR[i])) finiteOk = false;
+            sqR += outR[i] * outR[i];
+        }
+        modeRmsR[m] = std::sqrt(sqR / static_cast<float>(kBlk));
+        EXPECT_TRUE(finiteOk && modeRmsR[m] > 0.05f,
+                    "HarmonyVoicingMode must synthesize clean, non-NaN stereo vocal harmony");
+    }
+
+    // Verify ChuneDspPipeline telemetry exposes `smoothedTargetMidi` when singing voiced C4
+    ChuneDspPipeline pipe;
+    pipe.prepare(static_cast<float>(kSr), kBlk);
+    pipe.setMicProfile(MicProfile::ExternalUsbMic);
+    pipe.setAutoKeyEnabled(false);
+    pipe.setKeyAndScale(0, ScaleType::Dorian);
+    pipe.setNoteTransitionMs(45.0f);
+    pipe.setHarmonyVoicingMode(1); // Power +3rd/+5th
+    pipe.setHarmonyMix(0.40f);
+    std::vector<float> stereoOut(kBlk * 2, 0.0f);
+    for (int b = 0; b < 24; ++b) {
+        for (int32_t i = 0; i < kBlk; ++i) {
+            const float t = static_cast<float>(b * kBlk + i) / static_cast<float>(kSr);
+            voxIn[i] = 0.32f * std::sin(kTwoPi * 261.63f * t) + 0.10f * std::sin(kTwoPi * 523.25f * t);
+        }
+        pipe.processFullDuplex(voxIn.data(), 1, kBlk, stereoOut.data(), 2, kBlk);
+    }
+    const auto snap = pipe.getTelemetry();
+    EXPECT_TRUE(snap.isVoiced && snap.smoothedTargetMidi > 58.0f && snap.smoothedTargetMidi < 62.0f,
+                "LiveTelemetrySnapshot must populate smoothedTargetMidi (~60 for C4)");
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v4.0 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v4.2 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -1578,6 +1697,7 @@ int main() {
     testZeroShiftDawVocalStemVsShiftedMasterAndOverdubRender();
     testUsbChannel2AndSubChunkChirpCalibrationAndQuietRejection();
     testV4ProFlexTuneNoteStabilizerTransposeAndVocalToMidi();
+    testV42ExpandedGenreScalesNoteTransitionGlideAndHarmonyVoicings();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

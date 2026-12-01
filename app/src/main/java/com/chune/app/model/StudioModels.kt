@@ -30,11 +30,27 @@ enum class MusicalScale(val nativeOrdinal: Int, val label: String, val shortLabe
     MAJOR_PENTATONIC(4, "Major Pentatonic", "Maj Pent"),
     MINOR_PENTATONIC(5, "Minor Pentatonic", "Min Pent"),
     BLUES(6, "Blues", "Blues"),
-    TRAP_PHRYGIAN(7, "Dark Trap (Phrygian)", "Trap Dark");
+    TRAP_PHRYGIAN(7, "Dark Trap (Phrygian)", "Trap Dark"),
+    DORIAN(8, "Dorian (R&B / Neo-Soul)", "Dorian"),
+    MIXOLYDIAN(9, "Mixolydian (Afrobeats)", "Mixolyd"),
+    MELODIC_MINOR(10, "Melodic Minor (Soul/Jazz)", "Mel Min"),
+    PHRYGIAN_DOMINANT(11, "Hijaz / Phrygian Dom", "Hijaz");
 
     companion object {
         fun fromOrdinal(ord: Int): MusicalScale =
             entries.firstOrNull { it.nativeOrdinal == ord } ?: NATURAL_MINOR
+    }
+}
+
+enum class HarmonyVoicingUi(val nativeOrdinal: Int, val shortLabel: String, val description: String) {
+    CHOIR_3RD_4TH(0, "+3rd / -4th", "Classic Choir Stack (+3rd Left / -4th Right)"),
+    POWER_3RD_5TH(1, "+3rd / +5th", "Modern Pop/R&B Triad (+3rd Left / +5th Right)"),
+    FIFTH_AND_4TH(2, "+5th / -4th", "Open Stadium Fifths (+5th Left / -4th Right)"),
+    OCTAVE_SHIMMER(3, "+Oct / -Oct", "Cyber Octave Shimmer (+12st Left / -12st Right)");
+
+    companion object {
+        fun fromOrdinal(ord: Int): HarmonyVoicingUi =
+            entries.firstOrNull { it.nativeOrdinal == ord } ?: CHOIR_3RD_4TH
     }
 }
 
@@ -234,8 +250,10 @@ data class CustomUserPreset(
     val humanize: Float = if (BuiltInPresets.fromOrdinal(basePresetOrdinal).isHardSnap) 0.0f else 0.22f,
     val flexTune: Float = 0.0f,
     val noteStabilizerMs: Float = 0.0f,
+    val noteTransitionMs: Float = 0.0f,
     val vibratoDepthCents: Float = if (basePresetOrdinal == 2) 9.5f else 0.0f,
     val transposeSemitones: Float = 0.0f,
+    val harmonyVoicingMode: Int = 0,
     val subOctaveMix: Float = if (basePresetOrdinal == 8) 0.42f else 0.0f,
     val doublerMix: Float = if (basePresetOrdinal == 4) 0.35f else 0.14f,
     val delayMix: Float = if (basePresetOrdinal == 7) 0.34f else 0.08f
@@ -253,10 +271,12 @@ data class RecordedTake(
     val humanize: Float = -1f,
     val flexTune: Float = -1f,
     val noteStabilizerMs: Float = -1f,
+    val noteTransitionMs: Float = -1f,
     val vibratoDepthCents: Float = -1f,
     val transposeSemitones: Float = 0f,
     val reverbMix: Float = -1f,
     val harmonyMix: Float = -1f,
+    val harmonyVoicingMode: Int = 0,
     val subOctaveMix: Float = -1f,
     val doublerMix: Float = -1f,
     val delayMix: Float = -1f,
@@ -283,6 +303,7 @@ data class RecordedTake(
 data class LivePitchTelemetry(
     val detectedHz: Float = 0f,
     val targetMidi: Float = 0f,
+    val smoothedTargetMidi: Float = 0f,
     val targetNoteName: String = "—",
     val targetOctave: Int = 4,
     val centsError: Float = 0f,

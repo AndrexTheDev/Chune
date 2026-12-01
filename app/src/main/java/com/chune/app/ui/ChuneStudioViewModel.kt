@@ -16,6 +16,7 @@ import com.chune.app.model.AudioRouteState
 import com.chune.app.model.BuiltInPresets
 import com.chune.app.model.CustomUserPreset
 import com.chune.app.model.ExportFormat
+import com.chune.app.model.HarmonyVoicingUi
 import com.chune.app.model.InstrumentalTrackInfo
 import com.chune.app.model.LivePitchTelemetry
 import com.chune.app.model.MusicalKey
@@ -50,12 +51,14 @@ data class StudioUiState(
     val reverbMix: Float = BuiltInPresets.all[1].defaultReverbMix,
     val harmonyMix: Float = BuiltInPresets.all[1].defaultHarmonyMix,
     val formantSemitones: Float = BuiltInPresets.all[1].defaultFormantSemitones,
-    // v4.0 Pro Pitch, Spatial FX & Mic Conditioner Controls
+    // v4.0 / v4.2 Pro Pitch, Spatial FX & Mic Conditioner Controls
     val humanize: Float = 0.20f,
     val flexTune: Float = 0.0f,
     val noteStabilizerMs: Float = 0.0f,
+    val noteTransitionMs: Float = 0.0f,
     val vibratoDepthCents: Float = 0.0f,
     val transposeSemitones: Float = 0.0f,
+    val harmonyVoicingMode: HarmonyVoicingUi = HarmonyVoicingUi.CHOIR_3RD_4TH,
     val subOctaveMix: Float = 0.0f,
     val doublerMix: Float = 0.14f,
     val delayMix: Float = 0.08f,
@@ -84,6 +87,7 @@ data class StudioUiState(
     val telemetry: LivePitchTelemetry = LivePitchTelemetry(),
     val pitchHistoryMidi: List<Float> = List(60) { 0f },
     val targetHistoryMidi: List<Float> = List(60) { 0f },
+    val smoothedHistoryMidi: List<Float> = List(60) { 0f },
     val savedTakes: List<RecordedTake> = emptyList(),
     val playingTakeId: String? = null,
     val playingDryStem: Boolean = false,
@@ -132,10 +136,12 @@ class ChuneStudioViewModel(
                 engine.setHumanize(saved.humanize)
                 engine.setFlexTune(saved.flexTune)
                 engine.setNoteStabilizerMs(saved.noteStabilizerMs)
+                engine.setNoteTransitionMs(saved.noteTransitionMs)
                 engine.setSustainedVibratoCents(saved.vibratoDepthCents)
                 engine.setTransposeSemitones(saved.transposeSemitones)
                 engine.setReverbMix(saved.reverbMix)
                 engine.setHarmonyMix(saved.harmonyMix)
+                engine.setHarmonyVoicingMode(saved.harmonyVoicingMode)
                 engine.setSubOctaveMix(saved.subOctaveMix)
                 engine.setDoublerMix(saved.doublerMix)
                 engine.setDelayMix(saved.delayMix)
@@ -168,10 +174,12 @@ class ChuneStudioViewModel(
                         humanize = saved.humanize,
                         flexTune = saved.flexTune,
                         noteStabilizerMs = saved.noteStabilizerMs,
+                        noteTransitionMs = saved.noteTransitionMs,
                         vibratoDepthCents = saved.vibratoDepthCents,
                         transposeSemitones = saved.transposeSemitones,
                         reverbMix = saved.reverbMix,
                         harmonyMix = saved.harmonyMix,
+                        harmonyVoicingMode = HarmonyVoicingUi.fromOrdinal(saved.harmonyVoicingMode),
                         subOctaveMix = saved.subOctaveMix,
                         doublerMix = saved.doublerMix,
                         delayMix = saved.delayMix,
@@ -433,8 +441,10 @@ class ChuneStudioViewModel(
             humanize = s.humanize,
             flexTune = s.flexTune,
             noteStabilizerMs = s.noteStabilizerMs,
+            noteTransitionMs = s.noteTransitionMs,
             vibratoDepthCents = s.vibratoDepthCents,
             transposeSemitones = s.transposeSemitones,
+            harmonyVoicingMode = s.harmonyVoicingMode.nativeOrdinal,
             subOctaveMix = s.subOctaveMix,
             doublerMix = s.doublerMix,
             delayMix = s.delayMix
@@ -460,10 +470,12 @@ class ChuneStudioViewModel(
         engine.setHumanize(custom.humanize)
         engine.setFlexTune(custom.flexTune)
         engine.setNoteStabilizerMs(custom.noteStabilizerMs)
+        engine.setNoteTransitionMs(custom.noteTransitionMs)
         engine.setSustainedVibratoCents(custom.vibratoDepthCents)
         engine.setTransposeSemitones(custom.transposeSemitones)
         engine.setReverbMix(custom.reverbMix)
         engine.setHarmonyMix(custom.harmonyMix)
+        engine.setHarmonyVoicingMode(custom.harmonyVoicingMode)
         engine.setSubOctaveMix(custom.subOctaveMix)
         engine.setDoublerMix(custom.doublerMix)
         engine.setDelayMix(custom.delayMix)
@@ -477,10 +489,12 @@ class ChuneStudioViewModel(
                 humanize = custom.humanize,
                 flexTune = custom.flexTune,
                 noteStabilizerMs = custom.noteStabilizerMs,
+                noteTransitionMs = custom.noteTransitionMs,
                 vibratoDepthCents = custom.vibratoDepthCents,
                 transposeSemitones = custom.transposeSemitones,
                 reverbMix = custom.reverbMix,
                 harmonyMix = custom.harmonyMix,
+                harmonyVoicingMode = HarmonyVoicingUi.fromOrdinal(custom.harmonyVoicingMode),
                 subOctaveMix = custom.subOctaveMix,
                 doublerMix = custom.doublerMix,
                 delayMix = custom.delayMix,
@@ -500,8 +514,10 @@ class ChuneStudioViewModel(
                 humanize = custom.humanize,
                 flexTune = custom.flexTune,
                 noteStabilizerMs = custom.noteStabilizerMs,
+                noteTransitionMs = custom.noteTransitionMs,
                 vibratoDepthCents = custom.vibratoDepthCents,
                 transposeSemitones = custom.transposeSemitones,
+                harmonyVoicingMode = custom.harmonyVoicingMode,
                 subOctaveMix = custom.subOctaveMix,
                 doublerMix = custom.doublerMix,
                 delayMix = custom.delayMix,
@@ -542,8 +558,10 @@ class ChuneStudioViewModel(
                 humanize = if (preset.isHardSnap) 0.0f else 0.22f,
                 flexTune = 0.0f,
                 noteStabilizerMs = 0.0f,
+                noteTransitionMs = 0.0f,
                 vibratoDepthCents = if (preset.nativeOrdinal == 2) 9.5f else 0.0f,
                 transposeSemitones = 0.0f,
+                harmonyVoicingMode = HarmonyVoicingUi.CHOIR_3RD_4TH,
                 subOctaveMix = if (preset.nativeOrdinal == 8) 0.42f else 0.0f,
                 doublerMix = if (preset.nativeOrdinal == 4) 0.35f else 0.14f,
                 delayMix = if (preset.nativeOrdinal == 7) 0.34f else 0.08f,
@@ -723,6 +741,19 @@ class ChuneStudioViewModel(
         persistProChain()
     }
 
+    fun setNoteTransitionMs(transitionMs: Float) {
+        val clamped = transitionMs.coerceIn(0f, 200f)
+        engine.setNoteTransitionMs(clamped)
+        _uiState.update { it.copy(noteTransitionMs = clamped) }
+        persistProChain()
+    }
+
+    fun setHarmonyVoicingMode(mode: HarmonyVoicingUi) {
+        engine.setHarmonyVoicingMode(mode.nativeOrdinal)
+        _uiState.update { it.copy(harmonyVoicingMode = mode) }
+        persistProChain()
+    }
+
     fun setSustainedVibratoCents(cents: Float) {
         val clamped = cents.coerceIn(0f, 35f)
         engine.setSustainedVibratoCents(clamped)
@@ -779,8 +810,10 @@ class ChuneStudioViewModel(
                 humanize = s.humanize,
                 flexTune = s.flexTune,
                 noteStabilizerMs = s.noteStabilizerMs,
+                noteTransitionMs = s.noteTransitionMs,
                 vibratoDepthCents = s.vibratoDepthCents,
                 transposeSemitones = s.transposeSemitones,
+                harmonyVoicingMode = s.harmonyVoicingMode.nativeOrdinal,
                 subOctaveMix = s.subOctaveMix,
                 doublerMix = s.doublerMix,
                 delayMix = s.delayMix,
@@ -1094,10 +1127,12 @@ class ChuneStudioViewModel(
                         humanize = take.humanize,
                         flexTune = take.flexTune,
                         noteStabilizerMs = take.noteStabilizerMs,
+                        noteTransitionMs = take.noteTransitionMs,
                         vibratoDepthCents = take.vibratoDepthCents,
                         transposeSemitones = take.transposeSemitones,
                         formantSemitones = take.formantSemitones,
                         harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else basePreset.defaultHarmonyMix,
+                        harmonyVoicingMode = take.harmonyVoicingMode,
                         reverbMix = if (take.reverbMix >= 0f) take.reverbMix else basePreset.defaultReverbMix,
                         subOctaveMix = take.subOctaveMix,
                         doublerMix = take.doublerMix,
@@ -1195,10 +1230,12 @@ class ChuneStudioViewModel(
                 humanize = s.humanize,
                 flexTune = s.flexTune,
                 noteStabilizerMs = s.noteStabilizerMs,
+                noteTransitionMs = s.noteTransitionMs,
                 vibratoDepthCents = s.vibratoDepthCents,
                 transposeSemitones = s.transposeSemitones,
                 reverbMix = s.reverbMix,
                 harmonyMix = s.harmonyMix,
+                harmonyVoicingMode = s.harmonyVoicingMode.nativeOrdinal,
                 subOctaveMix = s.subOctaveMix,
                 doublerMix = s.doublerMix,
                 delayMix = s.delayMix,
@@ -1350,10 +1387,12 @@ class ChuneStudioViewModel(
                     humanize = custom.humanize,
                     flexTune = custom.flexTune,
                     noteStabilizerMs = custom.noteStabilizerMs,
+                    noteTransitionMs = custom.noteTransitionMs,
                     vibratoDepthCents = custom.vibratoDepthCents,
                     transposeSemitones = custom.transposeSemitones,
                     formantSemitones = custom.formantSemitones,
                     harmonyMix = custom.harmonyMix,
+                    harmonyVoicingMode = custom.harmonyVoicingMode,
                     reverbMix = custom.reverbMix,
                     subOctaveMix = custom.subOctaveMix,
                     doublerMix = custom.doublerMix,
@@ -1380,10 +1419,12 @@ class ChuneStudioViewModel(
                     humanize = custom.humanize,
                     flexTune = custom.flexTune,
                     noteStabilizerMs = custom.noteStabilizerMs,
+                    noteTransitionMs = custom.noteTransitionMs,
                     vibratoDepthCents = custom.vibratoDepthCents,
                     transposeSemitones = custom.transposeSemitones,
                     reverbMix = custom.reverbMix,
                     harmonyMix = custom.harmonyMix,
+                    harmonyVoicingMode = custom.harmonyVoicingMode,
                     subOctaveMix = custom.subOctaveMix,
                     doublerMix = custom.doublerMix,
                     delayMix = custom.delayMix,
@@ -1462,10 +1503,12 @@ class ChuneStudioViewModel(
                     humanize = s.humanize,
                     flexTune = s.flexTune,
                     noteStabilizerMs = s.noteStabilizerMs,
+                    noteTransitionMs = s.noteTransitionMs,
                     vibratoDepthCents = s.vibratoDepthCents,
                     transposeSemitones = s.transposeSemitones,
                     formantSemitones = s.formantSemitones,
                     harmonyMix = s.harmonyMix,
+                    harmonyVoicingMode = s.harmonyVoicingMode.nativeOrdinal,
                     reverbMix = s.reverbMix,
                     subOctaveMix = s.subOctaveMix,
                     doublerMix = s.doublerMix,
@@ -1492,10 +1535,12 @@ class ChuneStudioViewModel(
                     humanize = s.humanize,
                     flexTune = s.flexTune,
                     noteStabilizerMs = s.noteStabilizerMs,
+                    noteTransitionMs = s.noteTransitionMs,
                     vibratoDepthCents = s.vibratoDepthCents,
                     transposeSemitones = s.transposeSemitones,
                     reverbMix = s.reverbMix,
                     harmonyMix = s.harmonyMix,
+                    harmonyVoicingMode = s.harmonyVoicingMode.nativeOrdinal,
                     subOctaveMix = s.subOctaveMix,
                     doublerMix = s.doublerMix,
                     delayMix = s.delayMix,
@@ -1555,10 +1600,12 @@ class ChuneStudioViewModel(
                             humanize = take.humanize,
                             flexTune = take.flexTune,
                             noteStabilizerMs = take.noteStabilizerMs,
+                            noteTransitionMs = take.noteTransitionMs,
                             vibratoDepthCents = take.vibratoDepthCents,
                             transposeSemitones = take.transposeSemitones,
                             formantSemitones = take.formantSemitones,
                             harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else preset.defaultHarmonyMix,
+                            harmonyVoicingMode = take.harmonyVoicingMode,
                             reverbMix = if (take.reverbMix >= 0f) take.reverbMix else preset.defaultReverbMix,
                             subOctaveMix = take.subOctaveMix,
                             doublerMix = take.doublerMix,
@@ -1605,10 +1652,12 @@ class ChuneStudioViewModel(
                             humanize = take.humanize,
                             flexTune = take.flexTune,
                             noteStabilizerMs = take.noteStabilizerMs,
+                            noteTransitionMs = take.noteTransitionMs,
                             vibratoDepthCents = take.vibratoDepthCents,
                             transposeSemitones = take.transposeSemitones,
                             formantSemitones = take.formantSemitones,
                             harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else preset.defaultHarmonyMix,
+                            harmonyVoicingMode = take.harmonyVoicingMode,
                             reverbMix = if (take.reverbMix >= 0f) take.reverbMix else preset.defaultReverbMix,
                             subOctaveMix = take.subOctaveMix,
                             doublerMix = take.doublerMix,
@@ -1835,9 +1884,11 @@ class ChuneStudioViewModel(
         telemetryJob = viewModelScope.launch {
             val historyRing = ArrayDeque<Float>(60)
             val targetRing = ArrayDeque<Float>(60)
+            val smoothedRing = ArrayDeque<Float>(60)
             repeat(60) {
                 historyRing.addLast(0f)
                 targetRing.addLast(0f)
+                smoothedRing.addLast(0f)
             }
 
             while (isActive) {
@@ -1873,9 +1924,13 @@ class ChuneStudioViewModel(
                     wasCalibratingInTelemetry = true
                 }
 
-                val a4Ref = _uiState.value.a4ReferenceHz.coerceIn(415f, 466f)
+                val curState = _uiState.value
+                val a4Ref = curState.a4ReferenceHz.coerceIn(415f, 466f)
+                // Align raw sung trace in the same transposed pitch frame as `snap.targetMidi` & `snap.smoothedTargetMidi`
+                // so +/-12 st Pro Transpose never splits the ribbon across octaves!
+                val transposeOffset = if (curState.bypassAutoTune) 0f else curState.transposeSemitones
                 val midiPoint = if (snap.isVoiced && snap.detectedHz > 45f) {
-                    (69f + 12f * (kotlin.math.ln(snap.detectedHz / a4Ref) / kotlin.math.ln(2f)))
+                    (69f + 12f * (kotlin.math.ln(snap.detectedHz / a4Ref) / kotlin.math.ln(2f))) + transposeOffset
                 } else {
                     0f
                 }
@@ -1884,10 +1939,17 @@ class ChuneStudioViewModel(
                 } else {
                     0f
                 }
+                val smoothedOutputPoint = if (snap.isVoiced && snap.smoothedTargetMidi > 20f) {
+                    snap.smoothedTargetMidi
+                } else {
+                    snappedTargetPoint
+                }
                 if (historyRing.size >= 60) historyRing.removeFirst()
                 if (targetRing.size >= 60) targetRing.removeFirst()
+                if (smoothedRing.size >= 60) smoothedRing.removeFirst()
                 historyRing.addLast(midiPoint)
                 targetRing.addLast(snappedTargetPoint)
+                smoothedRing.addLast(smoothedOutputPoint)
 
                 _uiState.update { prev ->
                     prev.copy(
@@ -1895,7 +1957,8 @@ class ChuneStudioViewModel(
                         selectedKey = if (prev.autoKeyEnabled) snap.activeKey else prev.selectedKey,
                         selectedScale = if (prev.autoKeyEnabled) snap.activeScale else prev.selectedScale,
                         pitchHistoryMidi = historyRing.toList(),
-                        targetHistoryMidi = targetRing.toList()
+                        targetHistoryMidi = targetRing.toList(),
+                        smoothedHistoryMidi = smoothedRing.toList()
                     )
                 }
                 delay(24L)

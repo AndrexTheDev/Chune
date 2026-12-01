@@ -20,6 +20,7 @@ namespace chune::dsp {
 struct LiveTelemetrySnapshot {
     float detectedHz = 0.0f;
     float targetMidi = 0.0f;
+    float smoothedTargetMidi = 0.0f;
     float centsError = 0.0f;
     float pitchConfidence = 0.0f;
     bool isVoiced = false;
@@ -56,10 +57,12 @@ struct NonDestructiveRemixParams {
     float humanize = -1.0f;          // < 0 uses preset default
     float flexTune = -1.0f;          // v4.0: < 0 uses 0.0f
     float noteStabilizerMs = -1.0f;  // v4.0: < 0 uses 0.0f
+    float noteTransitionMs = -1.0f;  // v4.2: < 0 uses 0.0f (Waves-style inter-note glide)
     float vibratoDepthCents = -1.0f; // v4.0: < 0 uses preset default
     float transposeSemitones = 0.0f; // v4.0: -12..+12 semitone/octave shift
     float formantSemitones = -99.0f; // < -50 uses preset default
     float harmonyMix = -1.0f;        // < 0 uses preset default
+    int32_t harmonyVoicingMode = 0;  // v4.2: 0 = +3rd/-4th, 1 = +3rd/+5th, 2 = +5th/-4th, 3 = +Oct/-Oct
     float reverbMix = -1.0f;         // < 0 uses preset default
     float subOctaveMix = -1.0f;      // v4.0: < 0 uses preset default
     float doublerMix = -1.0f;        // v4.0: < 0 uses preset default
@@ -134,11 +137,13 @@ public:
     void setHumanize(float humanize01);
     void setFlexTune(float flex01);
     void setNoteStabilizerMs(float stabMs);
+    void setNoteTransitionMs(float transitionMs);
     void setSustainedVibratoCents(float cents);
     void setTransposeSemitones(float semitones);
     void setFormantSemitones(float semitones);
     void setReverbMix(float reverb01);
     void setHarmonyMix(float harmony01);
+    void setHarmonyVoicingMode(int32_t voicingOrdinal);
     void setSubOctaveMix(float sub01);
     void setDoublerMix(float doubler01);
     void setDelayMix(float delay01);
@@ -327,11 +332,13 @@ private:
     std::atomic<float> customHumanize_{-1.0f};
     std::atomic<float> customFlexTune_{-1.0f};
     std::atomic<float> customNoteStabilizerMs_{-1.0f};
+    std::atomic<float> customNoteTransitionMs_{-1.0f};
     std::atomic<float> customVibratoCents_{-1.0f};
     std::atomic<float> customTransposeSt_{0.0f};
     std::atomic<float> customFormantSt_{-99.0f};
     std::atomic<float> customReverb_{-1.0f};
     std::atomic<float> customHarmony_{-1.0f};
+    std::atomic<int32_t> customHarmonyVoicing_{0};
     std::atomic<float> customSubOctave_{-1.0f};
     std::atomic<float> customDoubler_{-1.0f};
     std::atomic<float> customDelay_{-1.0f};
@@ -354,6 +361,7 @@ private:
     // Atomic telemetry read by UI @ 60 Hz
     std::atomic<float> telDetectedHz_{0.0f};
     std::atomic<float> telTargetMidi_{0.0f};
+    std::atomic<float> telSmoothedTargetMidi_{0.0f};
     std::atomic<float> telCentsError_{0.0f};
     std::atomic<float> telConfidence_{0.0f};
     std::atomic<bool> telVoiced_{false};

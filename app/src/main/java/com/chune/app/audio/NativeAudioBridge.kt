@@ -24,11 +24,13 @@ interface AudioEngineController {
     fun setHumanize(humanize01: Float)
     fun setFlexTune(flex01: Float)
     fun setNoteStabilizerMs(stabMs: Float)
+    fun setNoteTransitionMs(transitionMs: Float)
     fun setSustainedVibratoCents(cents: Float)
     fun setTransposeSemitones(semitones: Float)
     fun setFormantSemitones(semitones: Float)
     fun setReverbMix(reverb01: Float)
     fun setHarmonyMix(harmony01: Float)
+    fun setHarmonyVoicingMode(voicingOrdinal: Int)
     fun setSubOctaveMix(sub01: Float)
     fun setDoublerMix(doubler01: Float)
     fun setDelayMix(delay01: Float)
@@ -70,10 +72,12 @@ interface AudioEngineController {
         humanize: Float = -1f,
         flexTune: Float = -1f,
         noteStabilizerMs: Float = -1f,
+        noteTransitionMs: Float = -1f,
         vibratoDepthCents: Float = -1f,
         transposeSemitones: Float = 0f,
         formantSemitones: Float,
         harmonyMix: Float,
+        harmonyVoicingMode: Int = 0,
         reverbMix: Float,
         subOctaveMix: Float = -1f,
         doublerMix: Float = -1f,
@@ -102,7 +106,7 @@ object NativeAudioBridge : AudioEngineController {
         System.loadLibrary("chune_audio")
     }
 
-    private val telemetryBuffer = FloatArray(32)
+    private val telemetryBuffer = FloatArray(33)
 
     external fun nativeInit()
     external fun nativeStartEngine(): Boolean
@@ -123,11 +127,13 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetHumanize(humanize01: Float)
     external fun nativeSetFlexTune(flex01: Float)
     external fun nativeSetNoteStabilizerMs(stabMs: Float)
+    external fun nativeSetNoteTransitionMs(transitionMs: Float)
     external fun nativeSetSustainedVibratoCents(cents: Float)
     external fun nativeSetTransposeSemitones(semitones: Float)
     external fun nativeSetFormantSemitones(semitones: Float)
     external fun nativeSetReverbMix(reverb01: Float)
     external fun nativeSetHarmonyMix(harmony01: Float)
+    external fun nativeSetHarmonyVoicingMode(voicingOrdinal: Int)
     external fun nativeSetSubOctaveMix(sub01: Float)
     external fun nativeSetDoublerMix(doubler01: Float)
     external fun nativeSetDelayMix(delay01: Float)
@@ -169,10 +175,12 @@ object NativeAudioBridge : AudioEngineController {
         humanize: Float,
         flexTune: Float,
         noteStabilizerMs: Float,
+        noteTransitionMs: Float,
         vibratoDepthCents: Float,
         transposeSemitones: Float,
         formantSemitones: Float,
         harmonyMix: Float,
+        harmonyVoicingMode: Int,
         reverbMix: Float,
         subOctaveMix: Float,
         doublerMix: Float,
@@ -217,11 +225,13 @@ object NativeAudioBridge : AudioEngineController {
     override fun setHumanize(humanize01: Float) = nativeSetHumanize(humanize01)
     override fun setFlexTune(flex01: Float) = nativeSetFlexTune(flex01)
     override fun setNoteStabilizerMs(stabMs: Float) = nativeSetNoteStabilizerMs(stabMs)
+    override fun setNoteTransitionMs(transitionMs: Float) = nativeSetNoteTransitionMs(transitionMs)
     override fun setSustainedVibratoCents(cents: Float) = nativeSetSustainedVibratoCents(cents)
     override fun setTransposeSemitones(semitones: Float) = nativeSetTransposeSemitones(semitones)
     override fun setFormantSemitones(semitones: Float) = nativeSetFormantSemitones(semitones)
     override fun setReverbMix(reverb01: Float) = nativeSetReverbMix(reverb01)
     override fun setHarmonyMix(harmony01: Float) = nativeSetHarmonyMix(harmony01)
+    override fun setHarmonyVoicingMode(voicingOrdinal: Int) = nativeSetHarmonyVoicingMode(voicingOrdinal)
     override fun setSubOctaveMix(sub01: Float) = nativeSetSubOctaveMix(sub01)
     override fun setDoublerMix(doubler01: Float) = nativeSetDoublerMix(doubler01)
     override fun setDelayMix(delay01: Float) = nativeSetDelayMix(delay01)
@@ -274,10 +284,12 @@ object NativeAudioBridge : AudioEngineController {
         humanize: Float,
         flexTune: Float,
         noteStabilizerMs: Float,
+        noteTransitionMs: Float,
         vibratoDepthCents: Float,
         transposeSemitones: Float,
         formantSemitones: Float,
         harmonyMix: Float,
+        harmonyVoicingMode: Int,
         reverbMix: Float,
         subOctaveMix: Float,
         doublerMix: Float,
@@ -300,10 +312,12 @@ object NativeAudioBridge : AudioEngineController {
         humanize,
         flexTune,
         noteStabilizerMs,
+        noteTransitionMs,
         vibratoDepthCents,
         transposeSemitones,
         formantSemitones,
         harmonyMix,
+        harmonyVoicingMode,
         reverbMix,
         subOctaveMix,
         doublerMix,
@@ -344,6 +358,7 @@ object NativeAudioBridge : AudioEngineController {
         return LivePitchTelemetry(
             detectedHz = telemetryBuffer[0],
             targetMidi = telemetryBuffer[1],
+            smoothedTargetMidi = telemetryBuffer[32],
             targetNoteName = noteStr,
             targetOctave = octave,
             centsError = telemetryBuffer[2],

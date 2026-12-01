@@ -29,10 +29,12 @@ data class PersistedStudioSettings(
     val humanize: Float = 0.22f,
     val flexTune: Float = 0.0f,
     val noteStabilizerMs: Float = 0.0f,
+    val noteTransitionMs: Float = 0.0f,
     val vibratoDepthCents: Float = 0.0f,
     val transposeSemitones: Float = 0.0f,
     val reverbMix: Float = 0.20f,
     val harmonyMix: Float = 0.0f,
+    val harmonyVoicingMode: Int = 0,
     val subOctaveMix: Float = 0.0f,
     val doublerMix: Float = 0.14f,
     val delayMix: Float = 0.08f,
@@ -66,10 +68,12 @@ class StudioPreferencesStore(private val context: Context) {
         val HUMANIZE = floatPreferencesKey("pro_humanize_v41")
         val FLEX_TUNE = floatPreferencesKey("pro_flex_tune_v41")
         val NOTE_STABILIZER_MS = floatPreferencesKey("pro_note_stabilizer_ms_v41")
+        val NOTE_TRANSITION_MS = floatPreferencesKey("pro_note_transition_ms_v42")
         val VIBRATO_CENTS = floatPreferencesKey("pro_vibrato_cents_v41")
         val TRANSPOSE_ST = floatPreferencesKey("pro_transpose_st_v41")
         val REVERB_MIX = floatPreferencesKey("reverb_mix")
         val HARMONY_MIX = floatPreferencesKey("harmony_mix")
+        val HARMONY_VOICING = intPreferencesKey("pro_harmony_voicing_v42")
         val SUB_OCTAVE_MIX = floatPreferencesKey("pro_sub_octave_mix_v41")
         val DOUBLER_MIX = floatPreferencesKey("pro_doubler_mix_v41")
         val DELAY_MIX = floatPreferencesKey("pro_delay_mix_v41")
@@ -101,10 +105,12 @@ class StudioPreferencesStore(private val context: Context) {
             humanize = (prefs[Keys.HUMANIZE] ?: if (basePreset.isHardSnap) 0.0f else 0.22f).coerceIn(0f, 1f),
             flexTune = (prefs[Keys.FLEX_TUNE] ?: 0.0f).coerceIn(0f, 1f),
             noteStabilizerMs = (prefs[Keys.NOTE_STABILIZER_MS] ?: 0.0f).coerceIn(0f, 120f),
+            noteTransitionMs = (prefs[Keys.NOTE_TRANSITION_MS] ?: 0.0f).coerceIn(0f, 200f),
             vibratoDepthCents = (prefs[Keys.VIBRATO_CENTS] ?: if (presetOrd == 2) 9.5f else 0.0f).coerceIn(0f, 35f),
             transposeSemitones = (prefs[Keys.TRANSPOSE_ST] ?: 0.0f).coerceIn(-12f, 12f),
             reverbMix = prefs[Keys.REVERB_MIX] ?: basePreset.defaultReverbMix,
             harmonyMix = prefs[Keys.HARMONY_MIX] ?: basePreset.defaultHarmonyMix,
+            harmonyVoicingMode = (prefs[Keys.HARMONY_VOICING] ?: 0).coerceIn(0, 3),
             subOctaveMix = (prefs[Keys.SUB_OCTAVE_MIX] ?: if (presetOrd == 8) 0.42f else 0.0f).coerceIn(0f, 0.60f),
             doublerMix = (prefs[Keys.DOUBLER_MIX] ?: if (presetOrd == 4) 0.35f else 0.14f).coerceIn(0f, 0.65f),
             delayMix = (prefs[Keys.DELAY_MIX] ?: if (presetOrd == 7) 0.34f else 0.08f).coerceIn(0f, 0.50f),
@@ -135,10 +141,12 @@ class StudioPreferencesStore(private val context: Context) {
             p[Keys.HUMANIZE] = if (base.isHardSnap) 0.0f else 0.22f
             p[Keys.FLEX_TUNE] = 0.0f
             p[Keys.NOTE_STABILIZER_MS] = 0.0f
+            p[Keys.NOTE_TRANSITION_MS] = 0.0f
             p[Keys.VIBRATO_CENTS] = if (presetOrdinal == 2) 9.5f else 0.0f
             p[Keys.TRANSPOSE_ST] = 0.0f
             p[Keys.REVERB_MIX] = reverbMix
             p[Keys.HARMONY_MIX] = harmonyMix
+            p[Keys.HARMONY_VOICING] = 0
             p[Keys.SUB_OCTAVE_MIX] = if (presetOrdinal == 8) 0.42f else 0.0f
             p[Keys.DOUBLER_MIX] = if (presetOrdinal == 4) 0.35f else 0.14f
             p[Keys.DELAY_MIX] = if (presetOrdinal == 7) 0.34f else 0.08f
@@ -150,8 +158,10 @@ class StudioPreferencesStore(private val context: Context) {
         humanize: Float,
         flexTune: Float,
         noteStabilizerMs: Float,
+        noteTransitionMs: Float = 0.0f,
         vibratoDepthCents: Float,
         transposeSemitones: Float,
+        harmonyVoicingMode: Int = 0,
         subOctaveMix: Float,
         doublerMix: Float,
         delayMix: Float,
@@ -162,8 +172,10 @@ class StudioPreferencesStore(private val context: Context) {
             p[Keys.HUMANIZE] = humanize.coerceIn(0f, 1f)
             p[Keys.FLEX_TUNE] = flexTune.coerceIn(0f, 1f)
             p[Keys.NOTE_STABILIZER_MS] = noteStabilizerMs.coerceIn(0f, 120f)
+            p[Keys.NOTE_TRANSITION_MS] = noteTransitionMs.coerceIn(0f, 200f)
             p[Keys.VIBRATO_CENTS] = vibratoDepthCents.coerceIn(0f, 35f)
             p[Keys.TRANSPOSE_ST] = transposeSemitones.coerceIn(-12f, 12f)
+            p[Keys.HARMONY_VOICING] = harmonyVoicingMode.coerceIn(0, 3)
             p[Keys.SUB_OCTAVE_MIX] = subOctaveMix.coerceIn(0f, 0.60f)
             p[Keys.DOUBLER_MIX] = doublerMix.coerceIn(0f, 0.65f)
             p[Keys.DELAY_MIX] = delayMix.coerceIn(0f, 0.50f)
@@ -264,7 +276,7 @@ class StudioPreferencesStore(private val context: Context) {
                 val safeName = cp.name.replace('\t', ' ').replace('\n', ' ')
                 String.format(
                     Locale.US,
-                    "%s\t%s\t%d\t%.3f\t%.4f\t%.4f\t%.3f\t%.4f\t%.4f\t%.3f\t%.3f\t%.3f\t%.4f\t%.4f\t%.4f",
+                    "%s\t%s\t%d\t%.3f\t%.4f\t%.4f\t%.3f\t%.4f\t%.4f\t%.3f\t%.3f\t%.3f\t%.4f\t%.4f\t%.4f\t%.3f\t%d",
                     cp.id,
                     safeName,
                     cp.basePresetOrdinal,
@@ -279,7 +291,9 @@ class StudioPreferencesStore(private val context: Context) {
                     cp.transposeSemitones,
                     cp.subOctaveMix,
                     cp.doublerMix,
-                    cp.delayMix
+                    cp.delayMix,
+                    cp.noteTransitionMs,
+                    cp.harmonyVoicingMode.coerceIn(0, 3)
                 )
             }
 
@@ -302,6 +316,8 @@ class StudioPreferencesStore(private val context: Context) {
                         val subOct = if (parts.size >= 13) parts[12].toFloat() else (if (baseOrd == 8) 0.42f else 0.0f)
                         val doubler = if (parts.size >= 14) parts[13].toFloat() else (if (baseOrd == 4) 0.35f else 0.14f)
                         val delay = if (parts.size >= 15) parts[14].toFloat() else (if (baseOrd == 7) 0.34f else 0.08f)
+                        val transitionMs = if (parts.size >= 16) parts[15].toFloat() else 0.0f
+                        val voicingMode = if (parts.size >= 17) parts[16].toInt().coerceIn(0, 3) else 0
                         CustomUserPreset(
                             id = parts[0],
                             name = parts[1],
@@ -313,8 +329,10 @@ class StudioPreferencesStore(private val context: Context) {
                             humanize = humanize,
                             flexTune = flexTune,
                             noteStabilizerMs = stabMs,
+                            noteTransitionMs = transitionMs,
                             vibratoDepthCents = vibCents,
                             transposeSemitones = transposeSt,
+                            harmonyVoicingMode = voicingMode,
                             subOctaveMix = subOct,
                             doublerMix = doubler,
                             delayMix = delay

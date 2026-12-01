@@ -14,7 +14,11 @@ enum class ScaleType : int32_t {
     MajorPentatonic= 4,
     MinorPentatonic= 5,
     Blues          = 6,
-    TrapPhrygian   = 7
+    TrapPhrygian   = 7,
+    Dorian         = 8, // v4.2: R&B / Neo-Soul / Funk / House (0, 2, 3, 5, 7, 9, 10)
+    Mixolydian     = 9, // v4.2: Afrobeats / Pop-Rock / Gospel (0, 2, 4, 5, 7, 9, 10)
+    MelodicMinor   = 10,// v4.2: Modern Jazz / Contemporary Soul (0, 2, 3, 5, 7, 9, 11)
+    PhrygianDom    = 11 // v4.2: Arabic Maqam Hijaz / Reggaeton / Flamenco (0, 1, 4, 5, 7, 8, 10)
 };
 
 struct QuantizedPitchResult {
@@ -97,6 +101,14 @@ public:
     }
     float getTransposeSemitones() const { return transposeSemitones_; }
 
+    // v4.2 Waves Tune Real-Time Benchmark: Note Transition Speed (0..250 ms)
+    // Smooths quantized target transitions (legato portamento glide between scale degrees)
+    // independently of Retune Speed (which tightens pitch stability on held notes)!
+    void setNoteTransitionMs(float transitionMs) {
+        noteTransitionMs_ = clampf(transitionMs, 0.0f, 250.0f);
+    }
+    float getNoteTransitionMs() const { return noteTransitionMs_; }
+
     QuantizedPitchResult update(float detectedHz, bool voiced, float confidence);
 
     static bool isNoteInScale(int32_t pitchClass, int32_t rootKey, ScaleType scale);
@@ -114,6 +126,7 @@ private:
     float correctionAmount_ = 1.0f;
     float flexTune_ = 0.0f;
     float noteStabilizerMs_ = 0.0f;
+    float noteTransitionMs_ = 0.0f;
     float transposeSemitones_ = 0.0f;
     float vibratoDepthCents_ = 0.0f;
     float vibratoPhase_ = 0.0f;
@@ -121,6 +134,7 @@ private:
 
     bool hasLockedNote_ = false;
     float lockedTargetMidi_ = 60.0f;
+    float glidedTargetMidi_ = 60.0f;
     float pendingCandidateMidi_ = 60.0f;
     int32_t pendingCandidateFrames_ = 0;
     float smoothedShiftSemitones_ = 0.0f;

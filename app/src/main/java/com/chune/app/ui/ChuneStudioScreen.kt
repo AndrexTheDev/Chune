@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import com.chune.app.model.BuiltInPresets
 import com.chune.app.model.CustomUserPreset
 import com.chune.app.model.ExportFormat
+import com.chune.app.model.HarmonyVoicingUi
 import com.chune.app.model.MusicalKey
 import com.chune.app.model.MusicalScale
 import com.chune.app.model.RecordedTake
@@ -129,11 +130,13 @@ fun ChuneStudioScreen(
     onFlexTuneChange: (Float) -> Unit,
     onHumanizeChange: (Float) -> Unit,
     onNoteStabilizerChange: (Float) -> Unit,
+    onNoteTransitionChange: (Float) -> Unit,
     onVibratoDepthChange: (Float) -> Unit,
     onFormantSemitonesChange: (Float) -> Unit,
     onTransposeSemitonesChange: (Float) -> Unit,
     onReverbMixChange: (Float) -> Unit,
     onHarmonyMixChange: (Float) -> Unit,
+    onHarmonyVoicingChange: (HarmonyVoicingUi) -> Unit,
     onSubOctaveMixChange: (Float) -> Unit,
     onDoublerMixChange: (Float) -> Unit,
     onDelayMixChange: (Float) -> Unit,
@@ -634,6 +637,7 @@ fun ChuneStudioScreen(
                 telemetry = state.telemetry,
                 pitchHistoryMidi = state.pitchHistoryMidi,
                 targetHistoryMidi = state.targetHistoryMidi,
+                smoothedHistoryMidi = state.smoothedHistoryMidi,
                 bypassAutoTune = state.bypassAutoTune,
                 isProMode = isProMode
             )
@@ -675,11 +679,13 @@ fun ChuneStudioScreen(
                     onFlexTuneChange = onFlexTuneChange,
                     onHumanizeChange = onHumanizeChange,
                     onNoteStabilizerChange = onNoteStabilizerChange,
+                    onNoteTransitionChange = onNoteTransitionChange,
                     onVibratoDepthChange = onVibratoDepthChange,
                     onFormantSemitonesChange = onFormantSemitonesChange,
                     onTransposeSemitonesChange = onTransposeSemitonesChange,
                     onReverbMixChange = onReverbMixChange,
                     onHarmonyMixChange = onHarmonyMixChange,
+                    onHarmonyVoicingChange = onHarmonyVoicingChange,
                     onSubOctaveMixChange = onSubOctaveMixChange,
                     onDoublerMixChange = onDoublerMixChange,
                     onDelayMixChange = onDelayMixChange,
@@ -1396,11 +1402,13 @@ private fun ProEngineerStudioSection(
     onFlexTuneChange: (Float) -> Unit,
     onHumanizeChange: (Float) -> Unit,
     onNoteStabilizerChange: (Float) -> Unit,
+    onNoteTransitionChange: (Float) -> Unit,
     onVibratoDepthChange: (Float) -> Unit,
     onFormantSemitonesChange: (Float) -> Unit,
     onTransposeSemitonesChange: (Float) -> Unit,
     onReverbMixChange: (Float) -> Unit,
     onHarmonyMixChange: (Float) -> Unit,
+    onHarmonyVoicingChange: (HarmonyVoicingUi) -> Unit,
     onSubOctaveMixChange: (Float) -> Unit,
     onDoublerMixChange: (Float) -> Unit,
     onDelayMixChange: (Float) -> Unit,
@@ -1789,6 +1797,15 @@ private fun ProEngineerStudioSection(
                         onValueChange = onNoteStabilizerChange
                     )
                     StudioLabeledSliderRow(
+                        label = "GLIDE",
+                        value = state.noteTransitionMs,
+                        valueRange = 0f..200f,
+                        valueText = "${state.noteTransitionMs.toInt()} ms",
+                        accentColor = ChuneNeonGreen,
+                        onResetClick = { onNoteTransitionChange(0f) },
+                        onValueChange = onNoteTransitionChange
+                    )
+                    StudioLabeledSliderRow(
                         label = "VIBRATO",
                         value = state.vibratoDepthCents,
                         valueRange = 0f..35f,
@@ -1845,6 +1862,44 @@ private fun ProEngineerStudioSection(
                         onResetClick = { onHarmonyMixChange(state.selectedPreset.defaultHarmonyMix) },
                         onValueChange = onHarmonyMixChange
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "VOICING",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextSecondary,
+                            modifier = Modifier.width(62.dp)
+                        )
+                        HarmonyVoicingUi.entries.forEach { mode ->
+                            val selectedVoicing = mode == state.harmonyVoicingMode
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (selectedVoicing) ChuneElevatedCard else ChuneBlack)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (selectedVoicing) ChuneNeonGreen else ChuneCardBorder,
+                                        shape = RoundedCornerShape(7.dp)
+                                    )
+                                    .clickable { onHarmonyVoicingChange(mode) }
+                                    .padding(vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = mode.shortLabel,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = if (selectedVoicing) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selectedVoicing) ChuneNeonGreen else ChuneTextSecondary
+                                )
+                            }
+                        }
+                    }
                     StudioLabeledSliderRow(
                         label = "SUB-OCT",
                         value = state.subOctaveMix,
