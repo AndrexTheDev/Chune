@@ -6,12 +6,12 @@ Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and 
 
 ---
 
-## Key Features (Chune v4.0 — Systematic `NORMAL | PRO` Dual-View Architecture)
+## Key Features (Chune v4.1 — Full-Parity `NORMAL | PRO` Dual-View Architecture)
 
 ### 0. Clean Dual-View Split: **`NORMAL`** (Layperson) vs. **`PRO`** (Vocal Producer & Audio Engineer)
 - **`NORMAL` View (Default — Zero-Jargon 1-Tap Flow):** Built specifically for singers, creators, and laypeople who want studio-grade vocals in 3 seconds without confusing audio engineering numbers (`ms`, `Hz`, `dB`, `cents`). Features a simplified **"IN TUNE • LOCKED"** Pitch Ring, automatic **Smart Auto-Key**, plain-language **10-Style Carousel**, **3 coordinated perceptual macro sliders** (`TUNE EFFECT`: *Natural → Modern → Robotic*; `ECHO & SPACE`: lush Reverb + ducked Echo; `VOICE LEVEL`: `0..150%`), and streamlined 1-tap Video/Audio sharing.
-- **`PRO` View (Full Studio Console & DAW Export):** Instant 1-tap toggle in the top header (`NORMAL | PRO`, persisted via `DataStore`) unlocking **12-Note Custom Scale Surgery**, **Hardware Input/Trim/Chirp Sync Strip**, and a **3-Tab Precision DSP Rack**:
-  1. **`PITCH SURGERY`:** `RETUNE` (`0–120 ms`), Antares-style `FLEX-TUNE` (`0–100%` expressive bend window), `HUMANIZE` (`0–100%`), Slate-style `STABILIZE` (`0–120 ms` anti-flutter note hold), `VIBRATO` (`0–35 ct`), 14-pole LPC `THROAT` formant (`-4..+4 st`), and `TRANSPOSE` (`-12..+12 st`).
+- **`PRO` View (Full Studio Console, Offline Render Parity & DAW Export):** Instant 1-tap toggle in the top header (`NORMAL | PRO`, persisted via `DataStore` alongside all 10 Pro console parameters, Custom User Presets, and per-take `.meta.json` sidecars!) unlocking **12-Note Custom Scale Surgery**, **Hardware Input/Trim/Chirp Sync Strip**, and a **3-Tab Precision DSP Rack**:
+  1. **`PITCH SURGERY`:** `RETUNE` (`0–120 ms`), Antares-style `FLEX-TUNE` (`0–100%` expressive bend window), `HUMANIZE` (`0–100%`), Slate-style `STABILIZE` (`0–120 ms` anti-flutter note hold), `VIBRATO` (`0–35 ct`), 14-pole LPC `THROAT` formant (`-4..+4 st`), and `TRANSPOSE` (`-12..+12 st`) — honored 1:1 across live singing, offline Post-Take Re-Tuning, 24-bit DAW Stems, Overdubs, and Vocal-to-MIDI!
   2. **`SPATIAL & FX`:** Dedicated wet/send faders for `REVERB`, `HARMONY`, `-12 st SUB-OCTAVE`, `STEREO DOUBLER`, `BPM PING-PONG DELAY`, and `VOCAL VOL`.
   3. **`MIC & DYNAMICS`:** 24-Band Bark AI Denoiser toggle, Split-Band `DE-ESSER` with live `-X.X dB` gain-reduction telemetry, and Hysteresis `NOISE GATE` (`-65..-28 dB`).
   - Plus **Vocal-to-MIDI (`.mid`) Export** (Standard MIDI File Format 0, `480 PPQ`, BPM tempo meta-event) alongside **24-bit DAW Vocal Stems**, **DAW `.zip` Stem Bundles**, **Non-Destructive Post-Take Re-Tuning**, **Dry/Wet A/B Audition**, and **Sample-Accurate Ad-Lib Overdubbing**.

@@ -230,7 +230,15 @@ data class CustomUserPreset(
     val retuneSpeedMs: Float,
     val reverbMix: Float,
     val harmonyMix: Float,
-    val formantSemitones: Float = BuiltInPresets.fromOrdinal(basePresetOrdinal).defaultFormantSemitones
+    val formantSemitones: Float = BuiltInPresets.fromOrdinal(basePresetOrdinal).defaultFormantSemitones,
+    val humanize: Float = if (BuiltInPresets.fromOrdinal(basePresetOrdinal).isHardSnap) 0.0f else 0.22f,
+    val flexTune: Float = 0.0f,
+    val noteStabilizerMs: Float = 0.0f,
+    val vibratoDepthCents: Float = if (basePresetOrdinal == 2) 9.5f else 0.0f,
+    val transposeSemitones: Float = 0.0f,
+    val subOctaveMix: Float = if (basePresetOrdinal == 8) 0.42f else 0.0f,
+    val doublerMix: Float = if (basePresetOrdinal == 4) 0.35f else 0.14f,
+    val delayMix: Float = if (basePresetOrdinal == 7) 0.34f else 0.08f
 )
 
 data class RecordedTake(
@@ -242,8 +250,16 @@ data class RecordedTake(
     val presetOrdinal: Int = 1,
     val customPresetLabel: String? = null,
     val retuneSpeedMs: Float = -1f,
+    val humanize: Float = -1f,
+    val flexTune: Float = -1f,
+    val noteStabilizerMs: Float = -1f,
+    val vibratoDepthCents: Float = -1f,
+    val transposeSemitones: Float = 0f,
     val reverbMix: Float = -1f,
     val harmonyMix: Float = -1f,
+    val subOctaveMix: Float = -1f,
+    val doublerMix: Float = -1f,
+    val delayMix: Float = -1f,
     val formantSemitones: Float = -99f,
     val rootKeyPitchClass: Int = 0,
     val scaleOrdinal: Int = 2,

@@ -385,4 +385,62 @@ class StudioModelsTest {
         assertTrue("Expected Note-On event for C4 (MIDI 60, vel 96)", foundC4On)
         assertTrue("Expected Note-On event for G4 (MIDI 67, vel 108)", foundG4On)
     }
+
+    @Test
+    fun `v4_1 pro console parameters round-trip across custom user presets and take metadata sidecars`() {
+        val proPreset = CustomUserPreset(
+            id = "usr_pro_v41",
+            name = "Octave Cyber Stack",
+            basePresetOrdinal = 1,
+            retuneSpeedMs = 2.0f,
+            reverbMix = 0.28f,
+            harmonyMix = 0.34f,
+            formantSemitones = 1.6f,
+            humanize = 0.12f,
+            flexTune = 0.44f,
+            noteStabilizerMs = 55.0f,
+            vibratoDepthCents = 14.0f,
+            transposeSemitones = 12.0f,
+            subOctaveMix = 0.38f,
+            doublerMix = 0.42f,
+            delayMix = 0.26f
+        )
+        val encodedPreset = StudioPreferencesStore.encodeCustomPresets(listOf(proPreset))
+        val parsedPreset = StudioPreferencesStore.parseCustomPresets(encodedPreset).single()
+        assertEquals(0.44f, parsedPreset.flexTune, 0.005f)
+        assertEquals(55.0f, parsedPreset.noteStabilizerMs, 0.05f)
+        assertEquals(14.0f, parsedPreset.vibratoDepthCents, 0.05f)
+        assertEquals(12.0f, parsedPreset.transposeSemitones, 0.05f)
+        assertEquals(0.38f, parsedPreset.subOctaveMix, 0.005f)
+        assertEquals(0.42f, parsedPreset.doublerMix, 0.005f)
+        assertEquals(0.26f, parsedPreset.delayMix, 0.005f)
+
+        val metaSnap = TakeMetadataSnapshot(
+            presetOrdinal = 1,
+            backingStartFrame = 96000.0,
+            rootKeyPitchClass = 9,
+            scaleOrdinal = 2,
+            retuneSpeedMs = 2.0f,
+            humanize = 0.12f,
+            flexTune = 0.44f,
+            noteStabilizerMs = 55.0f,
+            vibratoDepthCents = 14.0f,
+            transposeSemitones = -12.0f,
+            reverbMix = 0.28f,
+            harmonyMix = 0.34f,
+            subOctaveMix = 0.38f,
+            doublerMix = 0.42f,
+            delayMix = 0.26f,
+            formantSemitones = -2.1f,
+            offlineCleanDenoise = true
+        )
+        val decodedMeta = TakeMetadataCodec.decodeJson(TakeMetadataCodec.encodeJson(metaSnap))
+        assertEquals(0.44f, decodedMeta.flexTune, 0.005f)
+        assertEquals(55.0f, decodedMeta.noteStabilizerMs, 0.05f)
+        assertEquals(14.0f, decodedMeta.vibratoDepthCents, 0.05f)
+        assertEquals(-12.0f, decodedMeta.transposeSemitones, 0.05f)
+        assertEquals(0.38f, decodedMeta.subOctaveMix, 0.005f)
+        assertEquals(0.42f, decodedMeta.doublerMix, 0.005f)
+        assertEquals(0.26f, decodedMeta.delayMix, 0.005f)
+    }
 }

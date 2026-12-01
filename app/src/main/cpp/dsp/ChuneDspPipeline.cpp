@@ -928,7 +928,8 @@ std::vector<ChuneDspPipeline::ExtractedMidiNote> ChuneDspPipeline::extractVocalM
     int32_t rootKey,
     ScaleType scaleType,
     uint16_t customNoteMask,
-    float a4ReferenceHz) {
+    float a4ReferenceHz,
+    int32_t transposeSemitones) {
 
     std::vector<ExtractedMidiNote> events;
     std::vector<float> dryPcm;
@@ -980,8 +981,9 @@ std::vector<ChuneDspPipeline::ExtractedMidiNote> ChuneDspPipeline::extractVocalM
             const float db = linearToDb(std::max(peakRms, 1e-5f));
             const float normVel = clampf((db + 42.0f) / 36.0f, 0.28f, 1.0f);
             const int32_t vel = std::clamp(static_cast<int32_t>(std::round(normVel * 124.0f)), 32, 127);
+            const int32_t shiftedMidi = std::clamp(activeMidi + std::clamp(transposeSemitones, -24, 24), 12, 114);
             events.push_back(ExtractedMidiNote{
-                std::clamp(activeMidi, 24, 108),
+                shiftedMidi,
                 vel,
                 std::max(0, startMs),
                 durMs

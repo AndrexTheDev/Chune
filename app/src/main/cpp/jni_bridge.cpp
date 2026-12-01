@@ -451,9 +451,16 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     jint customNoteMask,
     jfloat retuneSpeedMs,
     jfloat humanize,
+    jfloat flexTune,
+    jfloat noteStabilizerMs,
+    jfloat vibratoDepthCents,
+    jfloat transposeSemitones,
     jfloat formantSemitones,
     jfloat harmonyMix,
     jfloat reverbMix,
+    jfloat subOctaveMix,
+    jfloat doublerMix,
+    jfloat delayMix,
     jfloat vocalVolume,
     jfloat backingVolume,
     jdouble backingStartFrame,
@@ -483,9 +490,16 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     params.customNoteMask = static_cast<uint16_t>(customNoteMask & 0x0FFF);
     params.retuneSpeedMs = retuneSpeedMs;
     params.humanize = humanize;
+    params.flexTune = flexTune;
+    params.noteStabilizerMs = noteStabilizerMs;
+    params.vibratoDepthCents = vibratoDepthCents;
+    params.transposeSemitones = transposeSemitones;
     params.formantSemitones = formantSemitones;
     params.harmonyMix = harmonyMix;
     params.reverbMix = reverbMix;
+    params.subOctaveMix = subOctaveMix;
+    params.doublerMix = doublerMix;
+    params.delayMix = delayMix;
     params.vocalVolume = vocalVolume;
     params.backingVolume = backingVolume;
     params.a4ReferenceHz = engine->dsp().getA4ReferenceHz();
@@ -508,7 +522,8 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeExtractVocalMidiNotes(
     jint rootKey,
     jint scaleOrdinal,
     jint customNoteMask,
-    jfloat a4ReferenceHz) {
+    jfloat a4ReferenceHz,
+    jint transposeSemitones) {
 
     if (!dryStemPath) return env->NewIntArray(0);
     const char* rawDry = env->GetStringUTFChars(dryStemPath, nullptr);
@@ -521,7 +536,8 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeExtractVocalMidiNotes(
         rootKey,
         static_cast<chune::dsp::ScaleType>(scaleOrdinal),
         static_cast<uint16_t>(customNoteMask & 0x0FFF),
-        a4ReferenceHz);
+        a4ReferenceHz,
+        static_cast<int32_t>(transposeSemitones));
 
     const jsize flatLen = static_cast<jsize>(notes.size() * 4);
     jintArray result = env->NewIntArray(flatLen);

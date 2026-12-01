@@ -40,8 +40,16 @@ class TakeRepository(private val context: Context) {
         customNoteMask: Int = 0,
         customPresetLabel: String? = null,
         retuneSpeedMs: Float = -1f,
+        humanize: Float = -1f,
+        flexTune: Float = -1f,
+        noteStabilizerMs: Float = -1f,
+        vibratoDepthCents: Float = -1f,
+        transposeSemitones: Float = 0f,
         reverbMix: Float = -1f,
         harmonyMix: Float = -1f,
+        subOctaveMix: Float = -1f,
+        doublerMix: Float = -1f,
+        delayMix: Float = -1f,
         formantSemitones: Float = -99f,
         offlineCleanDenoise: Boolean = false
     ) {
@@ -57,8 +65,16 @@ class TakeRepository(private val context: Context) {
                         customNoteMask = customNoteMask and 0x0FFF,
                         customPresetLabel = customPresetLabel?.takeIf { it.isNotBlank() },
                         retuneSpeedMs = retuneSpeedMs,
+                        humanize = humanize,
+                        flexTune = flexTune,
+                        noteStabilizerMs = noteStabilizerMs,
+                        vibratoDepthCents = vibratoDepthCents,
+                        transposeSemitones = transposeSemitones,
                         reverbMix = reverbMix,
                         harmonyMix = harmonyMix,
+                        subOctaveMix = subOctaveMix,
+                        doublerMix = doublerMix,
+                        delayMix = delayMix,
                         formantSemitones = formantSemitones,
                         offlineCleanDenoise = offlineCleanDenoise
                     )
@@ -99,8 +115,16 @@ class TakeRepository(private val context: Context) {
                     presetOrdinal = meta.presetOrdinal,
                     customPresetLabel = meta.customPresetLabel,
                     retuneSpeedMs = meta.retuneSpeedMs,
+                    humanize = meta.humanize,
+                    flexTune = meta.flexTune,
+                    noteStabilizerMs = meta.noteStabilizerMs,
+                    vibratoDepthCents = meta.vibratoDepthCents,
+                    transposeSemitones = meta.transposeSemitones,
                     reverbMix = meta.reverbMix,
                     harmonyMix = meta.harmonyMix,
+                    subOctaveMix = meta.subOctaveMix,
+                    doublerMix = meta.doublerMix,
+                    delayMix = meta.delayMix,
                     formantSemitones = meta.formantSemitones,
                     rootKeyPitchClass = meta.rootKeyPitchClass,
                     scaleOrdinal = meta.scaleOrdinal,
@@ -298,8 +322,16 @@ data class TakeMetadataSnapshot(
     val customNoteMask: Int = 0,
     val customPresetLabel: String? = null,
     val retuneSpeedMs: Float = -1f,
+    val humanize: Float = -1f,
+    val flexTune: Float = -1f,
+    val noteStabilizerMs: Float = -1f,
+    val vibratoDepthCents: Float = -1f,
+    val transposeSemitones: Float = 0f,
     val reverbMix: Float = -1f,
     val harmonyMix: Float = -1f,
+    val subOctaveMix: Float = -1f,
+    val doublerMix: Float = -1f,
+    val delayMix: Float = -1f,
     val formantSemitones: Float = -99f,
     val offlineCleanDenoise: Boolean = false
 )
@@ -328,11 +360,35 @@ object TakeMetadataCodec {
         if (meta.retuneSpeedMs >= 0f) {
             entries.add(String.format(Locale.US, """"retuneSpeedMs":%.4f""", meta.retuneSpeedMs))
         }
+        if (meta.humanize >= 0f) {
+            entries.add(String.format(Locale.US, """"humanize":%.4f""", meta.humanize))
+        }
+        if (meta.flexTune >= 0f) {
+            entries.add(String.format(Locale.US, """"flexTune":%.4f""", meta.flexTune))
+        }
+        if (meta.noteStabilizerMs >= 0f) {
+            entries.add(String.format(Locale.US, """"noteStabilizerMs":%.4f""", meta.noteStabilizerMs))
+        }
+        if (meta.vibratoDepthCents >= 0f) {
+            entries.add(String.format(Locale.US, """"vibratoDepthCents":%.4f""", meta.vibratoDepthCents))
+        }
+        if (kotlin.math.abs(meta.transposeSemitones) >= 0.01f) {
+            entries.add(String.format(Locale.US, """"transposeSemitones":%.4f""", meta.transposeSemitones))
+        }
         if (meta.reverbMix >= 0f) {
             entries.add(String.format(Locale.US, """"reverbMix":%.4f""", meta.reverbMix))
         }
         if (meta.harmonyMix >= 0f) {
             entries.add(String.format(Locale.US, """"harmonyMix":%.4f""", meta.harmonyMix))
+        }
+        if (meta.subOctaveMix >= 0f) {
+            entries.add(String.format(Locale.US, """"subOctaveMix":%.4f""", meta.subOctaveMix))
+        }
+        if (meta.doublerMix >= 0f) {
+            entries.add(String.format(Locale.US, """"doublerMix":%.4f""", meta.doublerMix))
+        }
+        if (meta.delayMix >= 0f) {
+            entries.add(String.format(Locale.US, """"delayMix":%.4f""", meta.delayMix))
         }
         if (meta.formantSemitones > -50f) {
             entries.add(String.format(Locale.US, """"formantSemitones":%.4f""", meta.formantSemitones))
@@ -368,8 +424,16 @@ object TakeMetadataCodec {
             customNoteMask = (numbers["customNoteMask"]?.toInt() ?: 0) and 0x0FFF,
             customPresetLabel = strings["customPresetLabel"]?.takeIf { it.isNotBlank() },
             retuneSpeedMs = numbers["retuneSpeedMs"]?.toFloat() ?: -1f,
+            humanize = numbers["humanize"]?.toFloat() ?: -1f,
+            flexTune = numbers["flexTune"]?.toFloat() ?: -1f,
+            noteStabilizerMs = numbers["noteStabilizerMs"]?.toFloat() ?: -1f,
+            vibratoDepthCents = numbers["vibratoDepthCents"]?.toFloat() ?: -1f,
+            transposeSemitones = numbers["transposeSemitones"]?.toFloat() ?: 0f,
             reverbMix = numbers["reverbMix"]?.toFloat() ?: -1f,
             harmonyMix = numbers["harmonyMix"]?.toFloat() ?: -1f,
+            subOctaveMix = numbers["subOctaveMix"]?.toFloat() ?: -1f,
+            doublerMix = numbers["doublerMix"]?.toFloat() ?: -1f,
+            delayMix = numbers["delayMix"]?.toFloat() ?: -1f,
             formantSemitones = numbers["formantSemitones"]?.toFloat() ?: -99f,
             offlineCleanDenoise = booleans["offlineCleanDenoise"] ?: false
         )
