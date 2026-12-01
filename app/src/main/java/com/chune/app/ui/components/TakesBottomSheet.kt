@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chune.app.model.BuiltInPresets
+import com.chune.app.model.CustomUserPreset
 import com.chune.app.model.ExportFormat
 import com.chune.app.model.RecordedTake
 import com.chune.app.model.VocalPresetUi
@@ -74,12 +75,14 @@ import java.util.Locale
 @Composable
 fun TakesBottomSheet(
     takes: List<RecordedTake>,
+    customPresets: List<CustomUserPreset>,
     playingTakeId: String?,
     overdubTakeId: String?,
     processingTakeId: String?,
     onDismiss: () -> Unit,
     onTogglePlay: (RecordedTake) -> Unit,
     onRetuneWithPreset: (RecordedTake, VocalPresetUi) -> Unit,
+    onRetuneWithCustomPreset: (RecordedTake, CustomUserPreset) -> Unit,
     onToggleOverdubLayer: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
     onRename: (RecordedTake, String) -> Unit,
@@ -204,7 +207,7 @@ fun TakesBottomSheet(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         val mb = take.sizeBytes.toFloat() / (1024f * 1024f)
-                                        val presetName = BuiltInPresets.fromOrdinal(take.presetOrdinal).title
+                                        val presetName = take.effectivePresetLabel
                                         Text(
                                             text = "${formatDuration(take.durationSec)} • $presetName • ${take.keyBadgeLabel} • ${String.format(Locale.US, "%.1f MB", mb)}",
                                             style = MaterialTheme.typography.labelSmall,
@@ -320,8 +323,32 @@ fun TakesBottomSheet(
                                         color = ChuneCyberYellow
                                     )
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(customPresets, key = { it.id }) { custom ->
+                                            val curCustom = take.customPresetLabel == custom.name
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (curCustom) ChuneCyberYellow else ChuneCarbonSurface)
+                                                    .border(
+                                                        1.dp,
+                                                        if (curCustom) ChuneCyberYellow else ChuneCardBorder,
+                                                        RoundedCornerShape(10.dp)
+                                                    )
+                                                    .clickable(enabled = !isProcessing) {
+                                                        onRetuneWithCustomPreset(take, custom)
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                            ) {
+                                                Text(
+                                                    text = "★ ${custom.name}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (curCustom) ChuneBlack else ChuneCyberYellow
+                                                )
+                                            }
+                                        }
                                         items(BuiltInPresets.all, key = { it.nativeOrdinal }) { p ->
-                                            val cur = p.nativeOrdinal == take.presetOrdinal
+                                            val cur = take.customPresetLabel == null && p.nativeOrdinal == take.presetOrdinal
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(10.dp))

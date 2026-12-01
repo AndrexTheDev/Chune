@@ -278,13 +278,14 @@ JNIEXPORT jboolean JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeLoadOverdubReference(
     JNIEnv* env,
     jobject /*thiz*/,
-    jstring wavPath) {
+    jstring wavPath,
+    jdouble backingStartFrame) {
     if (wavPath == nullptr) return JNI_FALSE;
     const char* raw = env->GetStringUTFChars(wavPath, nullptr);
     if (!raw) return JNI_FALSE;
     std::string pathStr(raw);
     env->ReleaseStringUTFChars(wavPath, raw);
-    return getOrCreateEngine()->dsp().loadOverdubReferenceWav(pathStr) ? JNI_TRUE : JNI_FALSE;
+    return getOrCreateEngine()->dsp().loadOverdubReferenceWav(pathStr, backingStartFrame) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL

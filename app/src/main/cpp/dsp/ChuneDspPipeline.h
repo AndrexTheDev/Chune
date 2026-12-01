@@ -162,7 +162,8 @@ public:
     float getDetectedBpm() const { return detectedBpm_.load(std::memory_order_relaxed); }
 
     // v2.0 Lead Vocal Overdub Layer API (play previous vocal take while recording ad-libs/doubles!)
-    bool loadOverdubReferenceWav(const std::string& wavPath);
+    // `backingStartFrame` anchors the overdub vocal stem to the exact song position it was recorded at.
+    bool loadOverdubReferenceWav(const std::string& wavPath, double backingStartFrame = 0.0);
     void clearOverdubReference();
     bool hasOverdubReference() const { return overdubPlayer_.hasTrack(); }
 
@@ -188,6 +189,7 @@ public:
 
 private:
     void applyPendingParameterUpdates();
+    void syncOverdubPlayheadToBacking();
 
     float sampleRate_ = 48000.0f;
     int32_t maxBlockFrames_ = 2048;
@@ -266,6 +268,8 @@ private:
     std::atomic<float> inputTrimDb_{0.0f};
     std::atomic<bool> inputTrimDirty_{false};
     std::atomic<double> lastRecordingBackingStartFrame_{0.0};
+    std::atomic<double> overdubBackingStartFrame_{0.0};
+    std::atomic<int32_t> overdubSampleRate_{48000};
 
     // Atomic telemetry read by UI @ 60 Hz
     std::atomic<float> telDetectedHz_{0.0f};

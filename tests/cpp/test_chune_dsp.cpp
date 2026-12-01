@@ -800,11 +800,73 @@ void testWavFloatJunkChunksAndSampleAccurateDryStem() {
     std::remove(remixSub.c_str());
 }
 
+void testCustomMaskHarmonyIntervalsAndMidSongOverdubSync() {
+    std::cout << "[RUN ] testCustomMaskHarmonyIntervalsAndMidSongOverdubSync..." << std::endl;
+
+    // Part 1: Verify VocalEffectsChain::computeDiatonicIntervalRatio honors customNoteMask!
+    // In standard C Major (C, D, E, F, G, A, B), +2 scale steps above D4 (MIDI 62) is F4 (MIDI 65, +3 st).
+    const float standardD4Third = VocalEffectsChain::computeDiatonicIntervalRatio(
+        62.0f, +2, 0, ScaleType::Major, 0U);
+    EXPECT_NEAR(standardD4Third, semitonesToRatio(3.0f), 1e-4f,
+                "Standard C Major +3rd above D4 must land on F4 (+3 semitones)");
+
+    // Now bypass F (bit 5) via customNoteMask = C Major WITHOUT F (bits 0, 2, 4, 7, 9, 11):
+    // +2 allowed scale steps above D4 (2) skips E4 (step 1) -> skips bypassed F -> lands on G4 (MIDI 67, +5 st)!
+    const uint16_t cMajorNoF = static_cast<uint16_t>(
+        (1U << 0) | (1U << 2) | (1U << 4) | (1U << 7) | (1U << 9) | (1U << 11));
+    const float maskedD4Third = VocalEffectsChain::computeDiatonicIntervalRatio(
+        62.0f, +2, 0, ScaleType::Major, cMajorNoF);
+    EXPECT_NEAR(maskedD4Third, semitonesToRatio(5.0f), 1e-4f,
+                "Custom note mask bypassing F must shift +2-step harmony above D4 cleanly onto G4 (+5 st)");
+
+    // Part 2: Verify mid-song overdub offset synchronization!
+    // Create a 1.0s (48000-frame) overdub vocal stem that has a marker pulse at 0.50s (frame 24000),
+    // anchored at backingStartFrame = 12000 (0.25s into a 2.0s instrumental).
+    // When the instrumental seeks to normalized 0.375 (frame 36000 = 0.75s), relative overdub offset is
+    // 0.75s - 0.25s = 0.50s (frame 24000) -> the marker pulse must play IMMEDIATELY on the very first block!
+    const std::string ovdPath = "/tmp/chune_v24_overdub_offset.wav";
+    {
+        std::vector<float> ovdMono(48000, 0.0f);
+        for (int i = 0; i < 64; ++i) {
+            ovdMono[24000 + i] = 0.75f;
+        }
+        EXPECT_TRUE(WavRecorder::writeOfflineWav(ovdPath, ovdMono.data(), 48000, 48000, 1, 16),
+                    "Write synthetic overdub reference WAV");
+    }
+
+    ChuneDspPipeline pipeline;
+    pipeline.prepare(48000.0f, 256);
+    pipeline.setVocalVolume(0.0f);
+    pipeline.setInstrumentalVolume(0.0f); // Mute beat so speaker output isolates overdub playback!
+
+    std::vector<float> silentBeat(96000 * 2, 0.0f); // 2.0s stereo beat @ 48 kHz
+    pipeline.loadInstrumentalTrack(silentBeat.data(), 96000, 2, 48000, false);
+    EXPECT_TRUE(pipeline.loadOverdubReferenceWav(ovdPath, 12000.0),
+                "loadOverdubReferenceWav with backingStartFrame=12000 must succeed");
+
+    // Seek beat to 36000 / 95999 (~0.375004) -> overdub playhead must land right on frame 24000!
+    pipeline.seekInstrumentalNormalized(36000.0f / 95999.0f);
+    pipeline.setInstrumentalPlaying(true);
+
+    float micSilence[128] = {};
+    float spkOut[256] = {};
+    pipeline.processFullDuplex(micSilence, 1, 128, spkOut, 2, 128);
+
+    float maxOverdubPulse = 0.0f;
+    for (int i = 0; i < 256; ++i) {
+        maxOverdubPulse = std::max(maxOverdubPulse, std::fabs(spkOut[i]));
+    }
+    EXPECT_TRUE(maxOverdubPulse > 0.45f,
+                "Mid-song seek must synchronize overdub vocal stem to exact relative song frame immediately");
+
+    std::remove(ovdPath.c_str());
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v2.3 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v2.4 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -821,6 +883,7 @@ int main() {
     testBeatSyncRecordingDelayAndCountIn();
     testCustomNoteMaskAndSustainedVibrato();
     testWavFloatJunkChunksAndSampleAccurateDryStem();
+    testCustomMaskHarmonyIntervalsAndMidSongOverdubSync();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

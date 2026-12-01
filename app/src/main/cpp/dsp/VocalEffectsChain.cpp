@@ -121,10 +121,12 @@ float VocalEffectsChain::computeDiatonicIntervalRatio(
     float baseMidi,
     int32_t scaleSteps,
     int32_t rootKey,
-    ScaleType scale) {
+    ScaleType scale,
+    uint16_t customNoteMask) {
 
     if (scaleSteps == 0) return 1.0f;
-    if (scale == ScaleType::Chromatic) {
+    const uint16_t mask12 = static_cast<uint16_t>(customNoteMask & 0x0FFFU);
+    if (mask12 == 0U && scale == ScaleType::Chromatic) {
         // Default musical minor/major 3rd (+4 st) or perfect 4th below (-5 st) when Chromatic
         const float st = (scaleSteps > 0) ? 4.0f : -5.0f;
         return semitonesToRatio(st);
@@ -138,7 +140,11 @@ float VocalEffectsChain::computeDiatonicIntervalRatio(
     int32_t guard = 0;
     while (remaining > 0 && guard < 24) {
         cur += dir;
-        if (ScaleQuantizer::isNoteInScale(cur, rootKey, scale)) {
+        const int32_t pc = ((cur % 12) + 12) % 12;
+        const bool allowed = (mask12 != 0U)
+            ? ((mask12 & (1U << pc)) != 0U)
+            : ScaleQuantizer::isNoteInScale(cur, rootKey, scale);
+        if (allowed) {
             remaining--;
         }
         guard++;
@@ -154,15 +160,16 @@ void VocalEffectsChain::processMonoToStereo(
     float targetMidi,
     int32_t rootKey,
     ScaleType scale,
-    bool voiced) {
+    bool voiced,
+    uint16_t customNoteMask) {
 
     if (!monoIn || !outLeft || !outRight || numFrames <= 0) return;
 
     const float periodSamples = sampleRate_ / std::max(midiToHz(targetMidi), 65.0f);
     const bool useHarmony = (harmonyMix_ > 0.008f) && (numFrames <= static_cast<int32_t>(harmHighScratch_.size()));
     if (useHarmony) {
-        const float ratioUp3rd = computeDiatonicIntervalRatio(targetMidi, +2, rootKey, scale);
-        const float ratioDown4th = computeDiatonicIntervalRatio(targetMidi, -2, rootKey, scale);
+        const float ratioUp3rd = computeDiatonicIntervalRatio(targetMidi, +2, rootKey, scale, customNoteMask);
+        const float ratioDown4th = computeDiatonicIntervalRatio(targetMidi, -2, rootKey, scale, customNoteMask);
 
         harmonyHighShifter_.processBlock(monoIn, harmHighScratch_.data(), numFrames, ratioUp3rd, periodSamples, voiced);
         harmonyLowShifter_.processBlock(monoIn, harmLowScratch_.data(), numFrames, ratioDown4th, periodSamples, voiced);

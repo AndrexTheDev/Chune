@@ -38,7 +38,11 @@ class TakeRepository(private val context: Context) {
         backingStartFrame: Double,
         rootKeyPitchClass: Int = 0,
         scaleOrdinal: Int = 2,
-        customNoteMask: Int = 0
+        customNoteMask: Int = 0,
+        customPresetLabel: String? = null,
+        retuneSpeedMs: Float = -1f,
+        reverbMix: Float = -1f,
+        harmonyMix: Float = -1f
     ) {
         runCatching {
             val metaFile = File(masterWavFile.parentFile, "${masterWavFile.nameWithoutExtension}.meta.json")
@@ -48,6 +52,12 @@ class TakeRepository(private val context: Context) {
                 put("rootKeyPitchClass", ((rootKeyPitchClass % 12) + 12) % 12)
                 put("scaleOrdinal", scaleOrdinal)
                 put("customNoteMask", customNoteMask and 0x0FFF)
+                if (!customPresetLabel.isNullOrBlank()) {
+                    put("customPresetLabel", customPresetLabel)
+                }
+                if (retuneSpeedMs >= 0f) put("retuneSpeedMs", retuneSpeedMs.toDouble())
+                if (reverbMix >= 0f) put("reverbMix", reverbMix.toDouble())
+                if (harmonyMix >= 0f) put("harmonyMix", harmonyMix.toDouble())
             }
             metaFile.writeText(json.toString())
         }
@@ -71,6 +81,10 @@ class TakeRepository(private val context: Context) {
                 var rootKeyPc = 0
                 var scaleOrd = 2
                 var noteMask = 0
+                var customLabel: String? = null
+                var retuneMs = -1f
+                var revMix = -1f
+                var harmMix = -1f
                 if (metaFile.exists()) {
                     runCatching {
                         val j = JSONObject(metaFile.readText())
@@ -79,6 +93,10 @@ class TakeRepository(private val context: Context) {
                         rootKeyPc = j.optInt("rootKeyPitchClass", 0)
                         scaleOrd = j.optInt("scaleOrdinal", 2)
                         noteMask = j.optInt("customNoteMask", 0) and 0x0FFF
+                        customLabel = j.optString("customPresetLabel", "").takeIf { it.isNotBlank() }
+                        retuneMs = j.optDouble("retuneSpeedMs", -1.0).toFloat()
+                        revMix = j.optDouble("reverbMix", -1.0).toFloat()
+                        harmMix = j.optDouble("harmonyMix", -1.0).toFloat()
                     }
                 }
 
@@ -93,6 +111,10 @@ class TakeRepository(private val context: Context) {
                     },
                     backingStartFrame = startFrame,
                     presetOrdinal = presetOrd,
+                    customPresetLabel = customLabel,
+                    retuneSpeedMs = retuneMs,
+                    reverbMix = revMix,
+                    harmonyMix = harmMix,
                     rootKeyPitchClass = rootKeyPc,
                     scaleOrdinal = scaleOrd,
                     customNoteMask = noteMask,
