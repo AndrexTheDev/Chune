@@ -81,7 +81,7 @@ class StudioModelsTest {
             sizeBytes = 256_000L
         )
         assertTrue(takeWithStem.hasNonDestructiveStem)
-        assertEquals(5, ExportFormat.entries.size)
+        assertEquals(6, ExportFormat.entries.size)
 
         val legacyTake = takeWithStem.copy(dryStemPath = null)
         assertFalse(legacyTake.hasNonDestructiveStem)
