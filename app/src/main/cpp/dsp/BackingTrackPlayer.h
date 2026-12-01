@@ -35,6 +35,7 @@ public:
     bool isPlaying() const { return isPlaying_.load(std::memory_order_acquire); }
 
     void setLooping(bool looping) { isLooping_.store(looping, std::memory_order_relaxed); }
+    bool isLooping() const { return isLooping_.load(std::memory_order_relaxed); }
     void seekToFrame(int64_t frameIndex);
     void seekNormalized(float position01);
 

@@ -573,11 +573,121 @@ void testAcousticChirpLatencyCalibrator() {
                 "Matched-filter chirp calibrator must measure 42.5 ms physical loopback within +/- 0.5 ms!");
 }
 
+void testBeatSyncRecordingDelayAndCountIn() {
+    std::cout << "[RUN ] testBeatSyncRecordingDelayAndCountIn..." << std::endl;
+    constexpr float kSr = 48000.0f;
+    ChuneDspPipeline pipeline;
+    pipeline.prepare(kSr, 512);
+    pipeline.setPreset(PresetId::StudioRaw);
+    pipeline.setBypassAutoTune(true);
+    pipeline.setDenoiserEnabled(false);
+
+    // Load a 1.5s backing track containing a sharp transient click right at t = 0.200s (frame 9600)
+    const int32_t totalFrames = static_cast<int32_t>(kSr * 1.5f);
+    const int32_t beatPulseFrame = static_cast<int32_t>(kSr * 0.200f);
+    std::vector<float> beatTrack(static_cast<size_t>(totalFrames * 2), 0.0f);
+    for (int32_t k = 0; k < 48; ++k) {
+        beatTrack[(beatPulseFrame + k) * 2]     = 0.85f;
+        beatTrack[(beatPulseFrame + k) * 2 + 1] = 0.85f;
+    }
+    pipeline.loadInstrumentalTrack(beatTrack.data(), totalFrames, 2, static_cast<int32_t>(kSr), false);
+    pipeline.setInstrumentalVolume(1.0f);
+    pipeline.setVocalVolume(0.0f); // Isolate recorded backing track tap to verify exact BeatSyncDelayLine shift
+
+    // Configure 50.0 ms round-trip latency compensation -> recorded beat transient must land at 0.250s (frame 12000)
+    // so it aligns with a singer's vocal arriving 50 ms after hearing the beat!
+    const float compMs = 50.0f;
+    pipeline.setManualLatencyOverrideMs(compMs);
+
+    const std::string recPath = "/tmp/chune_v22_beatsync_test.wav";
+    EXPECT_TRUE(pipeline.startRecordingTake(recPath, true, 2),
+                "startRecordingTake with 2-beat count-in must succeed");
+    EXPECT_TRUE(pipeline.isCountingIn(), "Pipeline must enter count-in phase before beat 1");
+
+    constexpr int32_t kBlock = 128;
+    float silenceMic[kBlock] = {};
+    float spkOut[kBlock * 2] = {};
+
+    // Advance through 2-beat count-in (@ 120 BPM = 1.0s = 48000 frames) + 0.6s of actual recording
+    const int32_t runBlocks = static_cast<int32_t>((kSr * 1.65f) / kBlock);
+    bool heardCountInClick = false;
+    for (int32_t b = 0; b < runBlocks; ++b) {
+        const bool wasCounting = pipeline.isCountingIn();
+        pipeline.processFullDuplex(silenceMic, 1, kBlock, spkOut, 2, kBlock);
+        if (wasCounting) {
+            for (int32_t i = 0; i < kBlock * 2; ++i) {
+                if (std::fabs(spkOut[i]) > 0.08f) heardCountInClick = true;
+            }
+        }
+    }
+    pipeline.stopRecordingTake();
+    EXPECT_TRUE(heardCountInClick, "Live headphone monitor must output audible studio count-in clicks");
+
+    std::vector<float> recordedPcm;
+    int32_t outSr = 0;
+    int32_t outCh = 0;
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(recPath, recordedPcm, outSr, outCh),
+                "Recorded beat-synced WAV must be readable");
+    const int32_t recFrames = static_cast<int32_t>(recordedPcm.size()) / std::max(outCh, 1);
+
+    // Locate peak frame in recorded master WAV:
+    // Count-in clicks must NOT bleed into recorded file, and beat pulse at 9600 must be delayed by +2400 frames -> 12000!
+    int32_t peakFrame = 0;
+    float peakVal = 0.0f;
+    for (int32_t f = 0; f < recFrames; ++f) {
+        const float v = std::fabs(recordedPcm[f * outCh]);
+        if (v > peakVal) {
+            peakVal = v;
+            peakFrame = f;
+        }
+    }
+    const int32_t expectedDelayedFrame = beatPulseFrame + static_cast<int32_t>(std::round((compMs * 0.001f) * kSr));
+    EXPECT_TRUE(std::abs(peakFrame - expectedDelayedFrame) <= 64,
+                "Recorded master WAV must delay backing beat by exact round-trip latency (" +
+                std::to_string(expectedDelayedFrame) + " frames), got frame " + std::to_string(peakFrame));
+
+    std::remove(recPath.c_str());
+    std::remove("/tmp/chune_v22_beatsync_test.dry.wav");
+}
+
+void testCustomNoteMaskAndSustainedVibrato() {
+    std::cout << "[RUN ] testCustomNoteMaskAndSustainedVibrato..." << std::endl;
+    ScaleQuantizer quant;
+    quant.prepare(750.0f);
+    quant.setRootKey(0); // C
+    quant.setScaleType(ScaleType::Major);
+    quant.setRetuneSpeedMs(0.0f);
+    quant.setHumanize(0.0f);
+
+    // Custom 12-bit mask allowing ONLY C (bit 0) and G (bit 7) -> D4 (MIDI 62, 293.66 Hz) must snap to C4 (MIDI 60)!
+    const uint16_t onlyCandG = static_cast<uint16_t>((1U << 0) | (1U << 7));
+    quant.setCustomNoteMask(onlyCandG);
+    const auto res = quant.update(293.66f, true, 0.96f);
+    EXPECT_NEAR(res.targetMidi, 60.0f, 0.01f,
+                "Custom 12-bit note mask (C & G only) must bypass D4 and snap to C4 (MIDI 60)");
+
+    // Sustained Vibrato test: hold A4 (440 Hz) for 0.6s with 14 cents vibrato depth
+    quant.reset();
+    quant.setCustomNoteMask(0U);
+    quant.setSustainedVibratoCents(14.0f);
+    float minRatio = 2.0f;
+    float maxRatio = 0.5f;
+    for (int i = 0; i < 450; ++i) { // 450 hops @ 750 Hz = 600 ms
+        const auto vr = quant.update(440.0f, true, 0.98f);
+        if (i > 300) { // After 400 ms (> 210 ms onset delay)
+            minRatio = std::min(minRatio, vr.pitchRatio);
+            maxRatio = std::max(maxRatio, vr.pitchRatio);
+        }
+    }
+    EXPECT_TRUE(maxRatio > 1.004f && minRatio < 0.996f,
+                "Delayed-onset 5.6 Hz natural vibrato must modulate sustained notes smoothly after 210 ms");
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v2.1 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v2.2 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -591,6 +701,8 @@ int main() {
     testAllSixGenrePresets();
     testAutoBpmAndNonDestructiveTakeRender();
     testAcousticChirpLatencyCalibrator();
+    testBeatSyncRecordingDelayAndCountIn();
+    testCustomNoteMaskAndSustainedVibrato();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

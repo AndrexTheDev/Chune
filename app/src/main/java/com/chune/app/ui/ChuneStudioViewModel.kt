@@ -49,6 +49,8 @@ data class StudioUiState(
     val denoiserEnabled: Boolean = true,
     val bypassAutoTune: Boolean = false,
     val liveMonitorEnabled: Boolean = true,
+    val countInEnabled: Boolean = false,
+    val customNoteMask: Int = 0, // 0 = follow selectedKey + selectedScale; non-zero = 12-bit override
     val inputTrimDb: Float = 0.0f,
     val vocalVolume: Float = 1.0f,
     val instrumentalVolume: Float = 0.72f,
@@ -332,11 +334,12 @@ class ChuneStudioViewModel(
 
     fun setAutoKeyEnabled(enabled: Boolean) {
         engine.setAutoKeyEnabled(enabled)
+        engine.setCustomNoteMask(0)
         val s = _uiState.value
         if (!enabled) {
             engine.setKeyAndScale(s.selectedKey.pitchClass, s.selectedScale.nativeOrdinal)
         }
-        _uiState.update { it.copy(autoKeyEnabled = enabled) }
+        _uiState.update { it.copy(autoKeyEnabled = enabled, customNoteMask = 0) }
         viewModelScope.launch {
             preferencesStore.saveKeyAndScale(enabled, s.selectedKey.pitchClass, s.selectedScale.nativeOrdinal)
         }
@@ -346,7 +349,7 @@ class ChuneStudioViewModel(
         val scale = _uiState.value.selectedScale
         engine.setAutoKeyEnabled(false)
         engine.setKeyAndScale(key.pitchClass, scale.nativeOrdinal)
-        _uiState.update { it.copy(autoKeyEnabled = false, selectedKey = key) }
+        _uiState.update { it.copy(autoKeyEnabled = false, selectedKey = key, customNoteMask = 0) }
         viewModelScope.launch {
             preferencesStore.saveKeyAndScale(false, key.pitchClass, scale.nativeOrdinal)
         }
@@ -356,10 +359,39 @@ class ChuneStudioViewModel(
         val key = _uiState.value.selectedKey
         engine.setAutoKeyEnabled(false)
         engine.setKeyAndScale(key.pitchClass, scale.nativeOrdinal)
-        _uiState.update { it.copy(autoKeyEnabled = false, selectedScale = scale) }
+        _uiState.update { it.copy(autoKeyEnabled = false, selectedScale = scale, customNoteMask = 0) }
         viewModelScope.launch {
             preferencesStore.saveKeyAndScale(false, key.pitchClass, scale.nativeOrdinal)
         }
+    }
+
+    /**
+     * Long-press Note Bypass (v2.2): Toggles an individual semitone pitch class (C..B)
+     * in or out of the active Auto-Tune scale target mask (never allows all 12 notes to turn off).
+     */
+    fun toggleScaleNoteBypass(noteKey: MusicalKey) {
+        val currentMask = _uiState.value.telemetry.effectivePitchClassMask.let {
+            if (it in 1..0x0FFF) it else 0x0FFF
+        }
+        val bit = 1 shl noteKey.pitchClass
+        val nextMask = (currentMask xor bit) and 0x0FFF
+        if (nextMask == 0) return // Must keep at least 1 active pitch target!
+
+        engine.setAutoKeyEnabled(false)
+        engine.setCustomNoteMask(nextMask)
+        val enabledNow = (nextMask and bit) != 0
+        _uiState.update {
+            it.copy(
+                autoKeyEnabled = false,
+                customNoteMask = nextMask,
+                statusBannerMessage = if (enabledNow) {
+                    "Note ${noteKey.label} enabled in custom scale"
+                } else {
+                    "Note ${noteKey.label} bypassed (snaps to neighboring scale note)"
+                }
+            )
+        }
+        clearBannerAfterDelay()
     }
 
     fun setRetuneSpeedMs(ms: Float) {
@@ -506,6 +538,32 @@ class ChuneStudioViewModel(
         engine.setInstrumentalPlaying(!current.telemetry.backingPlaying)
     }
 
+    fun toggleInstrumentalLooping() {
+        val next = !_uiState.value.telemetry.backingLooping
+        engine.setInstrumentalLooping(next)
+        _uiState.update {
+            it.copy(
+                statusBannerMessage = if (next) "Instrumental loop ON" else "Instrumental loop OFF"
+            )
+        }
+        clearBannerAfterDelay()
+    }
+
+    fun toggleCountIn() {
+        val next = !_uiState.value.countInEnabled
+        _uiState.update {
+            it.copy(
+                countInEnabled = next,
+                statusBannerMessage = if (next) {
+                    "4-Beat Studio Count-In ON (clicks before recording starts)"
+                } else {
+                    "Instant Recording ON (0-beat count-in)"
+                }
+            )
+        }
+        clearBannerAfterDelay()
+    }
+
     fun seekInstrumental(pos01: Float) {
         engine.seekInstrumental(pos01.coerceIn(0f, 1f))
     }
@@ -561,9 +619,10 @@ class ChuneStudioViewModel(
         currentRecordingFile = outFile
         val hasBeat = state.instrumentalTrack != null
         val syncStartBeat = hasBeat && !state.telemetry.backingPlaying
+        val countInBeats = if (state.countInEnabled) 4 else 0
 
         ChuneAudioForegroundService.start(getApplication())
-        val started = engine.startRecording(outFile.absolutePath, syncStartBeat)
+        val started = engine.startRecording(outFile.absolutePath, syncStartBeat, countInBeats)
         if (!started) {
             ChuneAudioForegroundService.stop(getApplication())
             currentRecordingFile = null
@@ -817,6 +876,21 @@ class ChuneStudioViewModel(
             _uiState.update { it.copy(playingTakeId = null) }
         }
         _uiState.update { it.copy(playingTakeId = activeId) }
+    }
+
+    fun renameSavedTake(take: RecordedTake, newTitle: String) {
+        val ok = takeRepository.renameTake(take, newTitle)
+        refreshSavedTakes()
+        _uiState.update {
+            it.copy(
+                statusBannerMessage = if (ok) {
+                    "Renamed take to '${newTitle.trim()}'"
+                } else {
+                    "Could not rename take (invalid or duplicate name)"
+                }
+            )
+        }
+        clearBannerAfterDelay()
     }
 
     fun deleteSavedTake(take: RecordedTake) {

@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export PATH="$HOME/.local/bin:$PATH"
 cd "$ROOT_DIR"
 
 echo "=== [1/2] Building & Running Chune C++17 DSP Tests with ASan + UBSan ==="

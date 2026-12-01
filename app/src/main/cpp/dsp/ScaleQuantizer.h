@@ -67,6 +67,19 @@ public:
         a4Hz_ = clampf(a4Hz, 415.0f, 466.0f);
     }
 
+    // Optional 12-bit absolute pitch-class mask override (bit 0=C .. bit 11=B).
+    // Passing 0 restores automatic rootKey_ + scaleType_ diatonic quantization.
+    void setCustomNoteMask(uint16_t mask12) {
+        customNoteMask_ = static_cast<uint16_t>(mask12 & 0x0FFFU);
+    }
+    uint16_t getCustomNoteMask() const { return customNoteMask_; }
+    uint16_t getEffectivePitchClassMask() const;
+
+    void setSustainedVibratoCents(float cents) {
+        vibratoDepthCents_ = clampf(cents, 0.0f, 35.0f);
+    }
+    float getSustainedVibratoCents() const { return vibratoDepthCents_; }
+
     QuantizedPitchResult update(float detectedHz, bool voiced, float confidence);
 
     static bool isNoteInScale(int32_t pitchClass, int32_t rootKey, ScaleType scale);
@@ -78,9 +91,12 @@ private:
     float updateRateHz_ = 375.0f; // e.g. 48000 / 128 = 375 Hz
     int32_t rootKey_ = 0;         // 0 = C
     ScaleType scaleType_ = ScaleType::NaturalMinor;
+    uint16_t customNoteMask_ = 0; // 0 = follow scaleType_ + rootKey_
     float retuneSpeedMs_ = 15.0f;
     float humanize_ = 0.2f;
     float correctionAmount_ = 1.0f;
+    float vibratoDepthCents_ = 0.0f;
+    float vibratoPhase_ = 0.0f;
     float a4Hz_ = 440.0f;
 
     bool hasLockedNote_ = false;

@@ -107,6 +107,13 @@ public:
     bool isDenoiserEnabled() const { return denoiserEnabled_.load(std::memory_order_acquire); }
 
     void setKeyAndScale(int32_t rootKey, ScaleType scale);
+    void setCustomNoteMask(uint16_t mask12) {
+        customNoteMask_.store(static_cast<uint16_t>(mask12 & 0x0FFFU), std::memory_order_release);
+        noteMaskDirty_.store(true, std::memory_order_release);
+    }
+    uint16_t getCustomNoteMask() const { return customNoteMask_.load(std::memory_order_acquire); }
+    uint16_t getEffectivePitchClassMask() const { return telEffectiveMask_.load(std::memory_order_relaxed); }
+
     void setRetuneSpeedMs(float retuneMs);
     void setCorrectionAmount(float amount01);
     void setHumanize(float humanize01);
@@ -147,6 +154,8 @@ public:
                                                        bool autoApplyDetectedKey = true);
     void clearInstrumentalTrack();
     void setInstrumentalPlaying(bool playing);
+    void setInstrumentalLooping(bool looping) { backingPlayer_.setLooping(looping); }
+    bool isInstrumentalLooping() const { return backingPlayer_.isLooping(); }
     void seekInstrumentalNormalized(float pos01);
     void setInstrumentalVolume(float gain01);
     float getDetectedBpm() const { return detectedBpm_.load(std::memory_order_relaxed); }
@@ -157,9 +166,14 @@ public:
     bool hasOverdubReference() const { return overdubPlayer_.hasTrack(); }
 
     // Dual WAV Take Recording API (Master `.wav` + Non-Destructive `.dry.wav` stem)
-    bool startRecordingTake(const std::string& filePath, bool syncRestartInstrumental = false);
+    // Optional `countInBeats` (e.g. 4) synthesizes a BPM-locked studio click count-in before beat 1!
+    bool startRecordingTake(const std::string& filePath,
+                            bool syncRestartInstrumental = false,
+                            int32_t countInBeats = 0);
     void stopRecordingTake();
     bool isRecordingTake() const { return recorder_.isRecording(); }
+    bool isCountingIn() const { return countInRemainingFrames_.load(std::memory_order_acquire) > 0; }
+    int32_t getCountInBeatNumber() const { return countInCurrentBeat_.load(std::memory_order_relaxed); }
     double getLastRecordingBackingStartFrame() const {
         return lastRecordingBackingStartFrame_.load(std::memory_order_acquire);
     }
@@ -195,8 +209,20 @@ private:
     std::vector<float> tunedVocalScratch_;
     std::vector<float> vocalLeftScratch_;
     std::vector<float> vocalRightScratch_;
+    std::vector<float> accompLeftScratch_;
+    std::vector<float> accompRightScratch_;
     std::vector<float> mixLeftScratch_;
     std::vector<float> mixRightScratch_;
+    std::vector<float> recLeftScratch_;
+    std::vector<float> recRightScratch_;
+
+    // v2.2 Real-Time Beat-Sync Recording Delay Line (up to 400 ms @ 48kHz -> 32768 stereo frames)
+    // Delays accompaniment ONLY in the recorded stereo master `.wav` by `effectiveRoundTripLatencyMs`
+    // so live ear monitoring stays 0-added-delay instant while recorded takes land dead-on the beat!
+    std::vector<float> beatSyncDelayL_;
+    std::vector<float> beatSyncDelayR_;
+    int32_t beatSyncMask_ = 0;
+    int32_t beatSyncWritePos_ = 0;
 
     // Atomic control flags for lock-free parameter changes from UI thread
     std::atomic<int32_t> activePresetId_{static_cast<int32_t>(PresetId::ModernPop)};
@@ -213,6 +239,17 @@ private:
     std::atomic<int32_t> manualRootKey_{0};
     std::atomic<int32_t> manualScaleType_{static_cast<int32_t>(ScaleType::NaturalMinor)};
     std::atomic<bool> keyScaleDirty_{false};
+    std::atomic<uint16_t> customNoteMask_{0};
+    std::atomic<bool> noteMaskDirty_{false};
+
+    // v2.2 Sample-accurate BPM-locked 4-Beat Studio Count-In state
+    std::atomic<int32_t> countInTotalFrames_{0};
+    std::atomic<int32_t> countInRemainingFrames_{0};
+    std::atomic<int32_t> countInFramesPerBeat_{24000};
+    std::atomic<int32_t> countInTotalBeats_{4};
+    std::atomic<int32_t> countInCurrentBeat_{0};
+    std::atomic<bool> countInSyncRestartBeat_{false};
+    float countInClickPhase_ = 0.0f;
 
     std::atomic<float> customRetuneMs_{-1.0f};
     std::atomic<float> customAmount_{-1.0f};
@@ -239,6 +276,7 @@ private:
     std::atomic<int32_t> telOctave_{4};
     std::atomic<int32_t> telActiveRoot_{0};
     std::atomic<int32_t> telActiveScale_{static_cast<int32_t>(ScaleType::NaturalMinor)};
+    std::atomic<uint16_t> telEffectiveMask_{0x0FFFU};
     std::atomic<bool> telAutoKeyLocked_{false};
     std::atomic<float> telInputDb_{-80.0f};
     std::atomic<float> telOutputDb_{-80.0f};

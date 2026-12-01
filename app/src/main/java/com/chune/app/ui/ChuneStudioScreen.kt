@@ -3,9 +3,11 @@ package com.chune.app.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Usb
 import androidx.compose.material3.AlertDialog
@@ -92,6 +95,7 @@ import com.chune.app.ui.theme.ChuneTextSecondary
 import com.chune.app.ui.theme.ChuneYellowGlow
 import java.util.Locale
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChuneStudioScreen(
     state: StudioUiState,
@@ -106,6 +110,7 @@ fun ChuneStudioScreen(
     onDeleteCustomPreset: (String) -> Unit,
     onToggleAutoKey: (Boolean) -> Unit,
     onSelectKey: (MusicalKey) -> Unit,
+    onToggleScaleNoteBypass: (MusicalKey) -> Unit,
     onSelectScale: (MusicalScale) -> Unit,
     onRetuneSpeedChange: (Float) -> Unit,
     onReverbMixChange: (Float) -> Unit,
@@ -116,8 +121,10 @@ fun ChuneStudioScreen(
     onClearOverdub: () -> Unit,
     onToggleBypass: () -> Unit,
     onToggleLiveMonitor: () -> Unit,
+    onToggleCountIn: () -> Unit,
     onPickInstrumental: () -> Unit,
     onToggleInstrumentalPlay: () -> Unit,
+    onToggleInstrumentalLoop: () -> Unit,
     onSeekInstrumental: (Float) -> Unit,
     onInstrumentalVolumeChange: (Float) -> Unit,
     onClearInstrumental: () -> Unit,
@@ -128,6 +135,7 @@ fun ChuneStudioScreen(
     onRetuneTake: (RecordedTake, VocalPresetUi) -> Unit,
     onToggleOverdubTake: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
+    onRenameTake: (RecordedTake, String) -> Unit,
     onDeleteTake: (RecordedTake) -> Unit
 ) {
     val verticalScroll = rememberScrollState()
@@ -666,7 +674,8 @@ fun ChuneStudioScreen(
 
                 Spacer(Modifier.height(9.dp))
 
-                // 12 Root Key Pills (C .. B)
+                // 12 Root Key Pills (C .. B) — Tap = Root Key, Long-Press = Toggle Note in Scale!
+                val effMask = state.telemetry.effectivePitchClassMask
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -674,17 +683,32 @@ fun ChuneStudioScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     MusicalKey.entries.forEach { key ->
-                        val active = key == state.selectedKey
+                        val isRoot = key == state.selectedKey
+                        val inScale = ((effMask shr key.pitchClass) and 1) != 0
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) ChuneNeonGreen else ChuneElevatedCard)
+                                .background(
+                                    when {
+                                        isRoot -> ChuneNeonGreen
+                                        inScale -> ChuneElevatedCard
+                                        else -> ChuneBlack
+                                    }
+                                )
                                 .border(
                                     width = 1.dp,
-                                    color = if (active) ChuneNeonGreen else ChuneCardBorder,
+                                    color = when {
+                                        isRoot -> ChuneNeonGreen
+                                        inScale && state.customNoteMask != 0 -> ChuneCyberYellow.copy(alpha = 0.7f)
+                                        inScale -> ChuneCardBorder
+                                        else -> ChuneCardBorder.copy(alpha = 0.35f)
+                                    },
                                     shape = RoundedCornerShape(8.dp)
                                 )
-                                .clickable { onSelectKey(key) }
+                                .combinedClickable(
+                                    onClick = { onSelectKey(key) },
+                                    onLongClick = { onToggleScaleNoteBypass(key) }
+                                )
                                 .padding(horizontal = 11.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -692,7 +716,11 @@ fun ChuneStudioScreen(
                                 text = key.label,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (active) ChuneBlack else ChuneTextPrimary
+                                color = when {
+                                    isRoot -> ChuneBlack
+                                    inScale -> ChuneTextPrimary
+                                    else -> ChuneTextMuted
+                                }
                             )
                         }
                     }
@@ -971,11 +999,13 @@ fun ChuneStudioScreen(
                 track = state.instrumentalTrack,
                 isDecoding = state.isDecodingInstrumental,
                 isPlaying = state.telemetry.backingPlaying,
+                isLooping = state.telemetry.backingLooping,
                 progress = state.telemetry.backingProgress,
                 positionSec = state.telemetry.backingPositionSec,
                 volume = state.instrumentalVolume,
                 onPickInstrumental = onPickInstrumental,
                 onTogglePlay = onToggleInstrumentalPlay,
+                onToggleLoop = onToggleInstrumentalLoop,
                 onSeek = onSeekInstrumental,
                 onVolumeChange = onInstrumentalVolumeChange,
                 onClearTrack = onClearInstrumental
@@ -986,6 +1016,7 @@ fun ChuneStudioScreen(
             // =========================================================================
             val canRecord = state.hasMicPermission && !state.route.requiresHeadphonePrompt
             val isRec = state.telemetry.isRecording
+            val countBeat = state.telemetry.countInBeat
 
             Row(
                 modifier = Modifier
@@ -997,39 +1028,72 @@ fun ChuneStudioScreen(
                         color = if (isRec) ChuneCyberYellow else ChuneCardBorder,
                         shape = RoundedCornerShape(24.dp)
                     )
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Live Ear Monitor Toggle
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (state.liveMonitorEnabled && canRecord) ChuneGreenGlow else ChuneElevatedCard)
-                        .border(
-                            1.dp,
-                            if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneCardBorder,
-                            RoundedCornerShape(14.dp)
-                        )
-                        .clickable(enabled = canRecord) { onToggleLiveMonitor() }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = if (state.liveMonitorEnabled && canRecord) Icons.Default.Headphones else Icons.Default.MicOff,
-                        contentDescription = "Live Monitor",
-                        tint = if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneTextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (state.liveMonitorEnabled && canRecord) "LIVE ON" else "MUTED",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneTextSecondary
-                    )
+                    // Live Ear Monitor Toggle
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (state.liveMonitorEnabled && canRecord) ChuneGreenGlow else ChuneElevatedCard)
+                            .border(
+                                1.dp,
+                                if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneCardBorder,
+                                RoundedCornerShape(14.dp)
+                            )
+                            .clickable(enabled = canRecord) { onToggleLiveMonitor() }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (state.liveMonitorEnabled && canRecord) Icons.Default.Headphones else Icons.Default.MicOff,
+                            contentDescription = "Live Monitor",
+                            tint = if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneTextSecondary,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (state.liveMonitorEnabled && canRecord) "LIVE" else "MUTED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneTextSecondary
+                        )
+                    }
+
+                    // 4-Beat Studio Count-In Toggle Pill
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (state.countInEnabled) ChuneYellowGlow else ChuneElevatedCard)
+                            .border(
+                                1.dp,
+                                if (state.countInEnabled) ChuneCyberYellow else ChuneCardBorder,
+                                RoundedCornerShape(14.dp)
+                            )
+                            .clickable(enabled = !isRec) { onToggleCountIn() }
+                            .padding(horizontal = 9.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Timer,
+                            contentDescription = "4-Beat Count-In",
+                            tint = if (state.countInEnabled) ChuneCyberYellow else ChuneTextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "4B",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (state.countInEnabled) ChuneCyberYellow else ChuneTextSecondary
+                        )
+                    }
                 }
 
-                // Central Instant Record / Stop Button
+                // Central Instant Record / Count-In / Stop Button
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(28.dp))
@@ -1041,7 +1105,7 @@ fun ChuneStudioScreen(
                             }
                         )
                         .clickable(enabled = canRecord) { onToggleRecord() }
-                        .padding(horizontal = 22.dp, vertical = 12.dp),
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -1058,12 +1122,12 @@ fun ChuneStudioScreen(
                             modifier = Modifier.size(14.dp)
                         )
                     }
-                    Spacer(Modifier.width(9.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (isRec) {
-                            "STOP • ${formatDuration(state.telemetry.recordedDurationSec)}"
-                        } else {
-                            "RECORD"
+                        text = when {
+                            isRec && countBeat > 0 -> "COUNT $countBeat / 4"
+                            isRec -> "STOP • ${formatDuration(state.telemetry.recordedDurationSec)}"
+                            else -> "RECORD"
                         },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
@@ -1085,6 +1149,7 @@ fun ChuneStudioScreen(
                 onRetuneWithPreset = onRetuneTake,
                 onToggleOverdubLayer = onToggleOverdubTake,
                 onExportTake = onExportTake,
+                onRename = onRenameTake,
                 onDelete = onDeleteTake
             )
         }

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -58,11 +59,13 @@ fun BackingTrackDeck(
     track: InstrumentalTrackInfo?,
     isDecoding: Boolean,
     isPlaying: Boolean,
+    isLooping: Boolean,
     progress: Float,
     positionSec: Float,
     volume: Float,
     onPickInstrumental: () -> Unit,
     onTogglePlay: () -> Unit,
+    onToggleLoop: () -> Unit,
     onSeek: (Float) -> Unit,
     onVolumeChange: (Float) -> Unit,
     onClearTrack: () -> Unit,
@@ -191,6 +194,17 @@ fun BackingTrackDeck(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = onToggleLoop,
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Repeat,
+                                    contentDescription = "Loop Instrumental",
+                                    tint = if (isLooping) ChuneNeonGreen else ChuneTextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                             Text(
                                 text = "CHANGE",
                                 style = MaterialTheme.typography.labelSmall,

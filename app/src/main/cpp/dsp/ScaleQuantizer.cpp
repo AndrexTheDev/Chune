@@ -86,6 +86,20 @@ void ScaleQuantizer::reset() {
     lockedTargetMidi_ = 60.0f;
     smoothedShiftSemitones_ = 0.0f;
     sustainedFramesOnNote_ = 0;
+    vibratoPhase_ = 0.0f;
+}
+
+uint16_t ScaleQuantizer::getEffectivePitchClassMask() const {
+    if ((customNoteMask_ & 0x0FFFU) != 0U) {
+        return static_cast<uint16_t>(customNoteMask_ & 0x0FFFU);
+    }
+    uint16_t absMask = 0U;
+    for (int32_t pc = 0; pc < 12; ++pc) {
+        if (isNoteInScale(pc, rootKey_, scaleType_)) {
+            absMask |= static_cast<uint16_t>(1U << pc);
+        }
+    }
+    return absMask;
 }
 
 bool ScaleQuantizer::isNoteInScale(int32_t pitchClass, int32_t rootKey, ScaleType scale) {
@@ -106,9 +120,11 @@ float ScaleQuantizer::snapToNearestScaleMidi(float inputMidi) {
     const int32_t centerMidi = static_cast<int32_t>(std::round(inputMidi));
     int32_t bestMidi = centerMidi;
     float bestDist = 999.0f;
+    const uint16_t effMask = getEffectivePitchClassMask();
 
     for (int32_t candidate = centerMidi - 6; candidate <= centerMidi + 6; ++candidate) {
-        if (isNoteInScale(candidate, rootKey_, scaleType_)) {
+        const int32_t pc = ((candidate % 12) + 12) % 12;
+        if (((effMask >> pc) & 1U) != 0U) {
             const float dist = std::fabs(inputMidi - static_cast<float>(candidate));
             if (dist < bestDist) {
                 bestDist = dist;
@@ -170,7 +186,18 @@ QuantizedPitchResult ScaleQuantizer::update(float detectedHz, bool voiced, float
     }
 
     // Clamp maximum pitch jump to +/- 7 semitones for natural vocal stability
-    const float desiredShift = clampf(rawErrorSemitones * effectiveAmount, -7.0f, 7.0f);
+    float desiredShift = clampf(rawErrorSemitones * effectiveAmount, -7.0f, 7.0f);
+
+    // Optional delayed-onset natural studio vibrato (5.6 Hz, smoothly ramping in after 210 ms hold)
+    if (vibratoDepthCents_ > 0.2f && holdTimeMs > 210.0f) {
+        const float ramp = clampf((holdTimeMs - 210.0f) / 240.0f, 0.0f, 1.0f);
+        vibratoPhase_ += 5.6f / updateRateHz_;
+        if (vibratoPhase_ >= 1.0f) vibratoPhase_ -= 1.0f;
+        const float vibSemitones = (vibratoDepthCents_ * 0.01f) * ramp * std::sin(kTwoPi * vibratoPhase_);
+        desiredShift += vibSemitones;
+    } else {
+        vibratoPhase_ = 0.0f;
+    }
 
     // Retune Speed Smoother: tau = retuneSpeedMs / 3 so that 95% convergence occurs in retuneSpeedMs!
     // At 0 ms (Trap / Hard Tune), alpha = 0 -> immediate stair-step snap!

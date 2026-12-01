@@ -23,18 +23,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,9 +82,12 @@ fun TakesBottomSheet(
     onRetuneWithPreset: (RecordedTake, VocalPresetUi) -> Unit,
     onToggleOverdubLayer: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
+    onRename: (RecordedTake, String) -> Unit,
     onDelete: (RecordedTake) -> Unit
 ) {
     var expandedRemixId by remember { mutableStateOf<String?>(null) }
+    var renamingTake by remember { mutableStateOf<RecordedTake?>(null) }
+    var renameDraft by remember { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -203,12 +213,26 @@ fun TakesBottomSheet(
                                     }
                                 }
 
-                                IconButton(onClick = { onDelete(take) }) {
-                                    Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = "Delete Take",
-                                        tint = ChuneTextSecondary
-                                    )
+                                Row {
+                                    IconButton(
+                                        onClick = {
+                                            renamingTake = take
+                                            renameDraft = take.title
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = "Rename Take",
+                                            tint = ChuneNeonGreen
+                                        )
+                                    }
+                                    IconButton(onClick = { onDelete(take) }) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = "Delete Take",
+                                            tint = ChuneTextSecondary
+                                        )
+                                    }
                                 }
                             }
 
@@ -327,6 +351,55 @@ fun TakesBottomSheet(
                     }
                 }
             }
+        }
+
+        val targetRename = renamingTake
+        if (targetRename != null) {
+            AlertDialog(
+                onDismissRequest = { renamingTake = null },
+                containerColor = ChuneCarbonSurface,
+                title = {
+                    Text(
+                        text = "Rename Vocal Take",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ChuneNeonGreen
+                    )
+                },
+                text = {
+                    OutlinedTextField(
+                        value = renameDraft,
+                        onValueChange = { renameDraft = it.take(34) },
+                        singleLine = true,
+                        label = { Text("Take Title", color = ChuneTextSecondary) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ChuneNeonGreen,
+                            unfocusedBorderColor = ChuneCardBorder,
+                            focusedTextColor = ChuneTextPrimary,
+                            unfocusedTextColor = ChuneTextPrimary,
+                            cursorColor = ChuneNeonGreen
+                        )
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onRename(targetRename, renameDraft)
+                            renamingTake = null
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ChuneNeonGreen,
+                            contentColor = ChuneBlack
+                        )
+                    ) {
+                        Text("RENAME", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renamingTake = null }) {
+                        Text("CANCEL", color = ChuneTextSecondary)
+                    }
+                }
+            )
         }
     }
 }
