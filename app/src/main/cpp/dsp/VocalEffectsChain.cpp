@@ -109,6 +109,18 @@ void VocalEffectsChain::setHarmonyMixOverride(float harmonyMix01) {
     harmonyMix_ = clampf(harmonyMix01, 0.0f, 0.65f);
 }
 
+void VocalEffectsChain::setSubOctaveMixOverride(float subMix01) {
+    subOctaveMix_ = clampf(subMix01, 0.0f, 0.65f);
+}
+
+void VocalEffectsChain::setDoublerMixOverride(float doublerMix01) {
+    doublerMix_ = clampf(doublerMix01, 0.0f, 0.70f);
+}
+
+void VocalEffectsChain::setDelayMixOverride(float delayMix01) {
+    delayMix_ = clampf(delayMix01, 0.0f, 0.55f);
+}
+
 void VocalEffectsChain::setDelayBpm(float bpm) {
     const float safeBpm = clampf(bpm, 65.0f, 190.0f);
     // Sync to 1/2 beat (eighth note) or dotted eighth if very fast BPM

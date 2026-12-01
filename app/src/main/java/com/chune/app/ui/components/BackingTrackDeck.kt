@@ -68,6 +68,7 @@ fun BackingTrackDeck(
     progress: Float,
     positionSec: Float,
     volume: Float,
+    isProMode: Boolean = true,
     onPickInstrumental: () -> Unit,
     onTogglePlay: () -> Unit,
     onToggleLoop: () -> Unit,
@@ -200,43 +201,45 @@ fun BackingTrackDeck(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val abActive = loopStart01 != null && loopEnd01 != null
-                            val abWaitingB = loopStart01 != null && loopEnd01 == null
-                            Text(
-                                text = when {
-                                    abWaitingB -> "SET B"
-                                    abActive -> "A–B ON"
-                                    else -> "A–B"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = when {
-                                    abWaitingB -> ChuneCyberYellow
-                                    abActive -> ChuneNeonGreen
-                                    else -> ChuneTextSecondary
-                                },
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(
-                                        when {
-                                            abWaitingB -> ChuneYellowGlow
-                                            abActive -> ChuneGreenGlow
-                                            else -> ChuneElevatedCard
-                                        }
-                                    )
-                                    .border(
-                                        1.dp,
-                                        when {
-                                            abWaitingB -> ChuneCyberYellow
-                                            abActive -> ChuneNeonGreen
-                                            else -> ChuneCardBorder
-                                        },
-                                        RoundedCornerShape(6.dp)
-                                    )
-                                    .clickable { onCycleAbLoop() }
-                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
+                            if (isProMode) {
+                                val abActive = loopStart01 != null && loopEnd01 != null
+                                val abWaitingB = loopStart01 != null && loopEnd01 == null
+                                Text(
+                                    text = when {
+                                        abWaitingB -> "SET B"
+                                        abActive -> "A–B ON"
+                                        else -> "A–B"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = when {
+                                        abWaitingB -> ChuneCyberYellow
+                                        abActive -> ChuneNeonGreen
+                                        else -> ChuneTextSecondary
+                                    },
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(
+                                            when {
+                                                abWaitingB -> ChuneYellowGlow
+                                                abActive -> ChuneGreenGlow
+                                                else -> ChuneElevatedCard
+                                            }
+                                        )
+                                        .border(
+                                            1.dp,
+                                            when {
+                                                abWaitingB -> ChuneCyberYellow
+                                                abActive -> ChuneNeonGreen
+                                                else -> ChuneCardBorder
+                                            },
+                                            RoundedCornerShape(6.dp)
+                                        )
+                                        .clickable { onCycleAbLoop() }
+                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
                             IconButton(
                                 onClick = onToggleLoop,
                                 modifier = Modifier.size(28.dp)

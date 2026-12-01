@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
 
                 ChuneStudioScreen(
                     state = uiState,
+                    onSelectViewMode = studioViewModel::setStudioViewMode,
                     onRequestMicPermission = {
                         micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     },
@@ -84,10 +85,22 @@ class MainActivity : ComponentActivity() {
                     onSelectKey = studioViewModel::selectKey,
                     onToggleScaleNoteBypass = studioViewModel::toggleScaleNoteBypass,
                     onSelectScale = studioViewModel::selectScale,
+                    onSimpleTuneIntensityChange = studioViewModel::setSimpleTuneIntensity,
+                    onSimpleSpaceMacroChange = studioViewModel::setSimpleSpaceMacro,
                     onRetuneSpeedChange = studioViewModel::setRetuneSpeedMs,
+                    onFlexTuneChange = studioViewModel::setFlexTune,
+                    onHumanizeChange = studioViewModel::setHumanize,
+                    onNoteStabilizerChange = studioViewModel::setNoteStabilizerMs,
+                    onVibratoDepthChange = studioViewModel::setSustainedVibratoCents,
+                    onFormantSemitonesChange = studioViewModel::setFormantSemitones,
+                    onTransposeSemitonesChange = studioViewModel::setTransposeSemitones,
                     onReverbMixChange = studioViewModel::setReverbMix,
                     onHarmonyMixChange = studioViewModel::setHarmonyMix,
-                    onFormantSemitonesChange = studioViewModel::setFormantSemitones,
+                    onSubOctaveMixChange = studioViewModel::setSubOctaveMix,
+                    onDoublerMixChange = studioViewModel::setDoublerMix,
+                    onDelayMixChange = studioViewModel::setDelayMix,
+                    onDeEsserStrengthChange = studioViewModel::setDeEsserStrength,
+                    onNoiseGateThresholdChange = studioViewModel::setNoiseGateThresholdDb,
                     onVocalVolumeChange = studioViewModel::setVocalVolume,
                     onToggleDenoiser = studioViewModel::toggleDenoiser,
                     onToggleLyricsPad = studioViewModel::toggleLyricsPad,

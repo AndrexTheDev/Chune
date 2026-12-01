@@ -29,10 +29,16 @@ public:
     void applyPresetParameters(const VocalPreset& preset);
     void setReverbMixOverride(float reverbMix01);
     void setHarmonyMixOverride(float harmonyMix01);
+    void setSubOctaveMixOverride(float subMix01);
+    void setDoublerMixOverride(float doublerMix01);
+    void setDelayMixOverride(float delayMix01);
     void setDelayBpm(float bpm);
 
     float getReverbMix() const { return reverbMix_; }
     float getHarmonyMix() const { return harmonyMix_; }
+    float getSubOctaveMix() const { return subOctaveMix_; }
+    float getDoublerMix() const { return doublerMix_; }
+    float getDelayMix() const { return delayMix_; }
 
     // Input: mono tuned vocal + current musical scale context (+ optional 12-bit customNoteMask) for diatonic harmony intervals
     void processMonoToStereo(const float* monoIn,

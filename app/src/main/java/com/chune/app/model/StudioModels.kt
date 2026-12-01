@@ -209,10 +209,16 @@ data class InstrumentalTrackInfo(
     val detectedBpm: Int = 120
 )
 
+enum class StudioViewMode {
+    NORMAL,
+    PRO
+}
+
 enum class ExportFormat(val label: String) {
     WAV_16("WAV (16-bit)"),
     WAV_24_STEM("24-bit Vocal Stem"),
     STEM_BUNDLE_ZIP("DAW Stem ZIP"),
+    VOCAL_MIDI_MID("Vocal MIDI (.mid)"),
     M4A_AAC("AAC (.m4a)"),
     NEON_VIDEO_MP4("Neon Video (.mp4)")
 }

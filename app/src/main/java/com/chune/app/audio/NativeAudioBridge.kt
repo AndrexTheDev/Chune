@@ -22,9 +22,18 @@ interface AudioEngineController {
     fun setRetuneSpeedMs(retuneMs: Float)
     fun setCorrectionAmount(amount01: Float)
     fun setHumanize(humanize01: Float)
+    fun setFlexTune(flex01: Float)
+    fun setNoteStabilizerMs(stabMs: Float)
+    fun setSustainedVibratoCents(cents: Float)
+    fun setTransposeSemitones(semitones: Float)
     fun setFormantSemitones(semitones: Float)
     fun setReverbMix(reverb01: Float)
     fun setHarmonyMix(harmony01: Float)
+    fun setSubOctaveMix(sub01: Float)
+    fun setDoublerMix(doubler01: Float)
+    fun setDelayMix(delay01: Float)
+    fun setDeEsserStrength(strength01: Float)
+    fun setNoiseGateThresholdDb(thresholdDb: Float)
     fun setVocalVolume(gain01: Float)
     fun setInputTrimDb(trimDb: Float)
     fun setA4ReferenceHz(a4Hz: Float)
@@ -70,6 +79,13 @@ interface AudioEngineController {
         latencyShiftMode: Int = -1,
         bitsPerSample: Int
     ): Boolean
+    fun extractVocalMidiNotes(
+        dryStemPath: String,
+        rootKey: Int,
+        scaleOrdinal: Int,
+        customNoteMask: Int = 0,
+        a4ReferenceHz: Float = 440f
+    ): IntArray
     fun pollTelemetry(): LivePitchTelemetry
 }
 
@@ -97,9 +113,18 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetRetuneSpeedMs(retuneMs: Float)
     external fun nativeSetCorrectionAmount(amount01: Float)
     external fun nativeSetHumanize(humanize01: Float)
+    external fun nativeSetFlexTune(flex01: Float)
+    external fun nativeSetNoteStabilizerMs(stabMs: Float)
+    external fun nativeSetSustainedVibratoCents(cents: Float)
+    external fun nativeSetTransposeSemitones(semitones: Float)
     external fun nativeSetFormantSemitones(semitones: Float)
     external fun nativeSetReverbMix(reverb01: Float)
     external fun nativeSetHarmonyMix(harmony01: Float)
+    external fun nativeSetSubOctaveMix(sub01: Float)
+    external fun nativeSetDoublerMix(doubler01: Float)
+    external fun nativeSetDelayMix(delay01: Float)
+    external fun nativeSetDeEsserStrength(strength01: Float)
+    external fun nativeSetNoiseGateThresholdDb(thresholdDb: Float)
     external fun nativeSetVocalVolume(gain01: Float)
     external fun nativeSetInputTrimDb(trimDb: Float)
     external fun nativeSetA4ReferenceHz(a4Hz: Float)
@@ -145,6 +170,13 @@ object NativeAudioBridge : AudioEngineController {
         latencyShiftMode: Int,
         bitsPerSample: Int
     ): Boolean
+    external fun nativeExtractVocalMidiNotes(
+        dryStemPath: String,
+        rootKey: Int,
+        scaleOrdinal: Int,
+        customNoteMask: Int,
+        a4ReferenceHz: Float
+    ): IntArray
     external fun nativePollTelemetry(outArray: FloatArray)
 
     override fun init() = nativeInit()
@@ -167,9 +199,18 @@ object NativeAudioBridge : AudioEngineController {
     override fun setRetuneSpeedMs(retuneMs: Float) = nativeSetRetuneSpeedMs(retuneMs)
     override fun setCorrectionAmount(amount01: Float) = nativeSetCorrectionAmount(amount01)
     override fun setHumanize(humanize01: Float) = nativeSetHumanize(humanize01)
+    override fun setFlexTune(flex01: Float) = nativeSetFlexTune(flex01)
+    override fun setNoteStabilizerMs(stabMs: Float) = nativeSetNoteStabilizerMs(stabMs)
+    override fun setSustainedVibratoCents(cents: Float) = nativeSetSustainedVibratoCents(cents)
+    override fun setTransposeSemitones(semitones: Float) = nativeSetTransposeSemitones(semitones)
     override fun setFormantSemitones(semitones: Float) = nativeSetFormantSemitones(semitones)
     override fun setReverbMix(reverb01: Float) = nativeSetReverbMix(reverb01)
     override fun setHarmonyMix(harmony01: Float) = nativeSetHarmonyMix(harmony01)
+    override fun setSubOctaveMix(sub01: Float) = nativeSetSubOctaveMix(sub01)
+    override fun setDoublerMix(doubler01: Float) = nativeSetDoublerMix(doubler01)
+    override fun setDelayMix(delay01: Float) = nativeSetDelayMix(delay01)
+    override fun setDeEsserStrength(strength01: Float) = nativeSetDeEsserStrength(strength01)
+    override fun setNoiseGateThresholdDb(thresholdDb: Float) = nativeSetNoiseGateThresholdDb(thresholdDb)
     override fun setVocalVolume(gain01: Float) = nativeSetVocalVolume(gain01)
     override fun setInputTrimDb(trimDb: Float) = nativeSetInputTrimDb(trimDb)
     override fun setA4ReferenceHz(a4Hz: Float) = nativeSetA4ReferenceHz(a4Hz)
@@ -244,6 +285,20 @@ object NativeAudioBridge : AudioEngineController {
         enableDenoiser,
         latencyShiftMode,
         bitsPerSample
+    )
+
+    override fun extractVocalMidiNotes(
+        dryStemPath: String,
+        rootKey: Int,
+        scaleOrdinal: Int,
+        customNoteMask: Int,
+        a4ReferenceHz: Float
+    ): IntArray = nativeExtractVocalMidiNotes(
+        dryStemPath,
+        rootKey,
+        scaleOrdinal,
+        customNoteMask,
+        a4ReferenceHz
     )
 
     @Synchronized

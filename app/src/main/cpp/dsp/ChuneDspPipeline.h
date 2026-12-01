@@ -54,9 +54,16 @@ struct NonDestructiveRemixParams {
     float a4ReferenceHz = 440.0f;    // v2.5: Concert pitch reference (e.g. 432 / 440 / 444 Hz)
     float retuneSpeedMs = -1.0f;     // < 0 uses preset default
     float humanize = -1.0f;          // < 0 uses preset default
+    float flexTune = -1.0f;          // v4.0: < 0 uses 0.0f
+    float noteStabilizerMs = -1.0f;  // v4.0: < 0 uses 0.0f
+    float vibratoDepthCents = -1.0f; // v4.0: < 0 uses preset default
+    float transposeSemitones = 0.0f; // v4.0: -12..+12 semitone/octave shift
     float formantSemitones = -99.0f; // < -50 uses preset default
     float harmonyMix = -1.0f;        // < 0 uses preset default
     float reverbMix = -1.0f;         // < 0 uses preset default
+    float subOctaveMix = -1.0f;      // v4.0: < 0 uses preset default
+    float doublerMix = -1.0f;        // v4.0: < 0 uses preset default
+    float delayMix = -1.0f;          // v4.0: < 0 uses preset default
     float vocalVolume = 1.0f;
     float backingVolume = 0.72f;
     float bpm = 120.0f;
@@ -125,9 +132,18 @@ public:
     void setRetuneSpeedMs(float retuneMs);
     void setCorrectionAmount(float amount01);
     void setHumanize(float humanize01);
+    void setFlexTune(float flex01);
+    void setNoteStabilizerMs(float stabMs);
+    void setSustainedVibratoCents(float cents);
+    void setTransposeSemitones(float semitones);
     void setFormantSemitones(float semitones);
     void setReverbMix(float reverb01);
     void setHarmonyMix(float harmony01);
+    void setSubOctaveMix(float sub01);
+    void setDoublerMix(float doubler01);
+    void setDelayMix(float delay01);
+    void setDeEsserStrength(float strength01);
+    void setNoiseGateThresholdDb(float thresholdDb);
     void setVocalVolume(float gain01) { vocalVolume_.store(clampf(gain01, 0.0f, 1.8f), std::memory_order_relaxed); }
 
     // Round-trip latency compensation (ms) + 2-second Acoustic Chirp Loopback Calibrator (M2.1)
@@ -221,6 +237,20 @@ public:
                                   const std::string& outputWavPath,
                                   const NonDestructiveRemixParams& params);
 
+    // v4.0 Vocal-to-MIDI Melody Extractor (offline pYIN + ScaleQuantizer note event segmenter)
+    struct ExtractedMidiNote {
+        int32_t midiNote = 60;      // 0..127
+        int32_t velocity = 100;     // 1..127
+        int32_t startMs = 0;        // onset millisecond from start of stem
+        int32_t durationMs = 120;   // note gate length in milliseconds
+    };
+    static std::vector<ExtractedMidiNote> extractVocalMidiNotes(
+        const std::string& dryStemWavPath,
+        int32_t rootKey,
+        ScaleType scaleType,
+        uint16_t customNoteMask = 0U,
+        float a4ReferenceHz = 440.0f);
+
     LiveTelemetrySnapshot getTelemetry() const;
 
 private:
@@ -294,9 +324,19 @@ private:
     std::atomic<float> customRetuneMs_{-1.0f};
     std::atomic<float> customAmount_{-1.0f};
     std::atomic<float> customHumanize_{-1.0f};
+    std::atomic<float> customFlexTune_{-1.0f};
+    std::atomic<float> customNoteStabilizerMs_{-1.0f};
+    std::atomic<float> customVibratoCents_{-1.0f};
+    std::atomic<float> customTransposeSt_{0.0f};
     std::atomic<float> customFormantSt_{-99.0f};
     std::atomic<float> customReverb_{-1.0f};
     std::atomic<float> customHarmony_{-1.0f};
+    std::atomic<float> customSubOctave_{-1.0f};
+    std::atomic<float> customDoubler_{-1.0f};
+    std::atomic<float> customDelay_{-1.0f};
+    std::atomic<float> customDeEsser_{-1.0f};
+    std::atomic<float> customGateDb_{99.0f};
+    std::atomic<bool> micProDirty_{false};
     std::atomic<float> vocalVolume_{1.0f};
     std::atomic<float> detectedBpm_{120.0f};
     std::atomic<bool> bpmDirty_{false};

@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.chune.app.model.BuiltInPresets
 import com.chune.app.model.CustomUserPreset
+import com.chune.app.model.StudioViewMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.Locale
@@ -18,6 +19,7 @@ import java.util.Locale
 private val Context.chuneDataStore: DataStore<Preferences> by preferencesDataStore(name = "chune_studio_v2_prefs")
 
 data class PersistedStudioSettings(
+    val viewMode: StudioViewMode = StudioViewMode.NORMAL,
     val presetOrdinal: Int = 1, // Modern Pop
     val autoKeyEnabled: Boolean = true,
     val rootKeyPitchClass: Int = 0,
@@ -44,6 +46,7 @@ data class PersistedStudioSettings(
 class StudioPreferencesStore(private val context: Context) {
 
     private object Keys {
+        val VIEW_MODE_PRO = booleanPreferencesKey("studio_view_mode_pro_v40")
         val PRESET_ORDINAL = intPreferencesKey("preset_ordinal")
         val AUTO_KEY = booleanPreferencesKey("auto_key_enabled")
         val ROOT_KEY = intPreferencesKey("root_key_pc")
@@ -65,7 +68,9 @@ class StudioPreferencesStore(private val context: Context) {
     val settingsFlow: Flow<PersistedStudioSettings> = context.chuneDataStore.data.map { prefs ->
         val presetOrd = prefs[Keys.PRESET_ORDINAL] ?: 1
         val defaultFormant = BuiltInPresets.fromOrdinal(presetOrd).defaultFormantSemitones
+        val isPro = prefs[Keys.VIEW_MODE_PRO] ?: false
         PersistedStudioSettings(
+            viewMode = if (isPro) StudioViewMode.PRO else StudioViewMode.NORMAL,
             presetOrdinal = presetOrd,
             autoKeyEnabled = prefs[Keys.AUTO_KEY] ?: true,
             rootKeyPitchClass = prefs[Keys.ROOT_KEY] ?: 0,
@@ -150,6 +155,12 @@ class StudioPreferencesStore(private val context: Context) {
     suspend fun saveDenoiserEnabled(enabled: Boolean) {
         context.chuneDataStore.edit { p ->
             p[Keys.DENOISER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun saveStudioViewMode(mode: StudioViewMode) {
+        context.chuneDataStore.edit { p ->
+            p[Keys.VIEW_MODE_PRO] = (mode == StudioViewMode.PRO)
         }
     }
 

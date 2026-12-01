@@ -89,9 +89,16 @@ void ChuneDspPipeline::setPreset(PresetId presetId) {
     customRetuneMs_.store(-1.0f, std::memory_order_relaxed);
     customAmount_.store(-1.0f, std::memory_order_relaxed);
     customHumanize_.store(-1.0f, std::memory_order_relaxed);
+    customFlexTune_.store(-1.0f, std::memory_order_relaxed);
+    customNoteStabilizerMs_.store(-1.0f, std::memory_order_relaxed);
+    customVibratoCents_.store(-1.0f, std::memory_order_relaxed);
+    customTransposeSt_.store(0.0f, std::memory_order_relaxed);
     customFormantSt_.store(-99.0f, std::memory_order_relaxed);
     customReverb_.store(-1.0f, std::memory_order_relaxed);
     customHarmony_.store(-1.0f, std::memory_order_relaxed);
+    customSubOctave_.store(-1.0f, std::memory_order_relaxed);
+    customDoubler_.store(-1.0f, std::memory_order_relaxed);
+    customDelay_.store(-1.0f, std::memory_order_relaxed);
     presetDirty_.store(true, std::memory_order_release);
 }
 
@@ -120,6 +127,22 @@ void ChuneDspPipeline::setHumanize(float humanize01) {
     customHumanize_.store(clampf(humanize01, 0.0f, 1.0f), std::memory_order_release);
 }
 
+void ChuneDspPipeline::setFlexTune(float flex01) {
+    customFlexTune_.store(clampf(flex01, 0.0f, 1.0f), std::memory_order_release);
+}
+
+void ChuneDspPipeline::setNoteStabilizerMs(float stabMs) {
+    customNoteStabilizerMs_.store(clampf(stabMs, 0.0f, 140.0f), std::memory_order_release);
+}
+
+void ChuneDspPipeline::setSustainedVibratoCents(float cents) {
+    customVibratoCents_.store(clampf(cents, 0.0f, 35.0f), std::memory_order_release);
+}
+
+void ChuneDspPipeline::setTransposeSemitones(float semitones) {
+    customTransposeSt_.store(clampf(semitones, -12.0f, 12.0f), std::memory_order_release);
+}
+
 void ChuneDspPipeline::setFormantSemitones(float semitones) {
     customFormantSt_.store(clampf(semitones, -6.0f, 6.0f), std::memory_order_release);
 }
@@ -130,6 +153,28 @@ void ChuneDspPipeline::setReverbMix(float reverb01) {
 
 void ChuneDspPipeline::setHarmonyMix(float harmony01) {
     customHarmony_.store(clampf(harmony01, 0.0f, 0.65f), std::memory_order_release);
+}
+
+void ChuneDspPipeline::setSubOctaveMix(float sub01) {
+    customSubOctave_.store(clampf(sub01, 0.0f, 0.65f), std::memory_order_release);
+}
+
+void ChuneDspPipeline::setDoublerMix(float doubler01) {
+    customDoubler_.store(clampf(doubler01, 0.0f, 0.70f), std::memory_order_release);
+}
+
+void ChuneDspPipeline::setDelayMix(float delay01) {
+    customDelay_.store(clampf(delay01, 0.0f, 0.55f), std::memory_order_release);
+}
+
+void ChuneDspPipeline::setDeEsserStrength(float strength01) {
+    customDeEsser_.store(clampf(strength01, 0.0f, 1.0f), std::memory_order_relaxed);
+    micProDirty_.store(true, std::memory_order_release);
+}
+
+void ChuneDspPipeline::setNoiseGateThresholdDb(float thresholdDb) {
+    customGateDb_.store(clampf(thresholdDb, -70.0f, -24.0f), std::memory_order_relaxed);
+    micProDirty_.store(true, std::memory_order_release);
 }
 
 void ChuneDspPipeline::applyPendingParameterUpdates() {
@@ -143,6 +188,14 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
         } else {
             spectralDenoiser_.setSuppressionAmount(0.65f);
         }
+        micProDirty_.store(true, std::memory_order_release);
+    }
+
+    if (micProDirty_.exchange(false, std::memory_order_acq_rel)) {
+        const float deEss = customDeEsser_.load(std::memory_order_relaxed);
+        if (deEss >= 0.0f) micConditioner_.setDeEsserStrength(deEss);
+        const float gateDb = customGateDb_.load(std::memory_order_relaxed);
+        if (gateDb <= 0.0f) micConditioner_.setNoiseGateThresholdDb(gateDb);
     }
 
     if (inputTrimDirty_.exchange(false, std::memory_order_acq_rel)) {
@@ -161,6 +214,9 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
         scaleQuantizer_.setRetuneSpeedMs(preset.retuneSpeedMs);
         scaleQuantizer_.setHumanize(preset.humanize);
         scaleQuantizer_.setCorrectionAmount(preset.correctionAmount);
+        scaleQuantizer_.setFlexTune(0.0f);
+        scaleQuantizer_.setNoteStabilizerMs(0.0f);
+        scaleQuantizer_.setTransposeSemitones(0.0f);
         // Subtle natural delayed-onset vibrato on expressive melodic presets
         const float vibCents = (presetId == PresetId::RnBMelodic) ? 9.5f
                              : (presetId == PresetId::LushHarmony) ? 7.0f
@@ -194,6 +250,17 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
     const float hum = customHumanize_.load(std::memory_order_relaxed);
     if (hum >= 0.0f) scaleQuantizer_.setHumanize(hum);
 
+    const float flx = customFlexTune_.load(std::memory_order_relaxed);
+    if (flx >= 0.0f) scaleQuantizer_.setFlexTune(flx);
+
+    const float stb = customNoteStabilizerMs_.load(std::memory_order_relaxed);
+    if (stb >= 0.0f) scaleQuantizer_.setNoteStabilizerMs(stb);
+
+    const float vib = customVibratoCents_.load(std::memory_order_relaxed);
+    if (vib >= 0.0f) scaleQuantizer_.setSustainedVibratoCents(vib);
+
+    scaleQuantizer_.setTransposeSemitones(customTransposeSt_.load(std::memory_order_relaxed));
+
     const float fSt = customFormantSt_.load(std::memory_order_relaxed);
     if (fSt > -50.0f) pitchCorrector_.setFormantShiftSemitones(fSt);
 
@@ -202,6 +269,15 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
 
     const float harm = customHarmony_.load(std::memory_order_relaxed);
     if (harm >= 0.0f) vocalFx_.setHarmonyMixOverride(harm);
+
+    const float sub = customSubOctave_.load(std::memory_order_relaxed);
+    if (sub >= 0.0f) vocalFx_.setSubOctaveMixOverride(sub);
+
+    const float dbl = customDoubler_.load(std::memory_order_relaxed);
+    if (dbl >= 0.0f) vocalFx_.setDoublerMixOverride(dbl);
+
+    const float dly = customDelay_.load(std::memory_order_relaxed);
+    if (dly >= 0.0f) vocalFx_.setDelayMixOverride(dly);
 }
 
 void ChuneDspPipeline::processFullDuplex(
@@ -741,10 +817,14 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     offlineQuantizer.setRetuneSpeedMs(params.retuneSpeedMs >= 0.0f ? params.retuneSpeedMs : preset.retuneSpeedMs);
     offlineQuantizer.setHumanize(params.humanize >= 0.0f ? params.humanize : preset.humanize);
     offlineQuantizer.setCorrectionAmount(preset.correctionAmount);
-    const float vibCents = (params.presetId == PresetId::RnBMelodic) ? 9.5f
-                         : (params.presetId == PresetId::LushHarmony) ? 7.0f
-                         : (params.presetId == PresetId::NaturalIndie) ? 6.0f : 0.0f;
-    offlineQuantizer.setSustainedVibratoCents(vibCents);
+    if (params.flexTune >= 0.0f) offlineQuantizer.setFlexTune(params.flexTune);
+    if (params.noteStabilizerMs >= 0.0f) offlineQuantizer.setNoteStabilizerMs(params.noteStabilizerMs);
+    offlineQuantizer.setTransposeSemitones(params.transposeSemitones);
+    const float defaultVibCents = (params.presetId == PresetId::RnBMelodic) ? 9.5f
+                                : (params.presetId == PresetId::LushHarmony) ? 7.0f
+                                : (params.presetId == PresetId::NaturalIndie) ? 6.0f : 0.0f;
+    offlineQuantizer.setSustainedVibratoCents(
+        params.vibratoDepthCents >= 0.0f ? params.vibratoDepthCents : defaultVibCents);
 
     offlinePsola.setFormantShiftSemitones(
         params.formantSemitones > -50.0f ? params.formantSemitones : preset.formantSemitones);
@@ -753,6 +833,9 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     offlineFx.setDelayBpm(params.bpm);
     if (params.reverbMix >= 0.0f) offlineFx.setReverbMixOverride(params.reverbMix);
     if (params.harmonyMix >= 0.0f) offlineFx.setHarmonyMixOverride(params.harmonyMix);
+    if (params.subOctaveMix >= 0.0f) offlineFx.setSubOctaveMixOverride(params.subOctaveMix);
+    if (params.doublerMix >= 0.0f) offlineFx.setDoublerMixOverride(params.doublerMix);
+    if (params.delayMix >= 0.0f) offlineFx.setDelayMixOverride(params.delayMix);
 
     // Prepare optional backing track snapshot synchronized to start frame (including loop & A-B section loop!)
     BackingTrackPlayer offlineBacking;
@@ -838,6 +921,116 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
         sr,
         2,
         params.outputBitsPerSample);
+}
+
+std::vector<ChuneDspPipeline::ExtractedMidiNote> ChuneDspPipeline::extractVocalMidiNotes(
+    const std::string& dryStemWavPath,
+    int32_t rootKey,
+    ScaleType scaleType,
+    uint16_t customNoteMask,
+    float a4ReferenceHz) {
+
+    std::vector<ExtractedMidiNote> events;
+    std::vector<float> dryPcm;
+    int32_t sr = 0;
+    int32_t ch = 0;
+    if (!WavRecorder::readMonoOrStereoWav(dryStemWavPath, dryPcm, sr, ch) || sr <= 0 || ch <= 0) {
+        return events;
+    }
+
+    const int32_t totalFrames = static_cast<int32_t>(dryPcm.size()) / ch;
+    if (totalFrames < 512) return events;
+
+    std::vector<float> mono(static_cast<size_t>(totalFrames), 0.0f);
+    if (ch == 1) {
+        mono = std::move(dryPcm);
+    } else {
+        for (int32_t i = 0; i < totalFrames; ++i) {
+            mono[i] = 0.5f * (dryPcm[i * ch] + dryPcm[i * ch + 1]);
+        }
+    }
+
+    const float fs = static_cast<float>(sr);
+    constexpr int32_t kStep = 64;
+    YinPitchDetector detector;
+    ScaleQuantizer quantizer;
+    detector.prepare(fs, 65.0f, 1000.0f);
+    quantizer.prepare(fs / static_cast<float>(kStep));
+    quantizer.setA4ReferenceHz(a4ReferenceHz);
+    quantizer.setRootKey(rootKey);
+    quantizer.setScaleType(scaleType);
+    quantizer.setCustomNoteMask(static_cast<uint16_t>(customNoteMask & 0x0FFFU));
+    quantizer.setRetuneSpeedMs(0.0f);
+    quantizer.setCorrectionAmount(1.0f);
+    quantizer.setNoteStabilizerMs(32.0f); // Reject short consonant/breath blips cleanly
+
+    int32_t activeMidi = -1;
+    int32_t activeStartSample = 0;
+    int32_t unvoicedGraceBlocks = 0;
+    float peakRms = 0.0f;
+
+    auto flushActiveNote = [&](int32_t endSample) {
+        if (activeMidi < 0) return;
+        const int32_t startMs = static_cast<int32_t>(
+            std::round((static_cast<double>(activeStartSample) / static_cast<double>(sr)) * 1000.0));
+        const int32_t endMs = static_cast<int32_t>(
+            std::round((static_cast<double>(endSample) / static_cast<double>(sr)) * 1000.0));
+        const int32_t durMs = endMs - startMs;
+        if (durMs >= 55) { // Minimum musical note gate length (55 ms)
+            const float db = linearToDb(std::max(peakRms, 1e-5f));
+            const float normVel = clampf((db + 42.0f) / 36.0f, 0.28f, 1.0f);
+            const int32_t vel = std::clamp(static_cast<int32_t>(std::round(normVel * 124.0f)), 32, 127);
+            events.push_back(ExtractedMidiNote{
+                std::clamp(activeMidi, 24, 108),
+                vel,
+                std::max(0, startMs),
+                durMs
+            });
+        }
+        activeMidi = -1;
+        peakRms = 0.0f;
+        unvoicedGraceBlocks = 0;
+    };
+
+    for (int32_t pos = 0; pos + kStep <= totalFrames; pos += kStep) {
+        const float* block = mono.data() + pos;
+        float sqSum = 0.0f;
+        for (int32_t k = 0; k < kStep; ++k) {
+            sqSum += block[k] * block[k];
+        }
+        const float blockRms = std::sqrt(sqSum / static_cast<float>(kStep));
+
+        const PitchEstimate est = detector.processBlock(block, kStep);
+        const QuantizedPitchResult q = quantizer.update(est.frequencyHz, est.voiced, est.confidence);
+
+        if (est.voiced && est.confidence >= 0.45f && q.targetMidi >= 24.0f) {
+            const int32_t midiInt = static_cast<int32_t>(std::round(q.targetMidi));
+            unvoicedGraceBlocks = 0;
+            if (activeMidi < 0) {
+                activeMidi = midiInt;
+                activeStartSample = pos;
+                peakRms = blockRms;
+            } else if (midiInt == activeMidi) {
+                peakRms = std::max(peakRms, blockRms);
+            } else {
+                flushActiveNote(pos);
+                activeMidi = midiInt;
+                activeStartSample = pos;
+                peakRms = blockRms;
+            }
+        } else if (activeMidi >= 0) {
+            unvoicedGraceBlocks++;
+            // Allow up to ~24 ms consonant bridge before closing note
+            if (unvoicedGraceBlocks * kStep >= static_cast<int32_t>(fs * 0.024f)) {
+                flushActiveNote(pos - (unvoicedGraceBlocks - 1) * kStep);
+            }
+        }
+    }
+    if (activeMidi >= 0) {
+        flushActiveNote(totalFrames);
+    }
+
+    return events;
 }
 
 LiveTelemetrySnapshot ChuneDspPipeline::getTelemetry() const {

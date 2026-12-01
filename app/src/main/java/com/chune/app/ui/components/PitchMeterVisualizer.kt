@@ -49,6 +49,7 @@ fun PitchMeterVisualizer(
     pitchHistoryMidi: List<Float>,
     targetHistoryMidi: List<Float> = emptyList(),
     bypassAutoTune: Boolean,
+    isProMode: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -99,10 +100,14 @@ fun PitchMeterVisualizer(
                 }
             }
 
-            // Right: Auto-Tune Lock Status Pill
+            // Right: Auto-Tune Lock Status Pill (+ Pro Gain-Staging Readout)
             val statusText = when {
-                bypassAutoTune -> "BYPASS • DRY VOICE"
-                telemetry.isVoiced -> "TUNING LOCKED"
+                bypassAutoTune -> if (isProMode) "BYPASS • DRY VOICE" else "AUTO-TUNE OFF"
+                telemetry.isVoiced -> if (isProMode && telemetry.deEsserReductionDb >= 0.8f) {
+                    String.format(Locale.US, "LOCKED • DS -%.1f dB", telemetry.deEsserReductionDb)
+                } else {
+                    "IN TUNE • LOCKED"
+                }
                 else -> "READY • SING NOW"
             }
             val statusColor = when {
@@ -178,7 +183,7 @@ fun PitchMeterVisualizer(
                         style = MaterialTheme.typography.displayLarge,
                         color = if (telemetry.isVoiced) ChuneNeonGreen else ChuneTextMuted
                     )
-                    if (telemetry.isVoiced) {
+                    if (telemetry.isVoiced && isProMode) {
                         Text(
                             text = telemetry.targetOctave.toString(),
                             fontSize = 20.sp,
@@ -189,8 +194,12 @@ fun PitchMeterVisualizer(
                     }
                 }
                 val subLabel = if (telemetry.isVoiced) {
-                    val sign = if (telemetry.centsError >= 0f) "+" else ""
-                    String.format(Locale.US, "%s%.0f ct • %.0f Hz", sign, telemetry.centsError, telemetry.detectedHz)
+                    if (isProMode) {
+                        val sign = if (telemetry.centsError >= 0f) "+" else ""
+                        String.format(Locale.US, "%s%.0f ct • %.0f Hz", sign, telemetry.centsError, telemetry.detectedHz)
+                    } else {
+                        "Key: ${telemetry.activeKey.label} ${telemetry.activeScale.shortLabel}"
+                    }
                 } else {
                     "Sing into mic"
                 }

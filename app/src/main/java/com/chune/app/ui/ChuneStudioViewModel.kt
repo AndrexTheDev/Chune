@@ -21,6 +21,7 @@ import com.chune.app.model.LivePitchTelemetry
 import com.chune.app.model.MusicalKey
 import com.chune.app.model.MusicalScale
 import com.chune.app.model.RecordedTake
+import com.chune.app.model.StudioViewMode
 import com.chune.app.model.VocalPresetUi
 import com.chune.app.service.ChuneAudioForegroundService
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 data class StudioUiState(
+    val viewMode: StudioViewMode = StudioViewMode.NORMAL,
     val hasMicPermission: Boolean = false,
     val engineRunning: Boolean = false,
     val route: AudioRouteState = AudioRouteState(),
@@ -48,6 +50,17 @@ data class StudioUiState(
     val reverbMix: Float = BuiltInPresets.all[1].defaultReverbMix,
     val harmonyMix: Float = BuiltInPresets.all[1].defaultHarmonyMix,
     val formantSemitones: Float = BuiltInPresets.all[1].defaultFormantSemitones,
+    // v4.0 Pro Pitch, Spatial FX & Mic Conditioner Controls
+    val humanize: Float = 0.20f,
+    val flexTune: Float = 0.0f,
+    val noteStabilizerMs: Float = 0.0f,
+    val vibratoDepthCents: Float = 0.0f,
+    val transposeSemitones: Float = 0.0f,
+    val subOctaveMix: Float = 0.0f,
+    val doublerMix: Float = 0.14f,
+    val delayMix: Float = 0.08f,
+    val deEsserStrength: Float = 0.75f,
+    val noiseGateThresholdDb: Float = -50.0f,
     val a4ReferenceHz: Float = 440.0f,
     val denoiserEnabled: Boolean = true,
     val bypassAutoTune: Boolean = false,
@@ -135,6 +148,7 @@ class ChuneStudioViewModel(
 
                 _uiState.update { prev ->
                     prev.copy(
+                        viewMode = saved.viewMode,
                         selectedPreset = preset,
                         autoKeyEnabled = saved.autoKeyEnabled,
                         selectedKey = key,
@@ -469,6 +483,14 @@ class ChuneStudioViewModel(
                 reverbMix = preset.defaultReverbMix,
                 harmonyMix = preset.defaultHarmonyMix,
                 formantSemitones = preset.defaultFormantSemitones,
+                humanize = if (preset.isHardSnap) 0.0f else 0.22f,
+                flexTune = 0.0f,
+                noteStabilizerMs = 0.0f,
+                vibratoDepthCents = if (preset.nativeOrdinal == 2) 9.5f else 0.0f,
+                transposeSemitones = 0.0f,
+                subOctaveMix = if (preset.nativeOrdinal == 8) 0.42f else 0.0f,
+                doublerMix = if (preset.nativeOrdinal == 4) 0.35f else 0.14f,
+                delayMix = if (preset.nativeOrdinal == 7) 0.34f else 0.08f,
                 bypassAutoTune = false
             )
         }
@@ -552,6 +574,134 @@ class ChuneStudioViewModel(
             )
         }
         clearBannerAfterDelay()
+    }
+
+    fun setStudioViewMode(mode: StudioViewMode) {
+        if (_uiState.value.viewMode == mode) return
+        _uiState.update {
+            it.copy(
+                viewMode = mode,
+                statusBannerMessage = if (mode == StudioViewMode.NORMAL) {
+                    "Normal View: Simple 1-tap Auto-Tune ready"
+                } else {
+                    "Pro Studio View: Full Pitch, Formant, FX Send & MIDI Console unlocked"
+                }
+            )
+        }
+        viewModelScope.launch {
+            preferencesStore.saveStudioViewMode(mode)
+        }
+        clearBannerAfterDelay()
+    }
+
+    /**
+     * Normal-Mode Perceptual Macro 1 (`TUNE EFFECT` 0..100%):
+     * Coordinates Retune Speed + Correction Amount + Flex-Tune + Humanize together so layperson
+     * users glide seamlessly from invisible natural polish (0%) to radio pop (55%) to full T-Pain snap (100%)
+     * without ever encountering harsh warbling!
+     */
+    fun setSimpleTuneIntensity(intensity01: Float) {
+        val t = intensity01.coerceIn(0f, 1f)
+        // Non-linear perceptual curve: 0% -> 95ms, 50% -> 24ms, 85% -> 4ms, 100% -> 0ms
+        val inv = 1f - t
+        val retuneMs = (95f * inv * inv).coerceIn(0f, 95f)
+        val amount = (0.68f + 0.32f * t).coerceIn(0.68f, 1.0f)
+        val humanize = (0.45f * inv).coerceIn(0f, 0.45f)
+        val flex = (0.35f * inv).coerceIn(0f, 0.35f)
+
+        engine.setBypassAutoTune(false)
+        engine.setRetuneSpeedMs(retuneMs)
+        engine.setCorrectionAmount(amount)
+        engine.setHumanize(humanize)
+        engine.setFlexTune(flex)
+        _uiState.update {
+            it.copy(
+                bypassAutoTune = false,
+                retuneSpeedMs = retuneMs,
+                humanize = humanize,
+                flexTune = flex
+            )
+        }
+        persistMacros()
+    }
+
+    /**
+     * Normal-Mode Perceptual Macro 2 (`ECHO & SPACE` 0..100%):
+     * Coordinates lush Plate Reverb + subtle Vocal-Ducked Ping-Pong Echo together.
+     */
+    fun setSimpleSpaceMacro(space01: Float) {
+        val s = space01.coerceIn(0f, 1f)
+        val rev = (s * 0.48f).coerceIn(0f, 0.55f)
+        val dly = (s * 0.24f).coerceIn(0f, 0.40f)
+        engine.setReverbMix(rev)
+        engine.setDelayMix(dly)
+        _uiState.update {
+            it.copy(
+                reverbMix = rev,
+                delayMix = dly
+            )
+        }
+        persistMacros()
+    }
+
+    fun setHumanize(humanize01: Float) {
+        val clamped = humanize01.coerceIn(0f, 1f)
+        engine.setHumanize(clamped)
+        _uiState.update { it.copy(humanize = clamped) }
+    }
+
+    fun setFlexTune(flex01: Float) {
+        val clamped = flex01.coerceIn(0f, 1f)
+        engine.setFlexTune(clamped)
+        _uiState.update { it.copy(flexTune = clamped) }
+    }
+
+    fun setNoteStabilizerMs(stabMs: Float) {
+        val clamped = stabMs.coerceIn(0f, 120f)
+        engine.setNoteStabilizerMs(clamped)
+        _uiState.update { it.copy(noteStabilizerMs = clamped) }
+    }
+
+    fun setSustainedVibratoCents(cents: Float) {
+        val clamped = cents.coerceIn(0f, 35f)
+        engine.setSustainedVibratoCents(clamped)
+        _uiState.update { it.copy(vibratoDepthCents = clamped) }
+    }
+
+    fun setTransposeSemitones(semitones: Float) {
+        val snapped = kotlin.math.round(semitones.coerceIn(-12f, 12f))
+        engine.setTransposeSemitones(snapped)
+        _uiState.update { it.copy(transposeSemitones = snapped) }
+    }
+
+    fun setSubOctaveMix(mix01: Float) {
+        val clamped = mix01.coerceIn(0f, 0.60f)
+        engine.setSubOctaveMix(clamped)
+        _uiState.update { it.copy(subOctaveMix = clamped) }
+    }
+
+    fun setDoublerMix(mix01: Float) {
+        val clamped = mix01.coerceIn(0f, 0.65f)
+        engine.setDoublerMix(clamped)
+        _uiState.update { it.copy(doublerMix = clamped) }
+    }
+
+    fun setDelayMix(mix01: Float) {
+        val clamped = mix01.coerceIn(0f, 0.50f)
+        engine.setDelayMix(clamped)
+        _uiState.update { it.copy(delayMix = clamped) }
+    }
+
+    fun setDeEsserStrength(strength01: Float) {
+        val clamped = strength01.coerceIn(0f, 1f)
+        engine.setDeEsserStrength(clamped)
+        _uiState.update { it.copy(deEsserStrength = clamped) }
+    }
+
+    fun setNoiseGateThresholdDb(thresholdDb: Float) {
+        val clamped = thresholdDb.coerceIn(-65f, -28f)
+        engine.setNoiseGateThresholdDb(clamped)
+        _uiState.update { it.copy(noiseGateThresholdDb = clamped) }
     }
 
     fun setRetuneSpeedMs(ms: Float) {
@@ -1347,6 +1497,47 @@ class ChuneStudioViewModel(
                     }.onFailure { err ->
                         _uiState.update {
                             it.copy(statusBannerMessage = "ZIP bundle failed: ${err.message}")
+                        }
+                        clearBannerAfterDelay()
+                    }
+                }
+            }
+
+            ExportFormat.VOCAL_MIDI_MID -> {
+                val dryPath = take.dryStemPath ?: return
+                viewModelScope.launch {
+                    _uiState.update {
+                        it.copy(
+                            processingTakeId = take.id,
+                            statusBannerMessage = "Extracting quantized Vocal Melody MIDI (.mid)..."
+                        )
+                    }
+                    val noteQuads = withContext(Dispatchers.Default) {
+                        engine.extractVocalMidiNotes(
+                            dryStemPath = dryPath,
+                            rootKey = take.rootKeyPitchClass,
+                            scaleOrdinal = take.scaleOrdinal,
+                            customNoteMask = take.customNoteMask,
+                            a4ReferenceHz = s.a4ReferenceHz
+                        )
+                    }
+                    val res = TakeExporter.exportVocalMidiFile(
+                        context = context,
+                        titleBase = masterWav.nameWithoutExtension,
+                        flatNoteQuads = noteQuads,
+                        bpm = s.telemetry.detectedBpm.coerceIn(65f, 190f)
+                    )
+                    _uiState.update { it.copy(processingTakeId = null) }
+                    res.onSuccess { mid ->
+                        val noteCount = noteQuads.size / 4
+                        _uiState.update {
+                            it.copy(statusBannerMessage = "Exported $noteCount MIDI vocal notes (${mid.name})!")
+                        }
+                        clearBannerAfterDelay()
+                        takeRepository.shareExportedFile(mid, "audio/midi", "${take.title} • Vocal MIDI")
+                    }.onFailure { err ->
+                        _uiState.update {
+                            it.copy(statusBannerMessage = "MIDI export: ${err.message}")
                         }
                         clearBannerAfterDelay()
                     }

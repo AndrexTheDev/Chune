@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
@@ -79,6 +80,7 @@ fun TakesBottomSheet(
     customPresets: List<CustomUserPreset>,
     studioKeyLabel: String,
     hasInstrumentalLoaded: Boolean,
+    isProMode: Boolean = true,
     playingTakeId: String?,
     playingDryStem: Boolean,
     overdubTakeId: String?,
@@ -264,7 +266,7 @@ fun TakesBottomSheet(
                                         onClick = { onTogglePlayDry(take) }
                                     )
                                     ActionChipPill(
-                                        label = if (isExpanded) "CLOSE RE-TUNE" else "POST RE-TUNE",
+                                        label = if (isExpanded) "CLOSE STYLES" else if (isProMode) "POST RE-TUNE" else "SWITCH STYLE",
                                         active = isExpanded,
                                         accentYellow = false,
                                         icon = Icons.Default.AutoFixHigh,
@@ -279,32 +281,26 @@ fun TakesBottomSheet(
                                     )
                                 }
 
-                                ActionChipPill(
-                                    label = if (isOverdub) "OVERDUB ACTIVE" else "OVERDUB AD-LIB",
-                                    active = isOverdub,
-                                    accentYellow = true,
-                                    icon = Icons.Default.Layers,
-                                    onClick = { onToggleOverdubLayer(take) }
-                                )
+                                if (isProMode) {
+                                    ActionChipPill(
+                                        label = if (isOverdub) "OVERDUB ACTIVE" else "OVERDUB AD-LIB",
+                                        active = isOverdub,
+                                        accentYellow = true,
+                                        icon = Icons.Default.Layers,
+                                        onClick = { onToggleOverdubLayer(take) }
+                                    )
+
+                                    ActionChipPill(
+                                        label = "CLONE A/B",
+                                        active = false,
+                                        accentYellow = false,
+                                        icon = Icons.Default.ContentCopy,
+                                        onClick = { onDuplicateTake(take) }
+                                    )
+                                }
 
                                 ActionChipPill(
-                                    label = "CLONE A/B",
-                                    active = false,
-                                    accentYellow = false,
-                                    icon = Icons.Default.ContentCopy,
-                                    onClick = { onDuplicateTake(take) }
-                                )
-
-                                ActionChipPill(
-                                    label = "AAC .M4A",
-                                    active = false,
-                                    accentYellow = false,
-                                    icon = Icons.Default.Share,
-                                    onClick = { onExportTake(take, ExportFormat.M4A_AAC) }
-                                )
-
-                                ActionChipPill(
-                                    label = "NEON .MP4",
+                                    label = if (isProMode) "NEON .MP4" else "SHARE VIDEO",
                                     active = false,
                                     accentYellow = true,
                                     icon = Icons.Default.Movie,
@@ -312,28 +308,45 @@ fun TakesBottomSheet(
                                 )
 
                                 ActionChipPill(
-                                    label = "WAV",
+                                    label = if (isProMode) "AAC .M4A" else "SHARE AUDIO",
                                     active = false,
                                     accentYellow = false,
                                     icon = Icons.Default.Share,
-                                    onClick = { onExportTake(take, ExportFormat.WAV_16) }
+                                    onClick = { onExportTake(take, ExportFormat.M4A_AAC) }
                                 )
 
-                                if (take.hasNonDestructiveStem) {
+                                if (isProMode) {
                                     ActionChipPill(
-                                        label = "24-BIT STEM",
+                                        label = "WAV",
                                         active = false,
                                         accentYellow = false,
                                         icon = Icons.Default.Share,
-                                        onClick = { onExportTake(take, ExportFormat.WAV_24_STEM) }
+                                        onClick = { onExportTake(take, ExportFormat.WAV_16) }
                                     )
-                                    ActionChipPill(
-                                        label = "STEMS .ZIP",
-                                        active = false,
-                                        accentYellow = true,
-                                        icon = Icons.Default.Share,
-                                        onClick = { onExportTake(take, ExportFormat.STEM_BUNDLE_ZIP) }
-                                    )
+
+                                    if (take.hasNonDestructiveStem) {
+                                        ActionChipPill(
+                                            label = "MIDI .MID",
+                                            active = false,
+                                            accentYellow = true,
+                                            icon = Icons.Default.MusicNote,
+                                            onClick = { onExportTake(take, ExportFormat.VOCAL_MIDI_MID) }
+                                        )
+                                        ActionChipPill(
+                                            label = "24-BIT STEM",
+                                            active = false,
+                                            accentYellow = false,
+                                            icon = Icons.Default.Share,
+                                            onClick = { onExportTake(take, ExportFormat.WAV_24_STEM) }
+                                        )
+                                        ActionChipPill(
+                                            label = "STEMS .ZIP",
+                                            active = false,
+                                            accentYellow = true,
+                                            icon = Icons.Default.Share,
+                                            onClick = { onExportTake(take, ExportFormat.STEM_BUNDLE_ZIP) }
+                                        )
+                                    }
                                 }
                             }
 
