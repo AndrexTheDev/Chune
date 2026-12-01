@@ -1313,11 +1313,71 @@ void testZeroShiftDawVocalStemVsShiftedMasterAndOverdubRender() {
     std::remove(ovdPath.c_str());
 }
 
+void testUsbChannel2AndSubChunkChirpCalibrationAndQuietRejection() {
+    std::cout << "[RUN ] testUsbChannel2AndSubChunkChirpCalibrationAndQuietRejection..." << std::endl;
+
+    constexpr int32_t kSr = 48000;
+    ChuneDspPipeline pipeline;
+    // Deliberately prepare with maxBlockFrames = 128, then feed oversized 384-frame bursts AND
+    // 2-channel USB Audio Interface input where Input 1 (ch0) is 0.0f and Input 2 (ch1) carries the mic!
+    pipeline.prepare(static_cast<float>(kSr), 128);
+    pipeline.setDenoiserEnabled(false); // 10.0 ms DSP lookback
+
+    // 1. Verify silent / unplugged-headphone chirp calibration sets hasValidCalibrationResult() = false
+    pipeline.startChirpLatencyCalibration();
+    {
+        std::vector<float> silentStereoMic(384 * 2, 0.0f);
+        std::vector<float> spkOut(384 * 2, 0.0f);
+        int safety = 0;
+        while (pipeline.isCalibratingLatency() && safety++ < 300) {
+            pipeline.processFullDuplex(silentStereoMic.data(), 2, 384, spkOut.data(), 2, 384);
+        }
+        EXPECT_TRUE(!pipeline.isCalibratingLatency(), "Silent chirp calibration finishes cleanly");
+        EXPECT_TRUE(!pipeline.hasValidCalibrationResult(),
+                    "Silent / failed chirp loopback must report hasValidCalibrationResult() == false!");
+    }
+
+    // 2. Now simulate physical loopback of 18.0 ms (864 frames @ 48 kHz) returning ONLY on USB Input 2 (ch1)
+    //    while stepping 1 frame at a time first to verify exact delay, OR stepping oversized 384-frame blocks
+    //    with a causal 864-frame delay ring buffer (> 384 frames, so causal across blocks!).
+    constexpr int32_t kLoopbackFrames = 864; // 18.00 ms @ 48 kHz (> 384-frame callback burst!)
+    std::vector<float> airDelayRing(kLoopbackFrames, 0.0f);
+    int32_t ringIdx = 0;
+
+    pipeline.startChirpLatencyCalibration();
+    {
+        std::vector<float> usb2ChMic(384 * 2, 0.0f);
+        std::vector<float> spkOut(384 * 2, 0.0f);
+        int safety = 0;
+        while (pipeline.isCalibratingLatency() && safety++ < 300) {
+            for (int32_t i = 0; i < 384; ++i) {
+                usb2ChMic[i * 2 + 0] = 0.0f;                       // USB Input 1: empty
+                usb2ChMic[i * 2 + 1] = 0.65f * airDelayRing[ringIdx]; // USB Input 2: XLR condenser mic!
+                ringIdx = (ringIdx + 1) % kLoopbackFrames;
+            }
+            // Note: ringIdx wrapped 384 samples forward; rewind to write spkOut into those exact 384 slots
+            int32_t writeIdx = (ringIdx + kLoopbackFrames - 384) % kLoopbackFrames;
+            pipeline.processFullDuplex(usb2ChMic.data(), 2, 384, spkOut.data(), 2, 384);
+            for (int32_t i = 0; i < 384; ++i) {
+                airDelayRing[writeIdx] = spkOut[i * 2];
+                writeIdx = (writeIdx + 1) % kLoopbackFrames;
+            }
+        }
+    }
+
+    EXPECT_TRUE(pipeline.hasValidCalibrationResult(),
+                "USB Input 2 (ch1) + oversized 384-frame burst chirp calibration must succeed!");
+    EXPECT_NEAR(pipeline.getCalibratedLatencyMs(), 18.0f, 0.15f,
+                "USB Input 2 chirp calibration must measure 18.0 ms physical loopback within 0.15 ms!");
+    EXPECT_NEAR(pipeline.getRoundTripLatencyMs(), 28.0f, 0.15f,
+                "Effective round-trip compensation must equal 18.0 ms loopback + 10.0 ms PSOLA lookback = 28.0 ms!");
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v3.0 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v3.1 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -1341,6 +1401,7 @@ int main() {
     testHardwareReprepareOverridePreservationAndLoopedOfflineRender();
     testHardwareDirectMonitorKeepsBeatPitchAndRecordingLive();
     testZeroShiftDawVocalStemVsShiftedMasterAndOverdubRender();
+    testUsbChannel2AndSubChunkChirpCalibrationAndQuietRejection();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

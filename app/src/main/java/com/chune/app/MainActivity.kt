@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
                     onOpenTakes = { studioViewModel.setShowTakesSheet(true) },
                     onDismissTakes = { studioViewModel.setShowTakesSheet(false) },
                     onPlayTake = studioViewModel::togglePlaySavedTake,
+                    onPlayDryTake = studioViewModel::togglePlayDryStem,
                     onRetuneTakeLiveChain = studioViewModel::retuneTakeWithLiveStudioChain,
                     onRetuneTake = studioViewModel::retuneTakeWithPreset,
                     onRetuneTakeCustom = studioViewModel::retuneTakeWithCustomPreset,

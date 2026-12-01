@@ -78,7 +78,7 @@ object NativeAudioBridge : AudioEngineController {
         System.loadLibrary("chune_audio")
     }
 
-    private val telemetryBuffer = FloatArray(31)
+    private val telemetryBuffer = FloatArray(32)
 
     external fun nativeInit()
     external fun nativeStartEngine(): Boolean
@@ -284,7 +284,8 @@ object NativeAudioBridge : AudioEngineController {
             roundTripCompMs = telemetryBuffer[27].coerceIn(0f, 350f),
             countInBeat = telemetryBuffer[28].toInt().coerceAtLeast(0),
             backingLooping = telemetryBuffer[29] > 0.5f,
-            effectivePitchClassMask = telemetryBuffer[30].toInt() and 0x0FFF
+            effectivePitchClassMask = telemetryBuffer[30].toInt() and 0x0FFF,
+            calibrationSucceeded = telemetryBuffer[31] > 0.5f
         )
     }
 }

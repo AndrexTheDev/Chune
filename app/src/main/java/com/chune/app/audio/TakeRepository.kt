@@ -192,7 +192,7 @@ class TakeRepository(private val context: Context) {
     }
 
     fun deleteTake(take: RecordedTake) {
-        if (currentlyPlayingId == take.id) {
+        if (currentlyPlayingId == take.id || currentlyPlayingId == "${take.id}::dry") {
             stopPreview()
         }
         val master = File(take.filePath)
@@ -201,8 +201,14 @@ class TakeRepository(private val context: Context) {
         runCatching { File(master.parentFile, "${master.nameWithoutExtension}.meta.json").delete() }
     }
 
-    fun togglePreview(take: RecordedTake, onFinished: () -> Unit): String? {
-        if (currentlyPlayingId == take.id) {
+    fun togglePreview(take: RecordedTake, playDryStem: Boolean = false, onFinished: () -> Unit): String? {
+        val targetPath = if (playDryStem) {
+            take.dryStemPath?.takeIf { File(it).exists() } ?: return null
+        } else {
+            take.filePath
+        }
+        val slotKey = if (playDryStem) "${take.id}::dry" else take.id
+        if (currentlyPlayingId == slotKey) {
             stopPreview()
             return null
         }
@@ -210,7 +216,7 @@ class TakeRepository(private val context: Context) {
 
         return runCatching {
             val mp = MediaPlayer().apply {
-                setDataSource(take.filePath)
+                setDataSource(targetPath)
                 setOnCompletionListener {
                     currentlyPlayingId = null
                     onFinished()
@@ -219,8 +225,8 @@ class TakeRepository(private val context: Context) {
                 start()
             }
             previewPlayer = mp
-            currentlyPlayingId = take.id
-            take.id
+            currentlyPlayingId = slotKey
+            slotKey
         }.getOrNull()
     }
 

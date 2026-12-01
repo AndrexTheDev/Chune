@@ -173,6 +173,14 @@ class StudioPreferencesStore(private val context: Context) {
         }
     }
 
+    suspend fun removeCalibratedDeviceLatency(routeSignature: String) {
+        context.chuneDataStore.edit { p ->
+            val current = parseLatencyMap(p[Keys.DEVICE_LATENCY_MAP_DATA].orEmpty()).toMutableMap()
+            current.remove(routeSignature)
+            p[Keys.DEVICE_LATENCY_MAP_DATA] = encodeLatencyMap(current)
+        }
+    }
+
     companion object {
         fun encodeCustomPresets(presets: List<CustomUserPreset>): String =
             presets.joinToString("\n") { cp ->
