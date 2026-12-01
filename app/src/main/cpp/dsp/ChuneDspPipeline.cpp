@@ -91,11 +91,13 @@ void ChuneDspPipeline::setPreset(PresetId presetId) {
     customHumanize_.store(-1.0f, std::memory_order_relaxed);
     customFlexTune_.store(-1.0f, std::memory_order_relaxed);
     customNoteStabilizerMs_.store(-1.0f, std::memory_order_relaxed);
+    customNoteTransitionMs_.store(-1.0f, std::memory_order_relaxed);
     customVibratoCents_.store(-1.0f, std::memory_order_relaxed);
     customTransposeSt_.store(0.0f, std::memory_order_relaxed);
     customFormantSt_.store(-99.0f, std::memory_order_relaxed);
     customReverb_.store(-1.0f, std::memory_order_relaxed);
     customHarmony_.store(-1.0f, std::memory_order_relaxed);
+    customHarmonyVoicing_.store(0, std::memory_order_relaxed);
     customSubOctave_.store(-1.0f, std::memory_order_relaxed);
     customDoubler_.store(-1.0f, std::memory_order_relaxed);
     customDelay_.store(-1.0f, std::memory_order_relaxed);
@@ -135,6 +137,10 @@ void ChuneDspPipeline::setNoteStabilizerMs(float stabMs) {
     customNoteStabilizerMs_.store(clampf(stabMs, 0.0f, 140.0f), std::memory_order_release);
 }
 
+void ChuneDspPipeline::setNoteTransitionMs(float transitionMs) {
+    customNoteTransitionMs_.store(clampf(transitionMs, 0.0f, 250.0f), std::memory_order_release);
+}
+
 void ChuneDspPipeline::setSustainedVibratoCents(float cents) {
     customVibratoCents_.store(clampf(cents, 0.0f, 35.0f), std::memory_order_release);
 }
@@ -153,6 +159,10 @@ void ChuneDspPipeline::setReverbMix(float reverb01) {
 
 void ChuneDspPipeline::setHarmonyMix(float harmony01) {
     customHarmony_.store(clampf(harmony01, 0.0f, 0.65f), std::memory_order_release);
+}
+
+void ChuneDspPipeline::setHarmonyVoicingMode(int32_t voicingOrdinal) {
+    customHarmonyVoicing_.store(std::clamp(voicingOrdinal, 0, 3), std::memory_order_release);
 }
 
 void ChuneDspPipeline::setSubOctaveMix(float sub01) {
@@ -216,6 +226,7 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
         scaleQuantizer_.setCorrectionAmount(preset.correctionAmount);
         scaleQuantizer_.setFlexTune(0.0f);
         scaleQuantizer_.setNoteStabilizerMs(0.0f);
+        scaleQuantizer_.setNoteTransitionMs(0.0f);
         scaleQuantizer_.setTransposeSemitones(0.0f);
         // Subtle natural delayed-onset vibrato on expressive melodic presets
         const float vibCents = (presetId == PresetId::RnBMelodic) ? 9.5f
@@ -224,6 +235,7 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
         scaleQuantizer_.setSustainedVibratoCents(vibCents);
         pitchCorrector_.setFormantShiftSemitones(preset.formantSemitones);
         vocalFx_.applyPresetParameters(preset);
+        vocalFx_.setHarmonyVoicingMode(HarmonyVoicingMode::Diatonic3rdAnd4th);
         vocalFx_.setDelayBpm(detectedBpm_.load(std::memory_order_relaxed));
     }
 
@@ -256,6 +268,9 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
     const float stb = customNoteStabilizerMs_.load(std::memory_order_relaxed);
     if (stb >= 0.0f) scaleQuantizer_.setNoteStabilizerMs(stb);
 
+    const float trn = customNoteTransitionMs_.load(std::memory_order_relaxed);
+    if (trn >= 0.0f) scaleQuantizer_.setNoteTransitionMs(trn);
+
     const float vib = customVibratoCents_.load(std::memory_order_relaxed);
     if (vib >= 0.0f) scaleQuantizer_.setSustainedVibratoCents(vib);
 
@@ -269,6 +284,8 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
 
     const float harm = customHarmony_.load(std::memory_order_relaxed);
     if (harm >= 0.0f) vocalFx_.setHarmonyMixOverride(harm);
+    vocalFx_.setHarmonyVoicingMode(
+        static_cast<HarmonyVoicingMode>(std::clamp(customHarmonyVoicing_.load(std::memory_order_relaxed), 0, 3)));
 
     const float sub = customSubOctave_.load(std::memory_order_relaxed);
     if (sub >= 0.0f) vocalFx_.setSubOctaveMixOverride(sub);
@@ -587,6 +604,7 @@ void ChuneDspPipeline::processFullDuplex(
         telVoiced_.store(lastEst.voiced, std::memory_order_relaxed);
         if (lastEst.voiced) {
             telTargetMidi_.store(lastQuant.targetMidi, std::memory_order_relaxed);
+            telSmoothedTargetMidi_.store(lastQuant.smoothedTargetMidi, std::memory_order_relaxed);
             telCentsError_.store(lastQuant.centsError, std::memory_order_relaxed);
             telNoteClass_.store(lastQuant.targetNoteClass, std::memory_order_relaxed);
             telOctave_.store(lastQuant.targetOctave, std::memory_order_relaxed);
@@ -819,6 +837,7 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     offlineQuantizer.setCorrectionAmount(preset.correctionAmount);
     if (params.flexTune >= 0.0f) offlineQuantizer.setFlexTune(params.flexTune);
     if (params.noteStabilizerMs >= 0.0f) offlineQuantizer.setNoteStabilizerMs(params.noteStabilizerMs);
+    if (params.noteTransitionMs >= 0.0f) offlineQuantizer.setNoteTransitionMs(params.noteTransitionMs);
     offlineQuantizer.setTransposeSemitones(params.transposeSemitones);
     const float defaultVibCents = (params.presetId == PresetId::RnBMelodic) ? 9.5f
                                 : (params.presetId == PresetId::LushHarmony) ? 7.0f
@@ -833,6 +852,8 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     offlineFx.setDelayBpm(params.bpm);
     if (params.reverbMix >= 0.0f) offlineFx.setReverbMixOverride(params.reverbMix);
     if (params.harmonyMix >= 0.0f) offlineFx.setHarmonyMixOverride(params.harmonyMix);
+    offlineFx.setHarmonyVoicingMode(
+        static_cast<HarmonyVoicingMode>(std::clamp(params.harmonyVoicingMode, 0, 3)));
     if (params.subOctaveMix >= 0.0f) offlineFx.setSubOctaveMixOverride(params.subOctaveMix);
     if (params.doublerMix >= 0.0f) offlineFx.setDoublerMixOverride(params.doublerMix);
     if (params.delayMix >= 0.0f) offlineFx.setDelayMixOverride(params.delayMix);
@@ -1039,6 +1060,7 @@ LiveTelemetrySnapshot ChuneDspPipeline::getTelemetry() const {
     LiveTelemetrySnapshot snap{};
     snap.detectedHz = telDetectedHz_.load(std::memory_order_relaxed);
     snap.targetMidi = telTargetMidi_.load(std::memory_order_relaxed);
+    snap.smoothedTargetMidi = telSmoothedTargetMidi_.load(std::memory_order_relaxed);
     snap.centsError = telCentsError_.load(std::memory_order_relaxed);
     snap.pitchConfidence = telConfidence_.load(std::memory_order_relaxed);
     snap.isVoiced = telVoiced_.load(std::memory_order_relaxed);

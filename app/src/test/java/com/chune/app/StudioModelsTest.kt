@@ -443,4 +443,69 @@ class StudioModelsTest {
         assertEquals(0.42f, decodedMeta.doublerMix, 0.005f)
         assertEquals(0.26f, decodedMeta.delayMix, 0.005f)
     }
+
+    @Test
+    fun `v4_2 expanded 12 genre scales, note transition glide and harmony voicing modes round-trip`() {
+        assertEquals(12, MusicalScale.entries.size)
+        assertEquals(MusicalScale.DORIAN, MusicalScale.fromOrdinal(8))
+        assertEquals(MusicalScale.MIXOLYDIAN, MusicalScale.fromOrdinal(9))
+        assertEquals(MusicalScale.MELODIC_MINOR, MusicalScale.fromOrdinal(10))
+        assertEquals(MusicalScale.PHRYGIAN_DOMINANT, MusicalScale.fromOrdinal(11))
+
+        assertEquals(4, com.chune.app.model.HarmonyVoicingUi.entries.size)
+        assertEquals(
+            com.chune.app.model.HarmonyVoicingUi.POWER_3RD_5TH,
+            com.chune.app.model.HarmonyVoicingUi.fromOrdinal(1)
+        )
+        assertEquals(
+            com.chune.app.model.HarmonyVoicingUi.OCTAVE_SHIMMER,
+            com.chune.app.model.HarmonyVoicingUi.fromOrdinal(3)
+        )
+
+        val v42Preset = CustomUserPreset(
+            id = "usr_pro_v42",
+            name = "Afrobeats Power Glide",
+            basePresetOrdinal = 2,
+            retuneSpeedMs = 6.0f,
+            reverbMix = 0.25f,
+            harmonyMix = 0.38f,
+            formantSemitones = -0.4f,
+            humanize = 0.18f,
+            flexTune = 0.30f,
+            noteStabilizerMs = 35.0f,
+            noteTransitionMs = 82.5f,
+            vibratoDepthCents = 11.0f,
+            transposeSemitones = 0.0f,
+            harmonyVoicingMode = 1,
+            subOctaveMix = 0.12f,
+            doublerMix = 0.24f,
+            delayMix = 0.16f
+        )
+        val decodedPreset = StudioPreferencesStore.parseCustomPresets(
+            StudioPreferencesStore.encodeCustomPresets(listOf(v42Preset))
+        ).single()
+        assertEquals(82.5f, decodedPreset.noteTransitionMs, 0.05f)
+        assertEquals(1, decodedPreset.harmonyVoicingMode)
+
+        // Verify backward compatibility with 15-field v4.1 encoded custom preset lines!
+        val legacy15FieldLine = "usr_v41\tLegacy Chain\t1\t12.000\t0.2000\t0.1500\t0.000\t0.2200\t0.1000\t20.000\t0.000\t0.000\t0.0000\t0.1400\t0.0800"
+        val parsedLegacy = StudioPreferencesStore.parseCustomPresets(legacy15FieldLine).single()
+        assertEquals(0.0f, parsedLegacy.noteTransitionMs, 0.001f)
+        assertEquals(0, parsedLegacy.harmonyVoicingMode)
+
+        val metaSnap = TakeMetadataSnapshot(
+            presetOrdinal = 2,
+            backingStartFrame = 48000.0,
+            rootKeyPitchClass = 5,
+            scaleOrdinal = 9, // Mixolydian
+            retuneSpeedMs = 6.0f,
+            noteTransitionMs = 82.5f,
+            harmonyMix = 0.38f,
+            harmonyVoicingMode = 2
+        )
+        val decodedMeta = TakeMetadataCodec.decodeJson(TakeMetadataCodec.encodeJson(metaSnap))
+        assertEquals(9, decodedMeta.scaleOrdinal)
+        assertEquals(82.5f, decodedMeta.noteTransitionMs, 0.05f)
+        assertEquals(2, decodedMeta.harmonyVoicingMode)
+    }
 }

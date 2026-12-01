@@ -181,11 +181,37 @@ void VocalEffectsChain::processMonoToStereo(
     const float periodSamples = sampleRate_ / std::max(midiToHz(targetMidi, a4ReferenceHz), 65.0f);
     const bool useHarmony = (harmonyMix_ > 0.008f) && (numFrames <= static_cast<int32_t>(harmHighScratch_.size()));
     if (useHarmony) {
-        const float ratioUp3rd = computeDiatonicIntervalRatio(targetMidi, +2, rootKey, scale, customNoteMask);
-        const float ratioDown4th = computeDiatonicIntervalRatio(targetMidi, -2, rootKey, scale, customNoteMask);
+        float ratioVoiceA = 1.0f;
+        float ratioVoiceB = 1.0f;
+        switch (harmonyVoicingMode_) {
+            case HarmonyVoicingMode::Diatonic3rdAnd4th:
+                ratioVoiceA = computeDiatonicIntervalRatio(targetMidi, +2, rootKey, scale, customNoteMask);
+                ratioVoiceB = computeDiatonicIntervalRatio(targetMidi, -2, rootKey, scale, customNoteMask);
+                harmonyHighShifter_.setFormantShiftSemitones(-1.2f);
+                harmonyLowShifter_.setFormantShiftSemitones(1.0f);
+                break;
+            case HarmonyVoicingMode::Power3rdAnd5th:
+                ratioVoiceA = computeDiatonicIntervalRatio(targetMidi, +2, rootKey, scale, customNoteMask);
+                ratioVoiceB = computeDiatonicIntervalRatio(targetMidi, +4, rootKey, scale, customNoteMask);
+                harmonyHighShifter_.setFormantShiftSemitones(-1.2f);
+                harmonyLowShifter_.setFormantShiftSemitones(-1.8f); // Keep +5th warm & natural (anti-chipmunk)
+                break;
+            case HarmonyVoicingMode::FifthAnd4th:
+                ratioVoiceA = computeDiatonicIntervalRatio(targetMidi, +4, rootKey, scale, customNoteMask);
+                ratioVoiceB = computeDiatonicIntervalRatio(targetMidi, -2, rootKey, scale, customNoteMask);
+                harmonyHighShifter_.setFormantShiftSemitones(-1.8f);
+                harmonyLowShifter_.setFormantShiftSemitones(1.0f);
+                break;
+            case HarmonyVoicingMode::OctaveShimmer:
+                ratioVoiceA = 2.0f;  // +12 st upper octave shimmer
+                ratioVoiceB = 0.5f;  // -12 st lower octave body
+                harmonyHighShifter_.setFormantShiftSemitones(-2.6f); // Silky vocal shimmer without harshness
+                harmonyLowShifter_.setFormantShiftSemitones(-1.6f);
+                break;
+        }
 
-        harmonyHighShifter_.processBlock(monoIn, harmHighScratch_.data(), numFrames, ratioUp3rd, periodSamples, voiced);
-        harmonyLowShifter_.processBlock(monoIn, harmLowScratch_.data(), numFrames, ratioDown4th, periodSamples, voiced);
+        harmonyHighShifter_.processBlock(monoIn, harmHighScratch_.data(), numFrames, ratioVoiceA, periodSamples, voiced);
+        harmonyLowShifter_.processBlock(monoIn, harmLowScratch_.data(), numFrames, ratioVoiceB, periodSamples, voiced);
     }
 
     const bool useSubOctave = (subOctaveMix_ > 0.008f) && (numFrames <= static_cast<int32_t>(subOctaveScratch_.size()));

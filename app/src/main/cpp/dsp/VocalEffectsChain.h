@@ -11,12 +11,19 @@
 
 namespace chune::dsp {
 
+enum class HarmonyVoicingMode : int32_t {
+    Diatonic3rdAnd4th = 0, // Classic Choir Stack: +3rd (+2 steps) Left / -4th (-2 steps) Right
+    Power3rdAnd5th    = 1, // Modern Pop/R&B Triad: +3rd (+2 steps) Left / +5th (+4 steps) Right
+    FifthAnd4th       = 2, // Open Gospel / Stadium Fifths: +5th (+4 steps) Left / -4th (-2 steps) Right
+    OctaveShimmer     = 3  // Cyber / Hyperpop Octave Stack: +12st Shimmer Left / -12st Warmth Right
+};
+
 /**
- * VocalEffectsChain v2.0
+ * VocalEffectsChain v4.2
  * Studio vocal polish & creative spatial processor:
  *   1. Warmth Low-Shelf (220 Hz) + Studio Presence Air High-Shelf (6.5 kHz)
  *   2. Smooth Optical-Style Vocal Compressor
- *   3. Scale-Locked Stereo Diatonic Vocal Harmonizer (+3rd Left / -4th Right)
+ *   3. Scale-Locked Stereo Diatonic Vocal Harmonizer (4 Selectable Voicing Modes)
  *   4. Modulated Stereo Micro-Pitch Doubler
  *   5. Vocal-Ducked Tempo-Synced Stereo Ping-Pong Delay (stays crystal-clear during lyrics, blooms in gaps!)
  *   6. Tuned Stereo Plate Reverb
@@ -29,6 +36,8 @@ public:
     void applyPresetParameters(const VocalPreset& preset);
     void setReverbMixOverride(float reverbMix01);
     void setHarmonyMixOverride(float harmonyMix01);
+    void setHarmonyVoicingMode(HarmonyVoicingMode mode) { harmonyVoicingMode_ = mode; }
+    HarmonyVoicingMode getHarmonyVoicingMode() const { return harmonyVoicingMode_; }
     void setSubOctaveMixOverride(float subMix01);
     void setDoublerMixOverride(float doublerMix01);
     void setDelayMixOverride(float delayMix01);
@@ -123,8 +132,9 @@ private:
     float compAttack_ = 0.0f;
     float compRelease_ = 0.0f;
 
-    // v2.0 Diatonic Scale-Locked Dual Harmony Voices (+3rd & -4th) + v2.1 Sub-Octave (-12st)
+    // v2.0 Diatonic Scale-Locked Dual Harmony Voices (+ v4.2 4-Mode Voicing Selector) + v2.1 Sub-Octave (-12st)
     float harmonyMix_ = 0.0f;
+    HarmonyVoicingMode harmonyVoicingMode_ = HarmonyVoicingMode::Diatonic3rdAnd4th;
     float subOctaveMix_ = 0.0f;
     PitchCorrectorPsola harmonyHighShifter_;
     PitchCorrectorPsola harmonyLowShifter_;

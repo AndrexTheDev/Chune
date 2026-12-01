@@ -32,6 +32,18 @@ constexpr uint16_t getScaleBitmask(ScaleType scale) {
         case ScaleType::TrapPhrygian:
             // 0, 1, 3, 5, 7, 8, 10 (Dark Trap / Drill signature minor-b2 scale)
             return (1 << 0) | (1 << 1) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 10);
+        case ScaleType::Dorian:
+            // 0, 2, 3, 5, 7, 9, 10 (R&B / Neo-Soul / Funk / House minor-natural-6th)
+            return (1 << 0) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 10);
+        case ScaleType::Mixolydian:
+            // 0, 2, 4, 5, 7, 9, 10 (Afrobeats / Gospel / Pop-Rock dominant-b7)
+            return (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 10);
+        case ScaleType::MelodicMinor:
+            // 0, 2, 3, 5, 7, 9, 11 (Jazz / Contemporary R&B ascending minor)
+            return (1 << 0) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11);
+        case ScaleType::PhrygianDom:
+            // 0, 1, 4, 5, 7, 8, 10 (Hijaz / Flamenco / Reggaeton / Drill exotic major-3rd b2)
+            return (1 << 0) | (1 << 1) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 10);
     }
     return 0b111111111111;
 }
@@ -84,6 +96,7 @@ void ScaleQuantizer::prepare(float controlUpdateRateHz) {
 void ScaleQuantizer::reset() {
     hasLockedNote_ = false;
     lockedTargetMidi_ = 60.0f;
+    glidedTargetMidi_ = 60.0f;
     pendingCandidateMidi_ = 60.0f;
     pendingCandidateFrames_ = 0;
     smoothedShiftSemitones_ = 0.0f;
@@ -164,6 +177,7 @@ QuantizedPitchResult ScaleQuantizer::update(float detectedHz, bool voiced, float
 
     if (!hasLockedNote_) {
         lockedTargetMidi_ = candidateTarget;
+        glidedTargetMidi_ = candidateTarget;
         pendingCandidateMidi_ = candidateTarget;
         pendingCandidateFrames_ = 0;
         hasLockedNote_ = true;
@@ -194,8 +208,18 @@ QuantizedPitchResult ScaleQuantizer::update(float detectedHz, bool voiced, float
         sustainedFramesOnNote_++;
     }
 
-    const float rawErrorSemitones = lockedTargetMidi_ - detectedMidi;
-    const float absErrCents = std::fabs(rawErrorSemitones) * 100.0f;
+    // v4.2 Waves Tune Real-Time Benchmark: Note Transition Glide (`noteTransitionMs_`)
+    // Smooths step transitions between distinct scale notes (portamento) while keeping held notes rock-solid!
+    if (noteTransitionMs_ <= 0.5f) {
+        glidedTargetMidi_ = lockedTargetMidi_;
+    } else {
+        const float transAlpha = calcOnePoleCoeff(noteTransitionMs_ * 0.333f, updateRateHz_);
+        glidedTargetMidi_ = transAlpha * glidedTargetMidi_ + (1.0f - transAlpha) * lockedTargetMidi_;
+    }
+
+    const float rawErrorSemitones = glidedTargetMidi_ - detectedMidi;
+    const float discreteErrorSemitones = lockedTargetMidi_ - detectedMidi;
+    const float absErrCents = std::fabs(discreteErrorSemitones) * 100.0f;
 
     // v4.0 Antares-style Flex-Tune: expressive pitch window that tightens notes settled near
     // a scale degree while allowing intentional wide vocal scoops, bends, and expressive glides!
@@ -251,7 +275,7 @@ QuantizedPitchResult ScaleQuantizer::update(float detectedHz, bool voiced, float
     out.pitchRatio = semitonesToRatio(smoothedShiftSemitones_);
     out.centsError = (detectedMidi - lockedTargetMidi_) * 100.0f; // negative = flat, positive = sharp
     out.targetNoteClass = ((midiInt % 12) + 12) % 12;
-    out.targetOctave = (midiInt / 12) - 1;
+    out.targetOctave = static_cast<int32_t>(std::floor(static_cast<float>(midiInt) / 12.0f)) - 1;
     return out;
 }
 

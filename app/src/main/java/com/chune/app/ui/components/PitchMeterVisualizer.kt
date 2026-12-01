@@ -48,6 +48,7 @@ fun PitchMeterVisualizer(
     telemetry: LivePitchTelemetry,
     pitchHistoryMidi: List<Float>,
     targetHistoryMidi: List<Float> = emptyList(),
+    smoothedHistoryMidi: List<Float> = emptyList(),
     bypassAutoTune: Boolean,
     isProMode: Boolean = true,
     modifier: Modifier = Modifier
@@ -279,9 +280,35 @@ fun PitchMeterVisualizer(
 
                         drawPath(
                             path = targetPath,
-                            color = ChuneNeonGreen.copy(alpha = 0.88f),
-                            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                            color = ChuneNeonGreen.copy(alpha = if (isProMode) 0.42f else 0.88f),
+                            style = Stroke(width = if (isProMode) 1.5.dp.toPx() else 2.4.dp.toPx(), cap = StrokeCap.Round)
                         )
+
+                        // 1b. Pro Studio Output Trajectory (Retune Speed + Transition Glide + Vibrato Curve)
+                        if (isProMode && smoothedHistoryMidi.size == pitchHistoryMidi.size) {
+                            val smoothedPath = Path()
+                            var smoothedStarted = false
+                            smoothedHistoryMidi.forEachIndexed { idx, sMidi ->
+                                val x = (idx.toFloat() / (count - 1).toFloat()) * size.width
+                                if (sMidi > 20f) {
+                                    val norm = ((sMidi - centerMidi) / spanSemitones).coerceIn(-1f, 1f)
+                                    val y = midY - norm * halfSpanPx
+                                    if (!smoothedStarted) {
+                                        smoothedPath.moveTo(x, y)
+                                        smoothedStarted = true
+                                    } else {
+                                        smoothedPath.lineTo(x, y)
+                                    }
+                                } else {
+                                    smoothedStarted = false
+                                }
+                            }
+                            drawPath(
+                                path = smoothedPath,
+                                color = ChuneNeonGreen,
+                                style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
                     }
 
                     // 2. Raw Sung Input Pitch Curve (Cyber Yellow -> Neon Green depending on bypass)

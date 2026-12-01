@@ -174,6 +174,14 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetNoteStabilizerMs(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetNoteTransitionMs(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat transitionMs) {
+    getOrCreateEngine()->dsp().setNoteTransitionMs(transitionMs);
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSetSustainedVibratoCents(
     JNIEnv* /*env*/,
     jobject /*thiz*/,
@@ -211,6 +219,14 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetHarmonyMix(
     jobject /*thiz*/,
     jfloat harmony01) {
     getOrCreateEngine()->dsp().setHarmonyMix(harmony01);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetHarmonyVoicingMode(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jint voicingOrdinal) {
+    getOrCreateEngine()->dsp().setHarmonyVoicingMode(static_cast<int32_t>(voicingOrdinal));
 }
 
 JNIEXPORT void JNICALL
@@ -453,10 +469,12 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     jfloat humanize,
     jfloat flexTune,
     jfloat noteStabilizerMs,
+    jfloat noteTransitionMs,
     jfloat vibratoDepthCents,
     jfloat transposeSemitones,
     jfloat formantSemitones,
     jfloat harmonyMix,
+    jint harmonyVoicingMode,
     jfloat reverbMix,
     jfloat subOctaveMix,
     jfloat doublerMix,
@@ -492,10 +510,12 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     params.humanize = humanize;
     params.flexTune = flexTune;
     params.noteStabilizerMs = noteStabilizerMs;
+    params.noteTransitionMs = noteTransitionMs;
     params.vibratoDepthCents = vibratoDepthCents;
     params.transposeSemitones = transposeSemitones;
     params.formantSemitones = formantSemitones;
     params.harmonyMix = harmonyMix;
+    params.harmonyVoicingMode = static_cast<int32_t>(harmonyVoicingMode);
     params.reverbMix = reverbMix;
     params.subOctaveMix = subOctaveMix;
     params.doublerMix = doublerMix;
@@ -589,13 +609,13 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     jobject /*thiz*/,
     jfloatArray outArray) {
 
-    if (outArray == nullptr || env->GetArrayLength(outArray) < 32) return;
+    if (outArray == nullptr || env->GetArrayLength(outArray) < 33) return;
 
     auto* engine = getOrCreateEngine();
     engine->pollHardwareDiagnostics();
     const auto snap = engine->dsp().getTelemetry();
 
-    jfloat packed[32];
+    jfloat packed[33];
     packed[0] = snap.detectedHz;
     packed[1] = snap.targetMidi;
     packed[2] = snap.centsError;
@@ -628,8 +648,9 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     packed[29] = engine->dsp().isInstrumentalLooping() ? 1.0f : 0.0f;
     packed[30] = static_cast<jfloat>(engine->dsp().getEffectivePitchClassMask());
     packed[31] = engine->dsp().hasValidCalibrationResult() ? 1.0f : 0.0f;
+    packed[32] = snap.smoothedTargetMidi;
 
-    env->SetFloatArrayRegion(outArray, 0, 32, packed);
+    env->SetFloatArrayRegion(outArray, 0, 33, packed);
 }
 
 } // extern "C"
