@@ -158,6 +158,38 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetHumanize(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetFlexTune(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat flex01) {
+    getOrCreateEngine()->dsp().setFlexTune(flex01);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetNoteStabilizerMs(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat stabMs) {
+    getOrCreateEngine()->dsp().setNoteStabilizerMs(stabMs);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetSustainedVibratoCents(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat cents) {
+    getOrCreateEngine()->dsp().setSustainedVibratoCents(cents);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetTransposeSemitones(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat semitones) {
+    getOrCreateEngine()->dsp().setTransposeSemitones(semitones);
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSetFormantSemitones(
     JNIEnv* /*env*/,
     jobject /*thiz*/,
@@ -179,6 +211,46 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetHarmonyMix(
     jobject /*thiz*/,
     jfloat harmony01) {
     getOrCreateEngine()->dsp().setHarmonyMix(harmony01);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetSubOctaveMix(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat sub01) {
+    getOrCreateEngine()->dsp().setSubOctaveMix(sub01);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetDoublerMix(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat doubler01) {
+    getOrCreateEngine()->dsp().setDoublerMix(doubler01);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetDelayMix(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat delay01) {
+    getOrCreateEngine()->dsp().setDelayMix(delay01);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetDeEsserStrength(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat strength01) {
+    getOrCreateEngine()->dsp().setDeEsserStrength(strength01);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetNoiseGateThresholdDb(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat thresholdDb) {
+    getOrCreateEngine()->dsp().setNoiseGateThresholdDb(thresholdDb);
 }
 
 JNIEXPORT void JNICALL
@@ -426,6 +498,44 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     params.outputBitsPerSample = static_cast<int16_t>(bitsPerSample);
 
     return engine->dsp().renderNonDestructiveTake(dryStr, outStr, params) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeExtractVocalMidiNotes(
+    JNIEnv* env,
+    jobject /*thiz*/,
+    jstring dryStemPath,
+    jint rootKey,
+    jint scaleOrdinal,
+    jint customNoteMask,
+    jfloat a4ReferenceHz) {
+
+    if (!dryStemPath) return env->NewIntArray(0);
+    const char* rawDry = env->GetStringUTFChars(dryStemPath, nullptr);
+    if (!rawDry) return env->NewIntArray(0);
+    std::string dryStr(rawDry);
+    env->ReleaseStringUTFChars(dryStemPath, rawDry);
+
+    const auto notes = chune::dsp::ChuneDspPipeline::extractVocalMidiNotes(
+        dryStr,
+        rootKey,
+        static_cast<chune::dsp::ScaleType>(scaleOrdinal),
+        static_cast<uint16_t>(customNoteMask & 0x0FFF),
+        a4ReferenceHz);
+
+    const jsize flatLen = static_cast<jsize>(notes.size() * 4);
+    jintArray result = env->NewIntArray(flatLen);
+    if (!result || flatLen == 0) return result;
+
+    std::vector<jint> flat(static_cast<size_t>(flatLen));
+    for (size_t i = 0; i < notes.size(); ++i) {
+        flat[i * 4 + 0] = notes[i].midiNote;
+        flat[i * 4 + 1] = notes[i].velocity;
+        flat[i * 4 + 2] = notes[i].startMs;
+        flat[i * 4 + 3] = notes[i].durationMs;
+    }
+    env->SetIntArrayRegion(result, 0, flatLen, flat.data());
+    return result;
 }
 
 /**

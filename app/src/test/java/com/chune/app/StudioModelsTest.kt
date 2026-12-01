@@ -330,4 +330,59 @@ class StudioModelsTest {
         val peak24 = TakeExporter.computePcmPeakNormalized(halfScale24, halfScale24.size, 24, 2)
         assertEquals(0.50f, peak24, 0.001f)
     }
+
+    @Test
+    fun `v4 dual view mode defaults to layperson NORMAL and standard midi file encoder writes valid SMF format 0`() {
+        val defaultSettings = com.chune.app.data.PersistedStudioSettings()
+        assertEquals(com.chune.app.model.StudioViewMode.NORMAL, defaultSettings.viewMode)
+        assertTrue(com.chune.app.model.ExportFormat.entries.contains(com.chune.app.model.ExportFormat.VOCAL_MIDI_MID))
+
+        // Pack 2 vocal MIDI notes as [midiNote, velocity, startMs, durationMs]:
+        // C4 (60) at 0 ms for 500 ms (vel 96) and G4 (67) at 500 ms for 500 ms (vel 108) @ 120 BPM
+        val flatNoteQuads = intArrayOf(
+            60, 96, 0, 500,
+            67, 108, 500, 500
+        )
+        val smf = TakeExporter.buildStandardMidiBytes(
+            flatNoteQuads = flatNoteQuads,
+            bpm = 120f,
+            trackName = "Chune Hook"
+        )
+
+        // Verify "MThd" magic + 6-byte header length + Format 0 + 1 Track + 480 PPQ (0x01E0)
+        assertEquals('M'.code.toByte(), smf[0])
+        assertEquals('T'.code.toByte(), smf[1])
+        assertEquals('h'.code.toByte(), smf[2])
+        assertEquals('d'.code.toByte(), smf[3])
+        assertEquals(6, smf[7].toInt())
+        assertEquals(0, smf[9].toInt())  // Format 0
+        assertEquals(1, smf[11].toInt()) // 1 track
+        assertEquals(0x01, smf[12].toInt() and 0xFF)
+        assertEquals(0xE0, smf[13].toInt() and 0xFF) // 480 PPQ
+
+        // Verify "MTrk" chunk header immediately at byte 14..17
+        assertEquals('M'.code.toByte(), smf[14])
+        assertEquals('T'.code.toByte(), smf[15])
+        assertEquals('r'.code.toByte(), smf[16])
+        assertEquals('k'.code.toByte(), smf[17])
+
+        // Verify End-of-Track Meta Event [0x00, 0xFF, 0x2F, 0x00] at the end of the file
+        val n = smf.size
+        assertEquals(0xFF, smf[n - 3].toInt() and 0xFF)
+        assertEquals(0x2F, smf[n - 2].toInt() and 0xFF)
+        assertEquals(0x00, smf[n - 1].toInt() and 0xFF)
+
+        // Verify Note-On (0x90, 60, 96) and Note-On (0x90, 67, 108) exist inside track payload
+        var foundC4On = false
+        var foundG4On = false
+        for (i in 22 until n - 3) {
+            val b0 = smf[i].toInt() and 0xFF
+            val b1 = smf[i + 1].toInt() and 0xFF
+            val b2 = smf[i + 2].toInt() and 0xFF
+            if (b0 == 0x90 && b1 == 60 && b2 == 96) foundC4On = true
+            if (b0 == 0x90 && b1 == 67 && b2 == 108) foundG4On = true
+        }
+        assertTrue("Expected Note-On event for C4 (MIDI 60, vel 96)", foundC4On)
+        assertTrue("Expected Note-On event for G4 (MIDI 67, vel 108)", foundG4On)
+    }
 }

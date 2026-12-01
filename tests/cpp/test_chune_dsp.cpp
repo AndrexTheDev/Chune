@@ -1373,11 +1373,129 @@ void testUsbChannel2AndSubChunkChirpCalibrationAndQuietRejection() {
                 "Effective round-trip compensation must equal 18.0 ms loopback + 10.0 ms PSOLA lookback = 28.0 ms!");
 }
 
+void testV4ProFlexTuneNoteStabilizerTransposeAndVocalToMidi() {
+    std::cout << "[RUN ] testV4ProFlexTuneNoteStabilizerTransposeAndVocalToMidi..." << std::endl;
+
+    // 1. Antares-style Flex-Tune Expressive Window:
+    //    In A Natural Minor (A4=440 Hz, B4=493.88 Hz -> G#4 is NOT in scale, so 418 Hz = -88 cents below A4):
+    //    With Retune = 0 ms & Flex-Tune = 0.85 (flexWindowCents ~ 33 cents):
+    //    - Settled note near A4 (-12 cents = ~436.96 Hz) snaps tightly onto A4 (ratio > 1.0065)
+    //    - Wide intentional vocal scoop (-88 cents = ~418.2 Hz) relaxes correction so the glide stays expressive!
+    ScaleQuantizer qFlex;
+    qFlex.prepare(750.0f);
+    qFlex.setRootKey(9); // A Natural Minor
+    qFlex.setScaleType(ScaleType::NaturalMinor);
+    qFlex.setRetuneSpeedMs(0.0f);
+    qFlex.setHumanize(0.0f);
+    qFlex.setFlexTune(0.85f);
+
+    const float hzSettledNearA4 = 440.0f * std::pow(2.0f, -12.0f / 1200.0f);
+    const auto resSettled = qFlex.update(hzSettledNearA4, true, 0.98f);
+    EXPECT_NEAR(resSettled.pitchRatio * hzSettledNearA4, 440.0f, 0.25f,
+                "Flex-Tune=0.85 must snap settled notes near scale degree (-12 cents) tightly onto 440.0 Hz");
+
+    qFlex.reset();
+    qFlex.setFlexTune(0.85f);
+    const float hzWideScoop = 440.0f * std::pow(2.0f, -88.0f / 1200.0f); // Wide scoop below A4 (G#4 bypassed in A min)
+    const auto resWideScoop = qFlex.update(hzWideScoop, true, 0.98f);
+    const float fullHardSnapRatio = 440.0f / hzWideScoop; // ~1.0521x
+    EXPECT_TRUE(resWideScoop.pitchRatio < fullHardSnapRatio - 0.025f,
+                "Flex-Tune=0.85 must relax correction during wide vocal scoops (-88 cents) for natural expression");
+
+    // 2. Note Stabilizer (Tolerance Hold):
+    //    Lock onto A4 (440 Hz), then inject a brief 12 ms pitch blip to B4 (493.88 Hz) with Stabilizer = 60 ms.
+    //    Target MIDI must stay anchored at 69 (A4) during the transient blip, then transition once sustained > 60 ms!
+    ScaleQuantizer qStab;
+    qStab.prepare(1000.0f); // 1.0 ms per frame for exact timing verification
+    qStab.setRootKey(9);
+    qStab.setScaleType(ScaleType::NaturalMinor);
+    qStab.setRetuneSpeedMs(0.0f);
+    qStab.setNoteStabilizerMs(60.0f);
+
+    for (int i = 0; i < 15; ++i) {
+        qStab.update(440.0f, true, 0.98f); // Establish A4 (MIDI 69)
+    }
+    QuantizedPitchResult blipRes{};
+    for (int i = 0; i < 12; ++i) { // 12 ms < 60 ms stabilizer threshold
+        blipRes = qStab.update(493.88f, true, 0.98f); // B4 (MIDI 71)
+    }
+    EXPECT_NEAR(blipRes.targetMidi, 69.0f, 0.01f,
+                "Note Stabilizer (60 ms) must reject brief 12 ms vocal consonant/flutter blip to neighbor note");
+
+    QuantizedPitchResult sustainedMoveRes{};
+    for (int i = 0; i < 65; ++i) { // Total > 60 ms sustained at B4
+        sustainedMoveRes = qStab.update(493.88f, true, 0.98f);
+    }
+    EXPECT_NEAR(sustainedMoveRes.targetMidi, 71.0f, 0.01f,
+                "Note Stabilizer (60 ms) must commit to new note B4 (MIDI 71) once held past 60 ms");
+
+    // 3. Pro Transpose (+12 Semitones Octave Up):
+    ScaleQuantizer qTrans;
+    qTrans.prepare(750.0f);
+    qTrans.setRootKey(9);
+    qTrans.setScaleType(ScaleType::NaturalMinor);
+    qTrans.setRetuneSpeedMs(0.0f);
+    qTrans.setTransposeSemitones(12.0f);
+    const auto transRes = qTrans.update(220.0f, true, 0.98f); // Sing A3 (220 Hz) -> Target A4 (440 Hz = 2.0x)
+    EXPECT_NEAR(transRes.pitchRatio, 2.0f, 0.01f,
+                "+12 st Pro Transpose on A3 (220 Hz) must output exact 2.0x octave-up pitch ratio");
+
+    // 4. Vocal-to-MIDI Note Transcription (`ChuneDspPipeline::extractVocalMidiNotes`):
+    //    Synthesize a 1.1s dry vocal WAV with two clear sung notes:
+    //    - 0.05s .. 0.50s: C4 (MIDI 60, 261.63 Hz)
+    //    - 0.58s .. 1.03s: G4 (MIDI 67, 392.00 Hz)
+    const std::string midiDryWav = "/tmp/chune_v40_vocal_to_midi.wav";
+    {
+        constexpr int32_t kSr = 48000;
+        constexpr int32_t kTotalFrames = static_cast<int32_t>(1.10f * kSr);
+        std::vector<float> pcm(kTotalFrames, 0.0f);
+        for (int32_t i = 0; i < kTotalFrames; ++i) {
+            const float sec = static_cast<float>(i) / static_cast<float>(kSr);
+            float f0 = 0.0f;
+            if (sec >= 0.05f && sec <= 0.50f) {
+                f0 = 261.6256f; // C4 (MIDI 60)
+            } else if (sec >= 0.58f && sec <= 1.03f) {
+                f0 = 391.9954f; // G4 (MIDI 67)
+            }
+            if (f0 > 0.0f) {
+                // Rich harmonic vocal-like waveform for high YIN periodicity confidence
+                pcm[i] = 0.42f * std::sin(kTwoPi * f0 * sec)
+                       + 0.21f * std::sin(kTwoPi * 2.0f * f0 * sec)
+                       + 0.11f * std::sin(kTwoPi * 3.0f * f0 * sec);
+            }
+        }
+        EXPECT_TRUE(WavRecorder::writeOfflineWav(midiDryWav, pcm.data(), kTotalFrames, kSr, 1, 16),
+                    "Write synthetic two-note C4->G4 vocal WAV for MIDI transcription");
+    }
+
+    const auto midiEvents = ChuneDspPipeline::extractVocalMidiNotes(
+        midiDryWav,
+        /*rootKey=*/0, // C Major
+        ScaleType::Major,
+        /*customNoteMask=*/0,
+        /*a4ReferenceHz=*/440.0f
+    );
+    std::remove(midiDryWav.c_str());
+
+    EXPECT_TRUE(static_cast<int>(midiEvents.size()) == 2,
+                "Vocal-to-MIDI extractor must segment exactly 2 clean notes (C4 followed by G4)");
+    if (midiEvents.size() >= 2) {
+        EXPECT_TRUE(midiEvents[0].midiNote == 60, "First transcribed MIDI note must be C4 (MIDI 60)");
+        EXPECT_TRUE(midiEvents[1].midiNote == 67, "Second transcribed MIDI note must be G4 (MIDI 67)");
+        EXPECT_TRUE(midiEvents[0].durationMs > 300 && midiEvents[1].durationMs > 300,
+                    "Both transcribed MIDI notes must preserve realistic phrase durations (> 300 ms)");
+        EXPECT_TRUE(midiEvents[1].startMs >= midiEvents[0].startMs + midiEvents[0].durationMs,
+                    "Second MIDI note must start cleanly after first MIDI note ends");
+        EXPECT_TRUE(midiEvents[0].velocity >= 40 && midiEvents[0].velocity <= 127,
+                    "Transcribed MIDI velocity must map dynamically within valid 1..127 MIDI range");
+    }
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v3.1 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v4.0 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -1402,6 +1520,7 @@ int main() {
     testHardwareDirectMonitorKeepsBeatPitchAndRecordingLive();
     testZeroShiftDawVocalStemVsShiftedMasterAndOverdubRender();
     testUsbChannel2AndSubChunkChirpCalibrationAndQuietRejection();
+    testV4ProFlexTuneNoteStabilizerTransposeAndVocalToMidi();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

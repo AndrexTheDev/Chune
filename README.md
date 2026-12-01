@@ -6,7 +6,15 @@ Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and 
 
 ---
 
-## Key Features
+## Key Features (Chune v4.0 — Systematic `NORMAL | PRO` Dual-View Architecture)
+
+### 0. Clean Dual-View Split: **`NORMAL`** (Layperson) vs. **`PRO`** (Vocal Producer & Audio Engineer)
+- **`NORMAL` View (Default — Zero-Jargon 1-Tap Flow):** Built specifically for singers, creators, and laypeople who want studio-grade vocals in 3 seconds without confusing audio engineering numbers (`ms`, `Hz`, `dB`, `cents`). Features a simplified **"IN TUNE • LOCKED"** Pitch Ring, automatic **Smart Auto-Key**, plain-language **10-Style Carousel**, **3 coordinated perceptual macro sliders** (`TUNE EFFECT`: *Natural → Modern → Robotic*; `ECHO & SPACE`: lush Reverb + ducked Echo; `VOICE LEVEL`: `0..150%`), and streamlined 1-tap Video/Audio sharing.
+- **`PRO` View (Full Studio Console & DAW Export):** Instant 1-tap toggle in the top header (`NORMAL | PRO`, persisted via `DataStore`) unlocking **12-Note Custom Scale Surgery**, **Hardware Input/Trim/Chirp Sync Strip**, and a **3-Tab Precision DSP Rack**:
+  1. **`PITCH SURGERY`:** `RETUNE` (`0–120 ms`), Antares-style `FLEX-TUNE` (`0–100%` expressive bend window), `HUMANIZE` (`0–100%`), Slate-style `STABILIZE` (`0–120 ms` anti-flutter note hold), `VIBRATO` (`0–35 ct`), 14-pole LPC `THROAT` formant (`-4..+4 st`), and `TRANSPOSE` (`-12..+12 st`).
+  2. **`SPATIAL & FX`:** Dedicated wet/send faders for `REVERB`, `HARMONY`, `-12 st SUB-OCTAVE`, `STEREO DOUBLER`, `BPM PING-PONG DELAY`, and `VOCAL VOL`.
+  3. **`MIC & DYNAMICS`:** 24-Band Bark AI Denoiser toggle, Split-Band `DE-ESSER` with live `-X.X dB` gain-reduction telemetry, and Hysteresis `NOISE GATE` (`-65..-28 dB`).
+  - Plus **Vocal-to-MIDI (`.mid`) Export** (Standard MIDI File Format 0, `480 PPQ`, BPM tempo meta-event) alongside **24-bit DAW Vocal Stems**, **DAW `.zip` Stem Bundles**, **Non-Destructive Post-Take Re-Tuning**, **Dry/Wet A/B Audition**, and **Sample-Accurate Ad-Lib Overdubbing**.
 
 ### 1. Instant Zero-Friction & Non-Destructive Studio Flow
 - **Open & Sing Immediately:** Launches directly onto the live studio screen with automatic real-time monitoring (**`LIVE` Ear-Monitor** vs. **`DIRECT` Hardware Interface Monitor** mode that mutes software vocal ear-loop comb-filtering while keeping Beat + Pitch + Recording 100% live!), optional **4-Beat BPM Studio Count-In (`4B`)**, interactive **Tap-Tempo / Manual BPM Sync (`65–190 BPM`)**, **Concert Pitch Reference (`A4 = 432 / 440 / 444 Hz`)**, live **Throat / Formant (`-4.0..+4.0 st`)** sculpting and **Lead Vocal Mix (`0..150%`)** fader (with tap-to-reset labels across all 5 macro sliders), persistent Jetpack `DataStore` settings (including **Vocal Mix**, **Mic Preamp Trim**, user-saved **Custom Presets**, and per-device **Acoustic Chirp Latency Calibration**), a 1-tap collapsible **Lyrics Pad**, and an Android 14/15 `microphone|mediaPlayback` Foreground Service for uninterrupted recording.
@@ -19,10 +27,10 @@ Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and 
 - **Universal Phone Mic Conditioner v2 (`UniversalMicConditioner` + `BarkSpectralDenoiser`):** Normalizes raw microphone differences across Android OEMs automatically using a DC blocker, 85 Hz plosive/rumble Butterworth HPF, **Split-Band Dynamic Vocal De-Esser** (`> 4.8 kHz`, clamping harsh MEMS *"S/Sh"* spikes while keeping open vowels airy), **24-Bark Singing-Safe Spectral Denoiser**, hysteresis noise gate, and adaptive vocal RMS auto-leveler (`-18 dBFS` studio target).
 - **Mandatory Acoustic Feedback Guard:** When singing into the **Built-in Phone Microphone**, Chune requires **Headphones** to prevent speaker-to-microphone feedback loops. A clear status card guides the user and unlocks live monitoring **automatically in <100 ms** the moment headphones are plugged in.
 
-### 3. Real-Time C++17 Auto-Tune DSP Engine v3.1 (`libchune_audio.so`)
-- **Sub-12 ms Low-Latency Oboe + ADPF Pipeline:** Exclusive-mode AAudio full-duplex callback with Android Dynamic Performance Framework (`setPerformanceHintEnabled(true)`), `oboe::LatencyTuner`, zero heap allocations (`~3.17%` single-core CPU @ 48 kHz!), and 16 KB ELF page alignment (Android 15/16 ready).
-- **FFT-Accelerated Probabilistic `pYIN` Pitch Tracker + Dual-Trace Pitch Staircase Visualizer:** Radix-2 Wiener-Khinchin cross-correlation (`FastFft` + ARM NEON) with multi-candidate Beta-prior valley scoring, rendered live as a dual-trace **Neon-Green Snapped Target Staircase + Cyber-Yellow Sung Pitch Curve**.
-- **Smart Auto-Key, Concert Pitch (`432/440/444 Hz`), Tap-BPM, Persistent Custom 12-Note Bypass & Natural Vibrato:** Real-time Krumhansl-Schmuckler chroma key detection + 12 root keys (`C`–`B`), 8 scales (*Chromatic, Major, Minor, Harmonic Minor, Major/Minor Pentatonic, Blues, Dark Trap Phrygian*), selectable `432 / 440 / 444 Hz` concert pitch tuning, **persistent long-press per-semitone Note Bypass** (`uint16_t` 12-bit pitch-class mask), 18-cent hysteresis, and delayed-onset `5.6 Hz` sustained vibrato.
+### 3. Real-Time C++17 Auto-Tune DSP Engine v4.0 (`libchune_audio.so`)
+- **Sub-12 ms Low-Latency Oboe + ADPF Pipeline:** Exclusive-mode AAudio full-duplex callback with Android Dynamic Performance Framework (`setPerformanceHintEnabled(true)`), `oboe::LatencyTuner`, zero heap allocations (`~3.24%` single-core CPU @ 48 kHz!), and 16 KB ELF page alignment (Android 15/16 ready).
+- **FFT-Accelerated Probabilistic `pYIN` Pitch Tracker + Dual-Trace Pitch Staircase Visualizer + Vocal-to-MIDI Extractor:** Radix-2 Wiener-Khinchin cross-correlation (`FastFft` + ARM NEON) with multi-candidate Beta-prior valley scoring, rendered live as a dual-trace **Neon-Green Snapped Target Staircase + Cyber-Yellow Sung Pitch Curve** — plus offline `extractVocalMidiNotes` melody transcription to Standard `.mid` files.
+- **Smart Auto-Key, Flex-Tune, Note Stabilizer, Transpose, Concert Pitch (`432/440/444 Hz`), Tap-BPM & Custom 12-Note Bypass:** Real-time Krumhansl-Schmuckler chroma key detection + 12 root keys (`C`–`B`), 8 scales (*Chromatic, Major, Minor, Harmonic Minor, Major/Minor Pentatonic, Blues, Dark Trap Phrygian*), Antares-style `Flex-Tune` expressive window, Slate-style `Note Stabilizer` anti-flutter hold (`0–120 ms`), `-12..+12 st` pitch `Transpose`, selectable `432 / 440 / 444 Hz` concert pitch tuning, **persistent long-press per-semitone Note Bypass** (`uint16_t` 12-bit pitch-class mask), 18-cent hysteresis, and delayed-onset `5.6 Hz` sustained vibrato.
 - **GCI Epoch TD-PSOLA + 14-Pole LPC Throat/Formant Sculpting:** Glottal Closure Instant phase-locked overlap-add paired with 14-pole Levinson-Durbin Linear Predictive Coding vocal-tract envelope synthesis (`-4.0..+4.0 st` live Throat slider + saved per Custom Preset & Take) — keeping harmonies, deep Trap throat shifts, and Hyperpop vocal lifts clean and natural.
 
 ### 4. Built-In Genre Main Presets (10 Studio Presets + Custom User Presets)
@@ -45,8 +53,9 @@ Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and 
 Chune/
 ├── .github/workflows/android-ci.yml   # GitHub Actions CI: C++ ASan tests + Lint + Unit Tests + Debug/Release APKs
 ├── docs/
-│   ├── RESEARCH_AND_ARCHITECTURE.md   # Deep-dive Android audio & DSP engineering specification (v1.0)
-│   └── IMPROVEMENT_ROADMAP_V2.md      # Systematic research & detailed engineering roadmap for Chune v2.0
+│   ├── RESEARCH_AND_ARCHITECTURE.md           # Deep-dive Android audio & DSP engineering specification (v1.0)
+│   ├── IMPROVEMENT_ROADMAP_V2.md              # Systematic research & detailed engineering roadmap for Chune v2.0
+│   └── RESEARCH_BEST_AUTOTUNE_DUAL_VIEW_V4_0.md # Benchmark & systematic NORMAL | PRO Dual-View architecture (v4.0)
 ├── ROADMAP.md                         # v1.0 project roadmap & completed milestone tracker
 ├── scripts/
 │   ├── run_dsp_tests.sh               # Builds & runs host C++17 DSP unit tests (ASan/UBSan + CPU benchmark)

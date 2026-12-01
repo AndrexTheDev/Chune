@@ -84,6 +84,8 @@ void ScaleQuantizer::prepare(float controlUpdateRateHz) {
 void ScaleQuantizer::reset() {
     hasLockedNote_ = false;
     lockedTargetMidi_ = 60.0f;
+    pendingCandidateMidi_ = 60.0f;
+    pendingCandidateFrames_ = 0;
     smoothedShiftSemitones_ = 0.0f;
     sustainedFramesOnNote_ = 0;
     vibratoPhase_ = 0.0f;
@@ -139,10 +141,12 @@ QuantizedPitchResult ScaleQuantizer::update(float detectedHz, bool voiced, float
     QuantizedPitchResult out{};
 
     if (!voiced || detectedHz <= 40.0f || confidence < 0.25f) {
-        // Unvoiced / breath / silence: smoothly decay shift ratio toward 1.0 (0 semitones)
+        // Unvoiced / breath / silence: smoothly decay shift ratio toward transposeSemitones_
         const float releaseAlpha = calcOnePoleCoeff(18.0f, updateRateHz_);
-        smoothedShiftSemitones_ *= releaseAlpha;
+        smoothedShiftSemitones_ = releaseAlpha * smoothedShiftSemitones_ +
+                                  (1.0f - releaseAlpha) * transposeSemitones_;
         hasLockedNote_ = false;
+        pendingCandidateFrames_ = 0;
         sustainedFramesOnNote_ = 0;
         out.pitchRatio = semitonesToRatio(smoothedShiftSemitones_);
         return out;
@@ -151,33 +155,64 @@ QuantizedPitchResult ScaleQuantizer::update(float detectedHz, bool voiced, float
     const float detectedMidi = hzToMidi(detectedHz, a4Hz_);
     const float candidateTarget = snapToNearestScaleMidi(detectedMidi);
 
-    // 18-cent note-boundary hysteresis: keep previous target note unless the singer moves
-    // decisively (> 0.18 semitones past the midpoint) toward the new candidate note.
+    // 18-cent note-boundary hysteresis + v4.0 Slate-style Note Stabilizer anti-flutter hold:
+    // Keep previous target note unless the singer moves decisively (> 0.18 semitones past midpoint)
+    // AND sustains the new candidate for at least `requiredStabFrames` (eliminating consonant/scoop warble!).
+    const int32_t requiredStabFrames = std::max(
+        1,
+        static_cast<int32_t>(std::round((noteStabilizerMs_ * 0.001f) * updateRateHz_)));
+
     if (!hasLockedNote_) {
         lockedTargetMidi_ = candidateTarget;
+        pendingCandidateMidi_ = candidateTarget;
+        pendingCandidateFrames_ = 0;
         hasLockedNote_ = true;
         sustainedFramesOnNote_ = 1;
     } else if (std::fabs(candidateTarget - lockedTargetMidi_) > 0.01f) {
         const float distToCurrent = std::fabs(detectedMidi - lockedTargetMidi_);
         const float distToCandidate = std::fabs(detectedMidi - candidateTarget);
         if (distToCandidate + 0.18f < distToCurrent) {
-            lockedTargetMidi_ = candidateTarget;
-            sustainedFramesOnNote_ = 1;
+            if (std::fabs(candidateTarget - pendingCandidateMidi_) < 0.01f) {
+                pendingCandidateFrames_++;
+            } else {
+                pendingCandidateMidi_ = candidateTarget;
+                pendingCandidateFrames_ = 1;
+            }
+            if (pendingCandidateFrames_ >= requiredStabFrames) {
+                lockedTargetMidi_ = candidateTarget;
+                pendingCandidateFrames_ = 0;
+                sustainedFramesOnNote_ = 1;
+            } else {
+                sustainedFramesOnNote_++;
+            }
         } else {
+            pendingCandidateFrames_ = 0;
             sustainedFramesOnNote_++;
         }
     } else {
+        pendingCandidateFrames_ = 0;
         sustainedFramesOnNote_++;
     }
 
     const float rawErrorSemitones = lockedTargetMidi_ - detectedMidi;
+    const float absErrCents = std::fabs(rawErrorSemitones) * 100.0f;
 
-    // Humanize: on sustained notes (> ~120 ms), allow subtle natural micro-drift/vibrato
-    // proportional to humanize_ while still pulling larger pitch errors cleanly into tune.
+    // v4.0 Antares-style Flex-Tune: expressive pitch window that tightens notes settled near
+    // a scale degree while allowing intentional wide vocal scoops, bends, and expressive glides!
     float effectiveAmount = correctionAmount_;
+    if (flexTune_ > 0.01f) {
+        // Window narrows from 95 cents down to 22 cents as flexTune_ approaches 1.0
+        const float flexWindowCents = 95.0f - 73.0f * flexTune_;
+        if (absErrCents > flexWindowCents) {
+            const float excess = clampf((absErrCents - flexWindowCents) / 65.0f, 0.0f, 1.0f);
+            effectiveAmount *= (1.0f - 0.88f * flexTune_ * excess);
+        }
+    }
+
+    // Humanize: on sustained notes (> ~110 ms), allow subtle natural micro-drift/vibrato
+    // proportional to humanize_ while still pulling larger pitch errors cleanly into tune.
     const float holdTimeMs = (static_cast<float>(sustainedFramesOnNote_) / updateRateHz_) * 1000.0f;
     if (humanize_ > 0.01f && holdTimeMs > 110.0f) {
-        const float absErrCents = std::fabs(rawErrorSemitones) * 100.0f;
         const float deadzoneCents = humanize_ * 26.0f; // Up to 26 cents gentle vibrato window
         if (absErrCents < deadzoneCents) {
             const float relax = (absErrCents / std::max(deadzoneCents, 1.0f));
@@ -185,8 +220,8 @@ QuantizedPitchResult ScaleQuantizer::update(float detectedHz, bool voiced, float
         }
     }
 
-    // Clamp maximum pitch jump to +/- 7 semitones for natural vocal stability
-    float desiredShift = clampf(rawErrorSemitones * effectiveAmount, -7.0f, 7.0f);
+    // Clamp maximum pitch jump to +/- 7 semitones, then add Pro Transpose/Octave shift (-12..+12 st)
+    float desiredShift = clampf(rawErrorSemitones * effectiveAmount, -7.0f, 7.0f) + transposeSemitones_;
 
     // Optional delayed-onset natural studio vibrato (5.6 Hz, smoothly ramping in after 210 ms hold)
     if (vibratoDepthCents_ > 0.2f && holdTimeMs > 210.0f) {
@@ -208,9 +243,10 @@ QuantizedPitchResult ScaleQuantizer::update(float detectedHz, bool voiced, float
         smoothedShiftSemitones_ = alpha * smoothedShiftSemitones_ + (1.0f - alpha) * desiredShift;
     }
 
-    const int32_t midiInt = static_cast<int32_t>(std::round(lockedTargetMidi_));
+    const float transposedTargetMidi = lockedTargetMidi_ + std::round(transposeSemitones_);
+    const int32_t midiInt = static_cast<int32_t>(std::round(transposedTargetMidi));
     out.detectedMidi = detectedMidi;
-    out.targetMidi = lockedTargetMidi_;
+    out.targetMidi = transposedTargetMidi;
     out.smoothedTargetMidi = detectedMidi + smoothedShiftSemitones_;
     out.pitchRatio = semitonesToRatio(smoothedShiftSemitones_);
     out.centsError = (detectedMidi - lockedTargetMidi_) * 100.0f; // negative = flat, positive = sharp

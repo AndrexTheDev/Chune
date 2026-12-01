@@ -775,4 +775,129 @@ object TakeExporter {
             }
         }
     }
+
+    /**
+     * Pure-Kotlin Standard MIDI File (SMF Format 0, 480 PPQ) encoder for Chune v4.0 Pro Mode.
+     * Converts flat `[midiNote, velocity, startMs, durationMs, ...]` tuples extracted by C++17
+     * `ChuneDspPipeline::extractVocalMidiNotes` into a DAW-ready `.mid` file with BPM Tempo Meta-Event!
+     */
+    fun buildStandardMidiBytes(
+        flatNoteQuads: IntArray,
+        bpm: Float = 120f,
+        trackName: String = "Chune Vocal Melody"
+    ): ByteArray {
+        val safeBpm = bpm.coerceIn(40f, 240f)
+        val ppq = 480
+        val microsPerBeat = (60_000_000.0 / safeBpm.toDouble()).toInt().coerceIn(200_000, 1_500_000)
+
+        data class RawMidiEvent(
+            val tick: Int,
+            val isNoteOn: Boolean,
+            val note: Int,
+            val velocity: Int
+        )
+
+        val midiEvents = ArrayList<RawMidiEvent>((flatNoteQuads.size / 2).coerceAtLeast(4))
+        var idx = 0
+        while (idx + 3 < flatNoteQuads.size) {
+            val note = flatNoteQuads[idx].coerceIn(0, 127)
+            val vel = flatNoteQuads[idx + 1].coerceIn(1, 127)
+            val startMs = flatNoteQuads[idx + 2].coerceAtLeast(0)
+            val durMs = flatNoteQuads[idx + 3].coerceAtLeast(30)
+
+            val startTick = ((startMs.toDouble() * safeBpm.toDouble() * ppq.toDouble()) / 60_000.0).toInt()
+            val durTicks = ((durMs.toDouble() * safeBpm.toDouble() * ppq.toDouble()) / 60_000.0).toInt().coerceAtLeast(24)
+            midiEvents.add(RawMidiEvent(startTick, true, note, vel))
+            midiEvents.add(RawMidiEvent(startTick + durTicks, false, note, 0))
+            idx += 4
+        }
+
+        // Sort chronologically; on identical tick, emit Note-Off BEFORE Note-On so legato repeats retrigger cleanly!
+        midiEvents.sortWith(compareBy<RawMidiEvent> { it.tick }.thenBy { it.isNoteOn })
+
+        val trackOut = java.io.ByteArrayOutputStream(512 + midiEvents.size * 6)
+
+        fun writeVarLen(value: Int) {
+            var v = value.coerceAtLeast(0)
+            var buffer = v and 0x7F
+            while ((v ushr 7) > 0) {
+                v = v ushr 7
+                buffer = (buffer shl 8) or ((v and 0x7F) or 0x80)
+            }
+            while (true) {
+                trackOut.write(buffer and 0xFF)
+                if ((buffer and 0x80) != 0) {
+                    buffer = buffer ushr 8
+                } else {
+                    break
+                }
+            }
+        }
+
+        // 1. Track Name Meta Event (Delta = 0, FF 03 len bytes)
+        val nameBytes = trackName.take(48).toByteArray(Charsets.US_ASCII)
+        writeVarLen(0)
+        trackOut.write(0xFF)
+        trackOut.write(0x03)
+        writeVarLen(nameBytes.size)
+        trackOut.write(nameBytes)
+
+        // 2. Set Tempo Meta Event (Delta = 0, FF 51 03 tt tt tt)
+        writeVarLen(0)
+        trackOut.write(0xFF)
+        trackOut.write(0x51)
+        trackOut.write(0x03)
+        trackOut.write((microsPerBeat ushr 16) and 0xFF)
+        trackOut.write((microsPerBeat ushr 8) and 0xFF)
+        trackOut.write(microsPerBeat and 0xFF)
+
+        // 3. Channel 1 Note-On (0x90) / Note-Off (0x80) events
+        var prevTick = 0
+        for (ev in midiEvents) {
+            val delta = (ev.tick - prevTick).coerceAtLeast(0)
+            prevTick = ev.tick
+            writeVarLen(delta)
+            trackOut.write(if (ev.isNoteOn) 0x90 else 0x80)
+            trackOut.write(ev.note and 0x7F)
+            trackOut.write(ev.velocity and 0x7F)
+        }
+
+        // 4. End of Track Meta Event (Delta = 24, FF 2F 00)
+        writeVarLen(24)
+        trackOut.write(0xFF)
+        trackOut.write(0x2F)
+        trackOut.write(0x00)
+
+        val trackBytes = trackOut.toByteArray()
+        val smf = ByteBuffer.allocate(14 + 8 + trackBytes.size).order(ByteOrder.BIG_ENDIAN)
+        // MThd header (Format 0, 1 track, 480 PPQ)
+        smf.put("MThd".toByteArray(Charsets.US_ASCII))
+        smf.putInt(6)
+        smf.putShort(0.toShort())
+        smf.putShort(1.toShort())
+        smf.putShort(ppq.toShort())
+        // MTrk header + payload
+        smf.put("MTrk".toByteArray(Charsets.US_ASCII))
+        smf.putInt(trackBytes.size)
+        smf.put(trackBytes)
+        return smf.array()
+    }
+
+    suspend fun exportVocalMidiFile(
+        context: Context,
+        titleBase: String,
+        flatNoteQuads: IntArray,
+        bpm: Float
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(flatNoteQuads.size >= 4) { "No pitched vocal melody notes detected in stem" }
+            val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val cleanName = titleBase.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            val outMid = File(exportsDir, "${cleanName}_VocalMelody.mid")
+            val midiBytes = buildStandardMidiBytes(flatNoteQuads, bpm, cleanName.replace('_', ' '))
+            outMid.writeBytes(midiBytes)
+            outMid
+        }
+    }
 }
+

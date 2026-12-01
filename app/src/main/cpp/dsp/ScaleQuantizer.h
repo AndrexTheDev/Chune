@@ -81,6 +81,22 @@ public:
     }
     float getSustainedVibratoCents() const { return vibratoDepthCents_; }
 
+    // v4.0 Pro Pitch & Expression Controls (Antares Auto-Tune Pro / Slate MetaTune Benchmarks)
+    void setFlexTune(float flex01) {
+        flexTune_ = clampf(flex01, 0.0f, 1.0f);
+    }
+    float getFlexTune() const { return flexTune_; }
+
+    void setNoteStabilizerMs(float stabMs) {
+        noteStabilizerMs_ = clampf(stabMs, 0.0f, 140.0f);
+    }
+    float getNoteStabilizerMs() const { return noteStabilizerMs_; }
+
+    void setTransposeSemitones(float semitones) {
+        transposeSemitones_ = clampf(semitones, -12.0f, 12.0f);
+    }
+    float getTransposeSemitones() const { return transposeSemitones_; }
+
     QuantizedPitchResult update(float detectedHz, bool voiced, float confidence);
 
     static bool isNoteInScale(int32_t pitchClass, int32_t rootKey, ScaleType scale);
@@ -96,12 +112,17 @@ private:
     float retuneSpeedMs_ = 15.0f;
     float humanize_ = 0.2f;
     float correctionAmount_ = 1.0f;
+    float flexTune_ = 0.0f;
+    float noteStabilizerMs_ = 0.0f;
+    float transposeSemitones_ = 0.0f;
     float vibratoDepthCents_ = 0.0f;
     float vibratoPhase_ = 0.0f;
     float a4Hz_ = 440.0f;
 
     bool hasLockedNote_ = false;
     float lockedTargetMidi_ = 60.0f;
+    float pendingCandidateMidi_ = 60.0f;
+    int32_t pendingCandidateFrames_ = 0;
     float smoothedShiftSemitones_ = 0.0f;
     int32_t sustainedFramesOnNote_ = 0;
 };
