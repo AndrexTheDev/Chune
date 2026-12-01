@@ -133,6 +133,7 @@ fun ChuneStudioScreen(
     onDismissTakes: () -> Unit,
     onPlayTake: (RecordedTake) -> Unit,
     onRetuneTake: (RecordedTake, VocalPresetUi) -> Unit,
+    onRetuneTakeCustom: (RecordedTake, CustomUserPreset) -> Unit,
     onToggleOverdubTake: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
     onRenameTake: (RecordedTake, String) -> Unit,
@@ -1141,12 +1142,14 @@ fun ChuneStudioScreen(
         if (state.showTakesSheet) {
             TakesBottomSheet(
                 takes = state.savedTakes,
+                customPresets = state.customPresets,
                 playingTakeId = state.playingTakeId,
                 overdubTakeId = state.activeOverdubTakeId,
                 processingTakeId = state.processingTakeId,
                 onDismiss = onDismissTakes,
                 onTogglePlay = onPlayTake,
                 onRetuneWithPreset = onRetuneTake,
+                onRetuneWithCustomPreset = onRetuneTakeCustom,
                 onToggleOverdubLayer = onToggleOverdubTake,
                 onExportTake = onExportTake,
                 onRename = onRenameTake,

@@ -228,6 +228,10 @@ data class RecordedTake(
     val dryStemPath: String?,
     val backingStartFrame: Double = 0.0,
     val presetOrdinal: Int = 1,
+    val customPresetLabel: String? = null,
+    val retuneSpeedMs: Float = -1f,
+    val reverbMix: Float = -1f,
+    val harmonyMix: Float = -1f,
     val rootKeyPitchClass: Int = 0,
     val scaleOrdinal: Int = 2,
     val customNoteMask: Int = 0,
@@ -240,6 +244,10 @@ data class RecordedTake(
 
     val keyBadgeLabel: String
         get() = "${MusicalKey.fromPitchClass(rootKeyPitchClass).label} ${MusicalScale.fromOrdinal(scaleOrdinal).shortLabel}"
+
+    val effectivePresetLabel: String
+        get() = customPresetLabel?.takeIf { it.isNotBlank() }
+            ?: BuiltInPresets.fromOrdinal(presetOrdinal).title
 }
 
 data class LivePitchTelemetry(

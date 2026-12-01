@@ -583,6 +583,7 @@ class ChuneStudioViewModel(
     }
 
     fun removeInstrumental() {
+        engine.setInstrumentalLooping(false)
         engine.clearInstrumental()
         _uiState.update {
             it.copy(instrumentalTrack = null, autoKeyEnabled = true)
@@ -634,21 +635,56 @@ class ChuneStudioViewModel(
             return
         }
         takeRepository.stopPreview()
-        val ok = engine.loadOverdubReference(take.filePath)
-        if (ok) {
-            _uiState.update {
-                it.copy(
-                    activeOverdubTakeId = take.id,
-                    activeOverdubTitle = take.title,
-                    showTakesSheet = false,
-                    playingTakeId = null,
-                    statusBannerMessage = "Overdub ready: '${take.title}' will play while you record ad-libs!"
-                )
+        viewModelScope.launch {
+            val s = _uiState.value
+            val dryPath = take.dryStemPath
+            val overdubWavPath = if (!dryPath.isNullOrBlank() && s.instrumentalTrack != null) {
+                // Render a pure vocal-only tuned overdub stem so layering ad-libs/doubles NEVER doubles the beat!
+                val context = getApplication<Application>().applicationContext
+                val ovdDir = File(context.cacheDir, "overdubs").apply { mkdirs() }
+                val ovdFile = File(ovdDir, "${File(take.filePath).nameWithoutExtension}.overdub.wav")
+                val basePreset = BuiltInPresets.fromOrdinal(take.presetOrdinal)
+                val rendered = withContext(Dispatchers.Default) {
+                    engine.renderNonDestructiveTake(
+                        dryStemPath = dryPath,
+                        outputWavPath = ovdFile.absolutePath,
+                        presetOrdinal = basePreset.nativeOrdinal,
+                        rootKey = take.rootKeyPitchClass,
+                        scaleOrdinal = take.scaleOrdinal,
+                        customNoteMask = take.customNoteMask,
+                        retuneSpeedMs = if (take.retuneSpeedMs >= 0f) take.retuneSpeedMs else basePreset.defaultRetuneMs,
+                        humanize = -1f,
+                        formantSemitones = -99f,
+                        harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else basePreset.defaultHarmonyMix,
+                        reverbMix = if (take.reverbMix >= 0f) take.reverbMix else basePreset.defaultReverbMix,
+                        vocalVolume = 1.0f,
+                        backingVolume = 0f,
+                        backingStartFrame = 0.0,
+                        includeBackingTrack = false,
+                        bitsPerSample = 16
+                    )
+                }
+                if (rendered && ovdFile.exists()) ovdFile.absolutePath else take.filePath
+            } else {
+                take.filePath
             }
-        } else {
-            _uiState.update { it.copy(statusBannerMessage = "Could not load take for overdub") }
+
+            val ok = engine.loadOverdubReference(overdubWavPath, take.backingStartFrame)
+            if (ok) {
+                _uiState.update {
+                    it.copy(
+                        activeOverdubTakeId = take.id,
+                        activeOverdubTitle = take.title,
+                        showTakesSheet = false,
+                        playingTakeId = null,
+                        statusBannerMessage = "Overdub ready: '${take.title}' vocal stem synced to beat!"
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(statusBannerMessage = "Could not load take for overdub") }
+            }
+            clearBannerAfterDelay()
         }
-        clearBannerAfterDelay()
     }
 
     fun clearOverdubLayer() {
@@ -699,13 +735,18 @@ class ChuneStudioViewModel(
             val s = _uiState.value
             val effectiveKey = if (s.autoKeyEnabled) s.telemetry.activeKey.pitchClass else s.selectedKey.pitchClass
             val effectiveScale = if (s.autoKeyEnabled) s.telemetry.activeScale.nativeOrdinal else s.selectedScale.nativeOrdinal
+            val activeCustom = s.customPresets.firstOrNull { it.id == s.activeCustomPresetId }
             takeRepository.writeTakeMetadata(
                 masterWavFile = recFile,
                 presetOrdinal = s.selectedPreset.nativeOrdinal,
                 backingStartFrame = engine.getLastRecordingBackingStartFrame(),
                 rootKeyPitchClass = effectiveKey,
                 scaleOrdinal = effectiveScale,
-                customNoteMask = s.customNoteMask
+                customNoteMask = s.customNoteMask,
+                customPresetLabel = activeCustom?.name,
+                retuneSpeedMs = s.retuneSpeedMs,
+                reverbMix = s.reverbMix,
+                harmonyMix = s.harmonyMix
             )
             currentRecordingFile = null
         }
@@ -759,13 +800,82 @@ class ChuneStudioViewModel(
                     backingStartFrame = take.backingStartFrame,
                     rootKeyPitchClass = take.rootKeyPitchClass,
                     scaleOrdinal = take.scaleOrdinal,
-                    customNoteMask = take.customNoteMask
+                    customNoteMask = take.customNoteMask,
+                    customPresetLabel = null,
+                    retuneSpeedMs = newPreset.defaultRetuneMs,
+                    reverbMix = newPreset.defaultReverbMix,
+                    harmonyMix = newPreset.defaultHarmonyMix
                 )
                 refreshSavedTakes()
                 _uiState.update {
                     it.copy(
                         processingTakeId = null,
                         statusBannerMessage = "Re-rendered with '${newPreset.title}'!"
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        processingTakeId = null,
+                        statusBannerMessage = "Re-tune failed for ${take.title}"
+                    )
+                }
+            }
+            clearBannerAfterDelay()
+        }
+    }
+
+    fun retuneTakeWithCustomPreset(take: RecordedTake, custom: CustomUserPreset) {
+        val dryPath = take.dryStemPath ?: return
+        takeRepository.stopPreview()
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    processingTakeId = take.id,
+                    playingTakeId = null,
+                    statusBannerMessage = "Re-tuning '${take.title}' with '${custom.name}'..."
+                )
+            }
+            val s = _uiState.value
+            val basePreset = BuiltInPresets.fromOrdinal(custom.basePresetOrdinal)
+            val ok = withContext(Dispatchers.Default) {
+                engine.renderNonDestructiveTake(
+                    dryStemPath = dryPath,
+                    outputWavPath = take.filePath,
+                    presetOrdinal = basePreset.nativeOrdinal,
+                    rootKey = take.rootKeyPitchClass,
+                    scaleOrdinal = take.scaleOrdinal,
+                    customNoteMask = take.customNoteMask,
+                    retuneSpeedMs = custom.retuneSpeedMs,
+                    humanize = -1f,
+                    formantSemitones = -99f,
+                    harmonyMix = custom.harmonyMix,
+                    reverbMix = custom.reverbMix,
+                    vocalVolume = s.vocalVolume,
+                    backingVolume = s.instrumentalVolume,
+                    backingStartFrame = take.backingStartFrame,
+                    includeBackingTrack = (s.instrumentalTrack != null),
+                    bitsPerSample = 16
+                )
+            }
+            if (ok) {
+                takeRepository.writeTakeMetadata(
+                    masterWavFile = File(take.filePath),
+                    presetOrdinal = basePreset.nativeOrdinal,
+                    backingStartFrame = take.backingStartFrame,
+                    rootKeyPitchClass = take.rootKeyPitchClass,
+                    scaleOrdinal = take.scaleOrdinal,
+                    customNoteMask = take.customNoteMask,
+                    customPresetLabel = custom.name,
+                    retuneSpeedMs = custom.retuneSpeedMs,
+                    reverbMix = custom.reverbMix,
+                    harmonyMix = custom.harmonyMix
+                )
+                refreshSavedTakes()
+                _uiState.update {
+                    it.copy(
+                        processingTakeId = null,
+                        statusBannerMessage = "Re-rendered with custom preset '${custom.name}'!"
                     )
                 }
             } else {
@@ -806,11 +916,11 @@ class ChuneStudioViewModel(
                             rootKey = take.rootKeyPitchClass,
                             scaleOrdinal = take.scaleOrdinal,
                             customNoteMask = take.customNoteMask,
-                            retuneSpeedMs = preset.defaultRetuneMs,
+                            retuneSpeedMs = if (take.retuneSpeedMs >= 0f) take.retuneSpeedMs else preset.defaultRetuneMs,
                             humanize = -1f,
                             formantSemitones = -99f,
-                            harmonyMix = preset.defaultHarmonyMix,
-                            reverbMix = preset.defaultReverbMix,
+                            harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else preset.defaultHarmonyMix,
+                            reverbMix = if (take.reverbMix >= 0f) take.reverbMix else preset.defaultReverbMix,
                             vocalVolume = 1.0f,
                             backingVolume = 0f,
                             backingStartFrame = 0.0,
@@ -847,11 +957,11 @@ class ChuneStudioViewModel(
                             rootKey = take.rootKeyPitchClass,
                             scaleOrdinal = take.scaleOrdinal,
                             customNoteMask = take.customNoteMask,
-                            retuneSpeedMs = preset.defaultRetuneMs,
+                            retuneSpeedMs = if (take.retuneSpeedMs >= 0f) take.retuneSpeedMs else preset.defaultRetuneMs,
                             humanize = -1f,
                             formantSemitones = -99f,
-                            harmonyMix = preset.defaultHarmonyMix,
-                            reverbMix = preset.defaultReverbMix,
+                            harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else preset.defaultHarmonyMix,
+                            reverbMix = if (take.reverbMix >= 0f) take.reverbMix else preset.defaultReverbMix,
                             vocalVolume = 1.0f,
                             backingVolume = 0f,
                             backingStartFrame = 0.0,
@@ -909,7 +1019,7 @@ class ChuneStudioViewModel(
                             statusBannerMessage = "Rendering Neon Visualizer Video (.mp4)..."
                         )
                     }
-                    val presetTitle = BuiltInPresets.fromOrdinal(take.presetOrdinal).title
+                    val presetTitle = take.effectivePresetLabel
                     val keyBadge = take.keyBadgeLabel
                     val res = TakeExporter.exportNeonVisualizerMp4(
                         context = context,

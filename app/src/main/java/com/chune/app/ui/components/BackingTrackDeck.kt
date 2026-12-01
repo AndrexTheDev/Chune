@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -230,7 +231,7 @@ fun BackingTrackDeck(
 
                     Spacer(Modifier.height(8.dp))
 
-                    // Interactive Seekable Waveform Bar
+                    // Interactive Tap + Smooth Drag-Scrubbing Waveform Bar
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -239,6 +240,14 @@ fun BackingTrackDeck(
                                 detectTapGestures { offset ->
                                     if (size.width > 0) {
                                         onSeek((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
+                                    }
+                                }
+                            }
+                            .pointerInput(track) {
+                                detectHorizontalDragGestures { change, _ ->
+                                    change.consume()
+                                    if (size.width > 0) {
+                                        onSeek((change.position.x / size.width.toFloat()).coerceIn(0f, 1f))
                                     }
                                 }
                             }

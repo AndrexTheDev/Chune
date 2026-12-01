@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
                     onDismissTakes = { studioViewModel.setShowTakesSheet(false) },
                     onPlayTake = studioViewModel::togglePlaySavedTake,
                     onRetuneTake = studioViewModel::retuneTakeWithPreset,
+                    onRetuneTakeCustom = studioViewModel::retuneTakeWithCustomPreset,
                     onToggleOverdubTake = studioViewModel::toggleOverdubLayer,
                     onExportTake = studioViewModel::exportSavedTake,
                     onRenameTake = studioViewModel::renameSavedTake,

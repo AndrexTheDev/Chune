@@ -40,7 +40,7 @@ interface AudioEngineController {
     fun setInstrumentalLooping(looping: Boolean)
     fun seekInstrumental(position01: Float)
     fun setInstrumentalVolume(gain01: Float)
-    fun loadOverdubReference(wavPath: String): Boolean
+    fun loadOverdubReference(wavPath: String, backingStartFrame: Double = 0.0): Boolean
     fun clearOverdubReference()
     fun startRecording(filePath: String, syncRestartInstrumental: Boolean, countInBeats: Int = 0): Boolean
     fun getLastRecordingBackingStartFrame(): Double
@@ -108,7 +108,7 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetInstrumentalLooping(looping: Boolean)
     external fun nativeSeekInstrumental(position01: Float)
     external fun nativeSetInstrumentalVolume(gain01: Float)
-    external fun nativeLoadOverdubReference(wavPath: String): Boolean
+    external fun nativeLoadOverdubReference(wavPath: String, backingStartFrame: Double): Boolean
     external fun nativeClearOverdubReference()
     external fun nativeStartRecording(filePath: String, syncRestartInstrumental: Boolean, countInBeats: Int): Boolean
     external fun nativeGetLastRecordingBackingStartFrame(): Double
@@ -174,7 +174,8 @@ object NativeAudioBridge : AudioEngineController {
     override fun seekInstrumental(position01: Float) = nativeSeekInstrumental(position01)
     override fun setInstrumentalVolume(gain01: Float) = nativeSetInstrumentalVolume(gain01)
 
-    override fun loadOverdubReference(wavPath: String): Boolean = nativeLoadOverdubReference(wavPath)
+    override fun loadOverdubReference(wavPath: String, backingStartFrame: Double): Boolean =
+        nativeLoadOverdubReference(wavPath, backingStartFrame)
     override fun clearOverdubReference() = nativeClearOverdubReference()
 
     override fun startRecording(filePath: String, syncRestartInstrumental: Boolean, countInBeats: Int): Boolean =

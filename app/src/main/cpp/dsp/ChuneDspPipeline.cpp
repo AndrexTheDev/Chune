@@ -322,7 +322,8 @@ void ChuneDspPipeline::processFullDuplex(
             lastQuant.targetMidi > 20.0f ? lastQuant.targetMidi : 60.0f,
             scaleQuantizer_.getRootKey(),
             scaleQuantizer_.getScaleType(),
-            lastEst.voiced && !bypass);
+            lastEst.voiced && !bypass,
+            scaleQuantizer_.getCustomNoteMask());
 
         // 5. Render Accompaniment (Overdub + Instrumental Beat), Live Zero-Delay Monitor Mix,
         //    BPM Count-In Click, and Latency-Compensated Beat-Synced Stereo Recording Mix!
@@ -381,11 +382,11 @@ void ChuneDspPipeline::processFullDuplex(
                             backingPlayer_.setPlaying(true);
                         }
                         if (overdubPlayer_.hasTrack()) {
-                            overdubPlayer_.seekNormalized(0.0f);
+                            syncOverdubPlayheadToBacking();
                             overdubPlayer_.setPlaying(true);
                         }
                     } else if (overdubPlayer_.hasTrack()) {
-                        overdubPlayer_.seekNormalized(0.0f);
+                        syncOverdubPlayheadToBacking();
                         overdubPlayer_.setPlaying(true);
                     }
                     lastRecordingBackingStartFrame_.store(
@@ -513,25 +514,43 @@ void ChuneDspPipeline::clearInstrumentalTrack() {
     backingPlayer_.clearTrack();
 }
 
+void ChuneDspPipeline::syncOverdubPlayheadToBacking() {
+    if (!overdubPlayer_.hasTrack()) return;
+    if (!backingPlayer_.hasTrack()) {
+        overdubPlayer_.seekToFrame(0);
+        return;
+    }
+    const auto backSnap = backingPlayer_.getTrackSnapshot();
+    const double backSr = (backSnap && backSnap->sampleRate > 0) ? static_cast<double>(backSnap->sampleRate) : 48000.0;
+    const double ovdSr = static_cast<double>(std::max(8000, overdubSampleRate_.load(std::memory_order_relaxed)));
+    const double relSec = (backingPlayer_.getPlayheadFrames() - overdubBackingStartFrame_.load(std::memory_order_relaxed)) / backSr;
+    if (relSec < 0.0) {
+        overdubPlayer_.seekToFrame(0);
+    } else {
+        overdubPlayer_.seekToFrame(static_cast<int64_t>(std::round(relSec * ovdSr)));
+    }
+}
+
 void ChuneDspPipeline::setInstrumentalPlaying(bool playing) {
     backingPlayer_.setPlaying(playing);
     if (overdubPlayer_.hasTrack()) {
+        if (playing) {
+            syncOverdubPlayheadToBacking();
+        }
         overdubPlayer_.setPlaying(playing);
     }
 }
 
 void ChuneDspPipeline::seekInstrumentalNormalized(float pos01) {
     backingPlayer_.seekNormalized(pos01);
-    if (overdubPlayer_.hasTrack()) {
-        overdubPlayer_.seekNormalized(pos01);
-    }
+    syncOverdubPlayheadToBacking();
 }
 
 void ChuneDspPipeline::setInstrumentalVolume(float gain01) {
     backingPlayer_.setVolume(gain01);
 }
 
-bool ChuneDspPipeline::loadOverdubReferenceWav(const std::string& wavPath) {
+bool ChuneDspPipeline::loadOverdubReferenceWav(const std::string& wavPath, double backingStartFrame) {
     std::vector<float> samples;
     int32_t sr = 0;
     int32_t ch = 0;
@@ -539,7 +558,10 @@ bool ChuneDspPipeline::loadOverdubReferenceWav(const std::string& wavPath) {
         return false;
     }
     const int32_t frames = static_cast<int32_t>(samples.size()) / std::max(ch, 1);
+    overdubSampleRate_.store(sr, std::memory_order_relaxed);
+    overdubBackingStartFrame_.store(std::max(0.0, backingStartFrame), std::memory_order_relaxed);
     overdubPlayer_.loadTrack(samples.data(), frames, ch, sr);
+    syncOverdubPlayheadToBacking();
     return true;
 }
 
@@ -724,7 +746,8 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
             quant.targetMidi > 20.0f ? quant.targetMidi : 60.0f,
             params.rootKey,
             params.scaleType,
-            est.voiced);
+            est.voiced,
+            static_cast<uint16_t>(params.customNoteMask & 0x0FFFU));
 
         for (int32_t i = 0; i < n; ++i) {
             leftChunk[i] *= params.vocalVolume;

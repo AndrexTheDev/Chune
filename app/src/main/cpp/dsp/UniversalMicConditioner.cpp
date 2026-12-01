@@ -102,7 +102,7 @@ void UniversalMicConditioner::process(float* samples, int32_t numFrames) {
         float x = rumbleHpf_.process(dcOut);
         x = memsGentleTrim_.process(x);
         x = ultrasonicLpf_.process(x);
-        x *= manualGainLinear_;
+        x = softClip(x * manualGainLinear_, 0.98f); // Pre-de-esser headroom guard for +12..+18 dB USB preamp boost
 
         // 2. Split-Band Relative-Threshold Dynamic Vocal De-Esser
         // Splits x into lowMid (< 4.8 kHz) and highSibilance (> 4.8 kHz).

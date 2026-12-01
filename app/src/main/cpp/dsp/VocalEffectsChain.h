@@ -34,7 +34,7 @@ public:
     float getReverbMix() const { return reverbMix_; }
     float getHarmonyMix() const { return harmonyMix_; }
 
-    // Input: mono tuned vocal + current musical scale context for diatonic harmony intervals
+    // Input: mono tuned vocal + current musical scale context (+ optional 12-bit customNoteMask) for diatonic harmony intervals
     void processMonoToStereo(const float* monoIn,
                              float* outLeft,
                              float* outRight,
@@ -42,13 +42,16 @@ public:
                              float targetMidi = 60.0f,
                              int32_t rootKey = 0,
                              ScaleType scale = ScaleType::NaturalMinor,
-                             bool voiced = false);
+                             bool voiced = false,
+                             uint16_t customNoteMask = 0U);
 
-    // Helper to compute exact diatonic scale interval (+2 scale degrees = 3rd, -3 degrees = 5th below)
+    // Helper to compute exact diatonic scale interval (+2 scale degrees = 3rd, -2 degrees = 4th below),
+    // strictly honoring any non-zero 12-bit customNoteMask so bypassed notes are never harmonized!
     static float computeDiatonicIntervalRatio(float baseMidi,
                                               int32_t scaleSteps,
                                               int32_t rootKey,
-                                              ScaleType scale);
+                                              ScaleType scale,
+                                              uint16_t customNoteMask = 0U);
 
 private:
     struct CombLine {

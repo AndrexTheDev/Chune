@@ -171,6 +171,16 @@ class StudioModelsTest {
         )
         assertTrue(take.hasNonDestructiveStem)
         assertEquals("F# Harm Min", take.keyBadgeLabel)
+        assertEquals("R&B / Melodic", take.effectivePresetLabel)
         assertEquals(0b0000_1001_0001, take.customNoteMask)
+
+        val customRetuned = take.copy(
+            customPresetLabel = "My Cyber Hook",
+            retuneSpeedMs = 3.5f,
+            reverbMix = 0.24f,
+            harmonyMix = 0.30f
+        )
+        assertEquals("My Cyber Hook", customRetuned.effectivePresetLabel)
+        assertEquals(3.5f, customRetuned.retuneSpeedMs, 0.001f)
     }
 }
