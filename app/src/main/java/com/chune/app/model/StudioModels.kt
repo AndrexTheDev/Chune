@@ -288,5 +288,6 @@ data class LivePitchTelemetry(
     val roundTripCompMs: Float = 14f,
     val countInBeat: Int = 0,
     val backingLooping: Boolean = false,
-    val effectivePitchClassMask: Int = 0x0FFF
+    val effectivePitchClassMask: Int = 0x0FFF,
+    val calibrationSucceeded: Boolean = false
 )

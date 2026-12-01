@@ -463,13 +463,13 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     jobject /*thiz*/,
     jfloatArray outArray) {
 
-    if (outArray == nullptr || env->GetArrayLength(outArray) < 31) return;
+    if (outArray == nullptr || env->GetArrayLength(outArray) < 32) return;
 
     auto* engine = getOrCreateEngine();
     engine->pollHardwareDiagnostics();
     const auto snap = engine->dsp().getTelemetry();
 
-    jfloat packed[31];
+    jfloat packed[32];
     packed[0] = snap.detectedHz;
     packed[1] = snap.targetMidi;
     packed[2] = snap.centsError;
@@ -501,8 +501,9 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     packed[28] = static_cast<jfloat>(engine->dsp().getCountInBeatNumber());
     packed[29] = engine->dsp().isInstrumentalLooping() ? 1.0f : 0.0f;
     packed[30] = static_cast<jfloat>(engine->dsp().getEffectivePitchClassMask());
+    packed[31] = engine->dsp().hasValidCalibrationResult() ? 1.0f : 0.0f;
 
-    env->SetFloatArrayRegion(outArray, 0, 31, packed);
+    env->SetFloatArrayRegion(outArray, 0, 32, packed);
 }
 
 } // extern "C"

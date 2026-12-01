@@ -154,6 +154,7 @@ class StudioModelsTest {
         assertEquals(0, snap.countInBeat)
         assertFalse(snap.backingLooping)
         assertEquals(0x0FFF, snap.effectivePitchClassMask)
+        assertFalse(snap.calibrationSucceeded)
     }
 
     @Test

@@ -73,6 +73,7 @@ data class StudioUiState(
     val targetHistoryMidi: List<Float> = List(60) { 0f },
     val savedTakes: List<RecordedTake> = emptyList(),
     val playingTakeId: String? = null,
+    val playingDryStem: Boolean = false,
     val processingTakeId: String? = null,
     val showTakesSheet: Boolean = false
 )
@@ -308,6 +309,9 @@ class ChuneStudioViewModel(
         val sig = routeSignature(_uiState.value.route)
         calibratedLatencyMap.remove(sig)
         engine.setManualLatencyOverrideMs(-1f)
+        viewModelScope.launch {
+            preferencesStore.removeCalibratedDeviceLatency(sig)
+        }
         _uiState.update {
             it.copy(statusBannerMessage = "Latency compensation reset to automatic hardware AAudio query")
         }
@@ -1399,7 +1403,7 @@ class ChuneStudioViewModel(
     fun setShowTakesSheet(visible: Boolean) {
         if (!visible) {
             takeRepository.stopPreview()
-            _uiState.update { it.copy(showTakesSheet = false, playingTakeId = null) }
+            _uiState.update { it.copy(showTakesSheet = false, playingTakeId = null, playingDryStem = false) }
         } else {
             refreshSavedTakes()
             _uiState.update { it.copy(showTakesSheet = true) }
@@ -1407,10 +1411,27 @@ class ChuneStudioViewModel(
     }
 
     fun togglePlaySavedTake(take: RecordedTake) {
-        val activeId = takeRepository.togglePreview(take) {
-            _uiState.update { it.copy(playingTakeId = null) }
+        val activeSlot = takeRepository.togglePreview(take, playDryStem = false) {
+            _uiState.update { it.copy(playingTakeId = null, playingDryStem = false) }
         }
-        _uiState.update { it.copy(playingTakeId = activeId) }
+        _uiState.update {
+            it.copy(
+                playingTakeId = if (activeSlot != null) take.id else null,
+                playingDryStem = false
+            )
+        }
+    }
+
+    fun togglePlayDryStem(take: RecordedTake) {
+        val activeSlot = takeRepository.togglePreview(take, playDryStem = true) {
+            _uiState.update { it.copy(playingTakeId = null, playingDryStem = false) }
+        }
+        _uiState.update {
+            it.copy(
+                playingTakeId = if (activeSlot != null) take.id else null,
+                playingDryStem = (activeSlot != null)
+            )
+        }
     }
 
     fun duplicateSavedTake(take: RecordedTake) {
@@ -1486,21 +1507,29 @@ class ChuneStudioViewModel(
                 val snap = engine.pollTelemetry()
                 if (wasCalibratingInTelemetry && !snap.isCalibratingLatency) {
                     wasCalibratingInTelemetry = false
-                    val measuredMs = snap.roundTripCompMs
-                    val sig = routeSignature(_uiState.value.route)
-                    calibratedLatencyMap[sig] = measuredMs
-                    viewModelScope.launch {
-                        preferencesStore.saveCalibratedDeviceLatency(sig, measuredMs)
-                    }
-                    _uiState.update {
-                        it.copy(
-                            statusBannerMessage = String.format(
-                                java.util.Locale.US,
-                                "Calibrated round-trip sync: %.1f ms saved for %s",
-                                measuredMs,
-                                it.route.outputDeviceName
+                    if (snap.calibrationSucceeded) {
+                        val measuredMs = snap.roundTripCompMs
+                        val sig = routeSignature(_uiState.value.route)
+                        calibratedLatencyMap[sig] = measuredMs
+                        viewModelScope.launch {
+                            preferencesStore.saveCalibratedDeviceLatency(sig, measuredMs)
+                        }
+                        _uiState.update {
+                            it.copy(
+                                statusBannerMessage = String.format(
+                                    java.util.Locale.US,
+                                    "Calibrated round-trip sync: %.1f ms saved for %s",
+                                    measuredMs,
+                                    it.route.outputDeviceName
+                                )
                             )
-                        )
+                        }
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                statusBannerMessage = "Calibration signal too quiet — hold headphones closer to the mic & retry"
+                            )
+                        }
                     }
                     clearBannerAfterDelay()
                 } else if (snap.isCalibratingLatency) {

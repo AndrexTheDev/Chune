@@ -146,6 +146,9 @@ public:
     void startChirpLatencyCalibration() { latencyCalibrator_.triggerCalibration(); }
     bool isCalibratingLatency() const { return latencyCalibrator_.isActive(); }
     bool hasCalibrationResult() const { return latencyCalibrator_.hasResult(); }
+    bool hasValidCalibrationResult() const {
+        return latencyCalibrator_.hasResult() && latencyCalibrator_.getConfidence() >= 0.25f;
+    }
     float getCalibratedLatencyMs() const { return latencyCalibrator_.getMeasuredLatencyMs(); }
     float getCalibrationConfidence() const { return latencyCalibrator_.getConfidence(); }
 

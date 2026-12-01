@@ -80,10 +80,12 @@ fun TakesBottomSheet(
     studioKeyLabel: String,
     hasInstrumentalLoaded: Boolean,
     playingTakeId: String?,
+    playingDryStem: Boolean,
     overdubTakeId: String?,
     processingTakeId: String?,
     onDismiss: () -> Unit,
     onTogglePlay: (RecordedTake) -> Unit,
+    onTogglePlayDry: (RecordedTake) -> Unit,
     onRetuneWithLiveChain: (RecordedTake, Boolean, Boolean, Boolean) -> Unit,
     onRetuneWithPreset: (RecordedTake, VocalPresetUi, Boolean, Boolean, Boolean) -> Unit,
     onRetuneWithCustomPreset: (RecordedTake, CustomUserPreset, Boolean, Boolean, Boolean) -> Unit,
@@ -148,7 +150,8 @@ fun TakesBottomSheet(
                     modifier = Modifier.padding(bottom = 28.dp)
                 ) {
                     items(takes, key = { it.id }) { take ->
-                        val isPlaying = playingTakeId == take.id
+                        val isPlaying = playingTakeId == take.id && !playingDryStem
+                        val isPlayingDry = playingTakeId == take.id && playingDryStem
                         val isOverdub = overdubTakeId == take.id
                         val isProcessing = processingTakeId == take.id
                         val isExpanded = expandedRemixId == take.id
@@ -162,7 +165,7 @@ fun TakesBottomSheet(
                                     width = 1.dp,
                                     color = when {
                                         isPlaying -> ChuneNeonGreen
-                                        isOverdub -> ChuneCyberYellow
+                                        isPlayingDry || isOverdub -> ChuneCyberYellow
                                         else -> ChuneCardBorder
                                     },
                                     shape = RoundedCornerShape(16.dp)
@@ -253,6 +256,13 @@ fun TakesBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 if (take.hasNonDestructiveStem) {
+                                    ActionChipPill(
+                                        label = if (isPlayingDry) "STOP DRY" else "PLAY DRY",
+                                        active = isPlayingDry,
+                                        accentYellow = true,
+                                        icon = if (isPlayingDry) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        onClick = { onTogglePlayDry(take) }
+                                    )
                                     ActionChipPill(
                                         label = if (isExpanded) "CLOSE RE-TUNE" else "POST RE-TUNE",
                                         active = isExpanded,

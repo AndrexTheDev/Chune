@@ -217,19 +217,37 @@ void ChuneDspPipeline::processFullDuplex(
     }
 
     // Handle 1.15-second Acoustic Chirp Loopback Latency Calibration mode cleanly
+    // Supports arbitrary burst sizes (`numOutputFrames > maxBlockFrames_`) AND multi-channel USB
+    // audio interfaces where an XLR mic is plugged into either Input 1 (`ch0`) or Input 2 (`ch1`)!
     if (latencyCalibrator_.isActive()) {
-        const int32_t monoCount = std::min(maxBlockFrames_, std::min(numInputFrames, numOutputFrames));
-        for (int32_t i = 0; i < monoCount; ++i) {
-            monoMicScratch_[i] = (micInput && inputChannels > 0) ? micInput[i * inputChannels] : 0.0f;
+        int32_t calOffset = 0;
+        while (calOffset < numOutputFrames) {
+            const int32_t chunkOut = std::min(maxBlockFrames_, numOutputFrames - calOffset);
+            const int32_t availIn = std::max(0, std::min(chunkOut, numInputFrames - calOffset));
+            for (int32_t i = 0; i < availIn; ++i) {
+                const int32_t globalIdx = calOffset + i;
+                if (micInput && inputChannels > 0) {
+                    if (inputChannels == 1) {
+                        monoMicScratch_[i] = micInput[globalIdx];
+                    } else {
+                        const float ch0 = micInput[globalIdx * inputChannels];
+                        const float ch1 = micInput[globalIdx * inputChannels + 1];
+                        monoMicScratch_[i] = (std::fabs(ch0) > std::fabs(ch1) * 2.5f) ? ch0
+                            : ((std::fabs(ch1) > std::fabs(ch0) * 2.5f) ? ch1 : 0.5f * (ch0 + ch1));
+                    }
+                } else {
+                    monoMicScratch_[i] = 0.0f;
+                }
+            }
+            latencyCalibrator_.processCallback(
+                monoMicScratch_.data(),
+                availIn,
+                stereoOutputInterleaved + (calOffset * outputChannels),
+                outputChannels,
+                chunkOut);
+            calOffset += chunkOut;
         }
-        latencyCalibrator_.processCallback(
-            monoMicScratch_.data(),
-            monoCount,
-            stereoOutputInterleaved,
-            outputChannels,
-            numOutputFrames);
-        if (!latencyCalibrator_.isActive() && latencyCalibrator_.hasResult() &&
-            latencyCalibrator_.getConfidence() >= 0.25f) {
+        if (!latencyCalibrator_.isActive() && hasValidCalibrationResult()) {
             const float dspLookbackMs = denoiserEnabled_.load(std::memory_order_relaxed) ? 15.3f : 10.0f;
             manualLatencyOverrideMs_.store(
                 latencyCalibrator_.getMeasuredLatencyMs() + dspLookbackMs,
