@@ -119,6 +119,7 @@ fun ChuneStudioScreen(
     onReverbMixChange: (Float) -> Unit,
     onHarmonyMixChange: (Float) -> Unit,
     onFormantSemitonesChange: (Float) -> Unit,
+    onVocalVolumeChange: (Float) -> Unit,
     onToggleDenoiser: () -> Unit,
     onToggleLyricsPad: () -> Unit,
     onLyricsTextChange: (String) -> Unit,
@@ -1052,6 +1053,40 @@ fun ChuneStudioScreen(
                             textAlign = TextAlign.End
                         )
                     }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "VOCAL",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextSecondary,
+                            modifier = Modifier
+                                .width(62.dp)
+                                .clickable {
+                                    onVocalVolumeChange(1.0f)
+                                }
+                        )
+                        Slider(
+                            value = state.vocalVolume,
+                            onValueChange = onVocalVolumeChange,
+                            valueRange = 0f..1.50f,
+                            modifier = Modifier.weight(1f).height(26.dp),
+                            colors = SliderDefaults.colors(
+                                thumbColor = ChuneNeonGreen,
+                                activeTrackColor = ChuneNeonGreen,
+                                inactiveTrackColor = ChuneElevatedCard
+                            )
+                        )
+                        Text(
+                            text = "${(state.vocalVolume * 100f).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneNeonGreen,
+                            modifier = Modifier.width(46.dp),
+                            textAlign = TextAlign.End
+                        )
+                    }
                 }
             }
 
@@ -1102,14 +1137,25 @@ fun ChuneStudioScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Live Ear Monitor Toggle
+                    // Live Ear Monitor / Hardware Direct Monitor Toggle
+                    val directModeActive = !state.liveMonitorEnabled && canRecord
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (state.liveMonitorEnabled && canRecord) ChuneGreenGlow else ChuneElevatedCard)
+                            .background(
+                                when {
+                                    state.liveMonitorEnabled && canRecord -> ChuneGreenGlow
+                                    directModeActive -> ChuneYellowGlow
+                                    else -> ChuneElevatedCard
+                                }
+                            )
                             .border(
                                 1.dp,
-                                if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneCardBorder,
+                                when {
+                                    state.liveMonitorEnabled && canRecord -> ChuneNeonGreen
+                                    directModeActive -> ChuneCyberYellow
+                                    else -> ChuneCardBorder
+                                },
                                 RoundedCornerShape(14.dp)
                             )
                             .clickable(enabled = canRecord) { onToggleLiveMonitor() }
@@ -1119,14 +1165,26 @@ fun ChuneStudioScreen(
                         Icon(
                             imageVector = if (state.liveMonitorEnabled && canRecord) Icons.Default.Headphones else Icons.Default.MicOff,
                             contentDescription = "Live Monitor",
-                            tint = if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneTextSecondary,
+                            tint = when {
+                                state.liveMonitorEnabled && canRecord -> ChuneNeonGreen
+                                directModeActive -> ChuneCyberYellow
+                                else -> ChuneTextSecondary
+                            },
                             modifier = Modifier.size(17.dp)
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = if (state.liveMonitorEnabled && canRecord) "LIVE" else "MUTED",
+                            text = when {
+                                state.liveMonitorEnabled && canRecord -> "LIVE"
+                                directModeActive -> "DIRECT"
+                                else -> "MUTED"
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (state.liveMonitorEnabled && canRecord) ChuneNeonGreen else ChuneTextSecondary
+                            color = when {
+                                state.liveMonitorEnabled && canRecord -> ChuneNeonGreen
+                                directModeActive -> ChuneCyberYellow
+                                else -> ChuneTextSecondary
+                            }
                         )
                     }
 

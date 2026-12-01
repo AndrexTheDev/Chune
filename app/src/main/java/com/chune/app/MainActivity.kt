@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
                     onReverbMixChange = studioViewModel::setReverbMix,
                     onHarmonyMixChange = studioViewModel::setHarmonyMix,
                     onFormantSemitonesChange = studioViewModel::setFormantSemitones,
+                    onVocalVolumeChange = studioViewModel::setVocalVolume,
                     onToggleDenoiser = studioViewModel::toggleDenoiser,
                     onToggleLyricsPad = studioViewModel::toggleLyricsPad,
                     onLyricsTextChange = studioViewModel::updateLyricsText,

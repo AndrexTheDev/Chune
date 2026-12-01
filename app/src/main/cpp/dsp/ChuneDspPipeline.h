@@ -101,6 +101,10 @@ public:
     void setMicProfile(MicProfile profile);
     void setMonitoringMuted(bool muted) { monitorMuted_.store(muted, std::memory_order_release); }
     bool isMonitoringMuted() const { return monitorMuted_.load(std::memory_order_acquire); }
+    // v2.9 Hardware Direct Monitor Mode: mutes ONLY the live vocal ear-monitor loop while keeping
+    // mic pitch tracking, instrumental/overdub + click playback, and WAV/stem recording 100% active!
+    void setVocalEarMonitorMuted(bool muted) { vocalMonitorMuted_.store(muted, std::memory_order_release); }
+    bool isVocalEarMonitorMuted() const { return vocalMonitorMuted_.load(std::memory_order_acquire); }
 
     void setBypassAutoTune(bool bypass) { bypassTune_.store(bypass, std::memory_order_release); }
     void setAutoKeyEnabled(bool enabled) { autoKeyEnabled_.store(enabled, std::memory_order_release); }
@@ -263,6 +267,7 @@ private:
     std::atomic<bool> micProfileDirty_{true};
 
     std::atomic<bool> monitorMuted_{false};
+    std::atomic<bool> vocalMonitorMuted_{false};
     std::atomic<bool> bypassTune_{false};
     std::atomic<bool> autoKeyEnabled_{true};
     std::atomic<bool> denoiserEnabled_{true};

@@ -414,28 +414,79 @@ object TakeExporter {
     }
 
     private fun extractFrameEnvelope(wavFile: File, hdr: WavHeaderInfo, numVideoFrames: Int): FloatArray {
-        val out = FloatArray(numVideoFrames)
+        val out = FloatArray(numVideoFrames) { 0.05f }
         RandomAccessFile(wavFile, "r").use { raf ->
-            val bytesPerSample = (hdr.bitsPerSample / 8).coerceAtLeast(2)
-            val stepBytes = max(bytesPerSample * hdr.channels, (hdr.dataLength / numVideoFrames).toInt())
-            val buf = ByteArray(min(stepBytes, 4096))
+            val bytesPerSample = (hdr.bitsPerSample / 8).coerceIn(2, 4)
+            val channels = hdr.channels.coerceIn(1, 2)
+            val frameAlign = (bytesPerSample * channels).toLong()
+            val stepBytes = max(frameAlign.toInt(), (hdr.dataLength / numVideoFrames.coerceAtLeast(1)).toInt())
+            val bufSize = ((min(stepBytes, 4096) / frameAlign.toInt()) * frameAlign.toInt())
+                .coerceAtLeast(frameAlign.toInt())
+            val buf = ByteArray(bufSize)
             for (f in 0 until numVideoFrames) {
-                val pos = hdr.dataOffset + (f.toLong() * hdr.dataLength) / numVideoFrames
+                val rawRel = (f.toLong() * hdr.dataLength) / numVideoFrames.coerceAtLeast(1)
+                val alignedRel = (rawRel / frameAlign) * frameAlign
+                val pos = hdr.dataOffset + alignedRel
                 if (pos >= raf.length()) break
                 raf.seek(pos)
-                val n = raf.read(buf)
+                val maxReadable = min(buf.size.toLong(), (hdr.dataOffset + hdr.dataLength) - pos).toInt()
+                if (maxReadable < frameAlign) break
+                val n = raf.read(buf, 0, maxReadable)
                 if (n <= 0) break
-                var peak = 0f
-                var i = 0
-                while (i + bytesPerSample <= n) {
-                    val hi = buf[i + bytesPerSample - 1].toInt() // Signed MSB byte (-128..127)
-                    peak = max(peak, abs(hi) / 128f)
-                    i += bytesPerSample * hdr.channels
-                }
+                val peak = computePcmPeakNormalized(buf, n, hdr.bitsPerSample, channels)
                 out[f] = (peak * 1.45f).coerceIn(0.05f, 1.0f)
             }
         }
         return out
+    }
+
+    /**
+     * Pure-Kotlin little-endian signed 16/24/32-bit PCM peak detector (M2.9.2).
+     * Strictly frame-aligned so low-amplitude LSB toggles never masquerade as full-scale MSB spikes!
+     */
+    internal fun computePcmPeakNormalized(
+        buf: ByteArray,
+        validBytes: Int,
+        bitsPerSample: Int,
+        channels: Int
+    ): Float {
+        val bps = (bitsPerSample / 8).coerceIn(2, 4)
+        val ch = channels.coerceIn(1, 2)
+        val frameBytes = bps * ch
+        val limit = (min(validBytes, buf.size) / frameBytes) * frameBytes
+        var peak = 0f
+        var idx = 0
+        while (idx + frameBytes <= limit) {
+            for (c in 0 until ch) {
+                val base = idx + c * bps
+                val amp = when (bps) {
+                    2 -> {
+                        val lo = buf[base].toInt() and 0xFF
+                        val hi = buf[base + 1].toInt() // Signed MSB sign-extends
+                        val s16 = (hi shl 8) or lo
+                        abs(s16.toFloat()) / 32768f
+                    }
+                    3 -> {
+                        val b0 = buf[base].toInt() and 0xFF
+                        val b1 = buf[base + 1].toInt() and 0xFF
+                        val b2 = buf[base + 2].toInt() // Signed MSB sign-extends
+                        val s24 = b0 or (b1 shl 8) or (b2 shl 16)
+                        abs(s24.toFloat()) / 8388608f
+                    }
+                    else -> {
+                        val b0 = buf[base].toInt() and 0xFF
+                        val b1 = buf[base + 1].toInt() and 0xFF
+                        val b2 = buf[base + 2].toInt() and 0xFF
+                        val b3 = buf[base + 3].toInt()
+                        val s32 = b0 or (b1 shl 8) or (b2 shl 16) or (b3 shl 24)
+                        abs(s32.toDouble() / 2147483648.0).toFloat()
+                    }
+                }
+                if (amp > peak) peak = amp
+            }
+            idx += frameBytes
+        }
+        return peak.coerceIn(0f, 1f)
     }
 
     /**
