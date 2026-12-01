@@ -1,6 +1,7 @@
 package com.chune.app
 
 import com.chune.app.audio.InstrumentalDecoder
+import com.chune.app.audio.TakeExporter
 import com.chune.app.audio.TakeMetadataCodec
 import com.chune.app.audio.TakeMetadataSnapshot
 import com.chune.app.data.StudioPreferencesStore
@@ -304,5 +305,25 @@ class StudioModelsTest {
         assertEquals(7, legacyDecoded.scaleOrdinal)
         assertEquals(-1f, legacyDecoded.retuneSpeedMs, 0.01f)
         assertEquals(-99f, legacyDecoded.formantSemitones, 0.01f)
+    }
+
+    @Test
+    fun `frame-aligned 16-bit and 24-bit pcm peak detector ignores quiet lsb toggles and reads true amplitude`() {
+        // 1. Quiet 16-bit stereo room tone: sample = -1 (0xFF, 0xFF) and +128 (0x80, 0x00)
+        // Unaligned LSB byte reads used to treat 0x80 (-128) as 100% full-scale peak!
+        val quiet16 = byteArrayOf(
+            0xFF.toByte(), 0xFF.toByte(), // L = -1 / 32768 (~0.00003)
+            0x80.toByte(), 0x00.toByte()  // R = +128 / 32768 (~0.0039)
+        )
+        val quietPeak16 = TakeExporter.computePcmPeakNormalized(quiet16, quiet16.size, 16, 2)
+        assertEquals(128f / 32768f, quietPeak16, 0.0005f)
+
+        // 2. Half-scale 24-bit stereo negative sample: -4,194,304 = 0xC00000 -> little-endian [0x00, 0x00, 0xC0]
+        val halfScale24 = byteArrayOf(
+            0x00, 0x00, 0xC0.toByte(), // L = -0.50
+            0x00, 0x00, 0x20.toByte()  // R = +0.25
+        )
+        val peak24 = TakeExporter.computePcmPeakNormalized(halfScale24, halfScale24.size, 24, 2)
+        assertEquals(0.50f, peak24, 0.001f)
     }
 }

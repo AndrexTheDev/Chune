@@ -12,6 +12,7 @@ interface AudioEngineController {
     fun setInputDevice(deviceId: Int, micProfileOrdinal: Int, supportsUnprocessed: Boolean)
     fun setOutputDevice(deviceId: Int)
     fun setMonitoringMuted(muted: Boolean)
+    fun setVocalEarMonitorMuted(muted: Boolean)
     fun setBypassAutoTune(bypass: Boolean)
     fun setDenoiserEnabled(enabled: Boolean)
     fun setPreset(presetOrdinal: Int)
@@ -84,6 +85,7 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetInputDevice(deviceId: Int, micProfileOrdinal: Int, supportsUnprocessed: Boolean)
     external fun nativeSetOutputDevice(deviceId: Int)
     external fun nativeSetMonitoringMuted(muted: Boolean)
+    external fun nativeSetVocalEarMonitorMuted(muted: Boolean)
     external fun nativeSetBypassAutoTune(bypass: Boolean)
     external fun nativeSetDenoiserEnabled(enabled: Boolean)
     external fun nativeSetPreset(presetOrdinal: Int)
@@ -151,6 +153,7 @@ object NativeAudioBridge : AudioEngineController {
 
     override fun setOutputDevice(deviceId: Int) = nativeSetOutputDevice(deviceId)
     override fun setMonitoringMuted(muted: Boolean) = nativeSetMonitoringMuted(muted)
+    override fun setVocalEarMonitorMuted(muted: Boolean) = nativeSetVocalEarMonitorMuted(muted)
     override fun setBypassAutoTune(bypass: Boolean) = nativeSetBypassAutoTune(bypass)
     override fun setDenoiserEnabled(enabled: Boolean) = nativeSetDenoiserEnabled(enabled)
     override fun setPreset(presetOrdinal: Int) = nativeSetPreset(presetOrdinal)

@@ -75,6 +75,14 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetMonitoringMuted(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetVocalEarMonitorMuted(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jboolean muted) {
+    getOrCreateEngine()->dsp().setVocalEarMonitorMuted(muted == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSetBypassAutoTune(
     JNIEnv* /*env*/,
     jobject /*thiz*/,

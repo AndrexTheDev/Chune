@@ -1163,11 +1163,86 @@ void testHardwareReprepareOverridePreservationAndLoopedOfflineRender() {
     std::remove(outPath.c_str());
 }
 
+void testHardwareDirectMonitorKeepsBeatPitchAndRecordingLive() {
+    std::cout << "[RUN ] testHardwareDirectMonitorKeepsBeatPitchAndRecordingLive..." << std::endl;
+
+    constexpr int32_t kSr = 48000;
+    constexpr int32_t kBlock = 256;
+    ChuneDspPipeline pipeline;
+    pipeline.prepare(static_cast<float>(kSr), kBlock);
+    pipeline.setMicProfile(MicProfile::ExternalUsbMic);
+    pipeline.setPreset(PresetId::StudioRaw); // 0% wet space FX so ear-loop verification is exact
+    pipeline.setMonitoringMuted(false);      // Acoustic safety clear (headphones / USB interface)
+    pipeline.setVocalEarMonitorMuted(true);  // Hardware Direct Monitor ON (user tapped LIVE -> DIRECT)
+    pipeline.setVocalVolume(1.25f);
+
+    // 1. Verify singing 220 Hz (A3) into mic with NO beat produces ZERO headphone ear-loop output
+    //    while STILL tracking live pitch AND recording full tuned master + dry stem WAVs!
+    const std::string recMaster = "/tmp/chune_v29_direct_master.wav";
+    const std::string recDry    = "/tmp/chune_v29_direct_master.dry.wav";
+    EXPECT_TRUE(pipeline.startRecordingTake(recMaster, false, 0),
+                "Start recording in Hardware Direct Monitor mode");
+
+    std::vector<float> micIn(kBlock, 0.0f);
+    std::vector<float> spkOut(kBlock * 2, 0.0f);
+    float maxSpkWithoutBeat = 0.0f;
+    int32_t sampleCursor = 0;
+
+    for (int b = 0; b < 45; ++b) {
+        for (int i = 0; i < kBlock; ++i) {
+            const float t = static_cast<float>(sampleCursor++) / static_cast<float>(kSr);
+            micIn[i] = 0.35f * std::sin(kTwoPi * 220.0f * t)
+                     + 0.16f * std::sin(kTwoPi * 440.0f * t);
+        }
+        pipeline.processFullDuplex(micIn.data(), 1, kBlock, spkOut.data(), 2, kBlock);
+        for (float s : spkOut) {
+            maxSpkWithoutBeat = std::max(maxSpkWithoutBeat, std::fabs(s));
+        }
+    }
+    pipeline.stopRecordingTake();
+
+    const auto snap = pipeline.getTelemetry();
+    EXPECT_TRUE(maxSpkWithoutBeat < 1e-6f,
+                "Direct Monitor mode must completely omit software vocal loop from headphone output!");
+    EXPECT_TRUE(snap.isVoiced && std::fabs(snap.detectedHz - 220.0f) < 6.0f,
+                "Direct Monitor mode must keep live YIN pitch tracking & PitchMeterVisualizer active!");
+
+    std::vector<float> masterSamples;
+    std::vector<float> drySamples;
+    int32_t mSr = 0, mCh = 0, dSr = 0, dCh = 0;
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(recMaster, masterSamples, mSr, mCh),
+                "Direct Monitor mode must record valid stereo master .wav");
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(recDry, drySamples, dSr, dCh),
+                "Direct Monitor mode must record valid mono .dry.wav stem");
+
+    float masterPeak = 0.0f;
+    for (float s : masterSamples) masterPeak = std::max(masterPeak, std::fabs(s));
+    EXPECT_TRUE(masterSamples.size() == static_cast<size_t>(45 * kBlock * 2) && masterPeak > 0.12f,
+                "Recorded master .wav in Direct Monitor mode must contain full tuned vocal energy!");
+    EXPECT_TRUE(drySamples.size() == static_cast<size_t>(45 * kBlock),
+                "Recorded .dry.wav stem in Direct Monitor mode must match exact frame count!");
+
+    // 2. Now load an instrumental beat (amplitude 0.30f) and verify headphones STILL hear the beat cleanly!
+    std::vector<float> beatPcm(8000 * 2, 0.30f);
+    pipeline.loadInstrumentalTrack(beatPcm.data(), 8000, 2, kSr, false);
+    pipeline.setInstrumentalVolume(1.0f);
+    pipeline.setInstrumentalPlaying(true);
+
+    pipeline.processFullDuplex(micIn.data(), 1, kBlock, spkOut.data(), 2, kBlock);
+    float beatEarPeak = 0.0f;
+    for (float s : spkOut) beatEarPeak = std::max(beatEarPeak, std::fabs(s));
+    EXPECT_NEAR(beatEarPeak, 0.30f, 0.02f,
+                "Direct Monitor mode must continue playing instrumental beat in headphones without vocal comb-filtering!");
+
+    std::remove(recMaster.c_str());
+    std::remove(recDry.c_str());
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v2.8 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v2.9 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -1189,6 +1264,7 @@ int main() {
     testSubSampleOddFractionalChirpLatencyCalibrator();
     testDelayedOverdubPreRollAndAbSectionLoop();
     testHardwareReprepareOverridePreservationAndLoopedOfflineRender();
+    testHardwareDirectMonitorKeepsBeatPitchAndRecordingLive();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

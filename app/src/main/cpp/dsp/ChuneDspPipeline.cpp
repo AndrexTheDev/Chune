@@ -241,6 +241,7 @@ void ChuneDspPipeline::processFullDuplex(
     applyPendingParameterUpdates();
 
     const bool muted = monitorMuted_.load(std::memory_order_acquire);
+    const bool directMonitorVocalMute = vocalMonitorMuted_.load(std::memory_order_acquire);
     const bool bypass = bypassTune_.load(std::memory_order_acquire);
     const bool useAutoKey = autoKeyEnabled_.load(std::memory_order_acquire);
     const bool useDenoiser = denoiserEnabled_.load(std::memory_order_acquire);
@@ -439,9 +440,13 @@ void ChuneDspPipeline::processFullDuplex(
             const float delayedAccR = beatSyncDelayR_[delayedIdx];
             beatSyncWritePos_++;
 
-            // Live Headphone Monitor Mix: instantaneous vocal + instantaneous accompaniment + count-in click
-            const float liveMonL = softClip(vocL + accL + clickSample, 0.966f);
-            const float liveMonR = softClip(vocR + accR + clickSample, 0.966f);
+            // Live Headphone Monitor Mix:
+            // In Hardware Direct Monitor mode (`directMonitorVocalMute`), omit software vocal loop from
+            // headphones while keeping Beat + Overdub + Count-In Click + Pitch Tracking + Recording 100% live!
+            const float earVocL = directMonitorVocalMute ? 0.0f : vocL;
+            const float earVocR = directMonitorVocalMute ? 0.0f : vocR;
+            const float liveMonL = softClip(earVocL + accL + clickSample, 0.966f);
+            const float liveMonR = softClip(earVocR + accR + clickSample, 0.966f);
             mixLeftScratch_[i] = liveMonL;
             mixRightScratch_[i] = liveMonR;
 
@@ -453,7 +458,7 @@ void ChuneDspPipeline::processFullDuplex(
                 recValidCount++;
             }
 
-            peakOut = std::max(peakOut, std::max(std::fabs(liveMonL), std::fabs(liveMonR)));
+            peakOut = std::max(peakOut, std::max(std::fabs(vocL + accL), std::fabs(vocR + accR)));
 
             const int32_t outFrameIdx = (processedOffset + i) * outputChannels;
             if (muted) {

@@ -118,6 +118,7 @@ class ChuneStudioViewModel(
                 engine.setReverbMix(saved.reverbMix)
                 engine.setHarmonyMix(saved.harmonyMix)
                 engine.setFormantSemitones(saved.formantSemitones)
+                engine.setVocalVolume(saved.vocalVolume)
                 engine.setInputTrimDb(saved.inputTrimDb)
                 engine.setA4ReferenceHz(saved.a4ReferenceHz)
                 engine.setDenoiserEnabled(saved.denoiserEnabled)
@@ -142,6 +143,7 @@ class ChuneStudioViewModel(
                         reverbMix = saved.reverbMix,
                         harmonyMix = saved.harmonyMix,
                         formantSemitones = saved.formantSemitones,
+                        vocalVolume = saved.vocalVolume,
                         inputTrimDb = saved.inputTrimDb,
                         a4ReferenceHz = saved.a4ReferenceHz,
                         denoiserEnabled = saved.denoiserEnabled,
@@ -204,8 +206,8 @@ class ChuneStudioViewModel(
             StudioInterruptionEvent.FOCUS_GAINED -> {
                 if (focusPausedMonitor) {
                     focusPausedMonitor = false
-                    val shouldMute = current.route.requiresHeadphonePrompt || !current.liveMonitorEnabled
-                    engine.setMonitoringMuted(shouldMute)
+                    engine.setMonitoringMuted(current.route.requiresHeadphonePrompt)
+                    engine.setVocalEarMonitorMuted(!current.liveMonitorEnabled)
                     _uiState.update {
                         it.copy(statusBannerMessage = "Studio audio resumed")
                     }
@@ -251,8 +253,8 @@ class ChuneStudioViewModel(
         engine.setInputDevice(route.inputDeviceId, route.micProfile.nativeOrdinal, route.supportsUnprocessed)
         engine.setOutputDevice(route.outputDeviceId)
 
-        val shouldMute = route.requiresHeadphonePrompt || !state.liveMonitorEnabled
-        engine.setMonitoringMuted(shouldMute)
+        engine.setMonitoringMuted(route.requiresHeadphonePrompt)
+        engine.setVocalEarMonitorMuted(!state.liveMonitorEnabled)
 
         val started = engine.startEngine()
         _uiState.update { it.copy(engineRunning = started, route = route) }
@@ -264,8 +266,8 @@ class ChuneStudioViewModel(
             stopRecordingTake()
         }
 
-        val shouldMute = route.requiresHeadphonePrompt || !current.liveMonitorEnabled
-        engine.setMonitoringMuted(shouldMute)
+        engine.setMonitoringMuted(route.requiresHeadphonePrompt)
+        engine.setVocalEarMonitorMuted(!current.liveMonitorEnabled)
 
         if (current.hasMicPermission) {
             engine.setInputDevice(route.inputDeviceId, route.micProfile.nativeOrdinal, route.supportsUnprocessed)
@@ -617,8 +619,28 @@ class ChuneStudioViewModel(
     fun toggleLiveMonitor() {
         val next = !_uiState.value.liveMonitorEnabled
         val route = _uiState.value.route
-        engine.setMonitoringMuted(route.requiresHeadphonePrompt || !next)
-        _uiState.update { it.copy(liveMonitorEnabled = next) }
+        engine.setMonitoringMuted(route.requiresHeadphonePrompt)
+        engine.setVocalEarMonitorMuted(!next)
+        _uiState.update {
+            it.copy(
+                liveMonitorEnabled = next,
+                statusBannerMessage = if (next) {
+                    "Live software vocal ear-monitor ON"
+                } else {
+                    "Direct Monitor ON (Software vocal ear-loop muted; Beat + Pitch + Recording stay live)"
+                }
+            )
+        }
+        clearBannerAfterDelay()
+    }
+
+    fun setVocalVolume(vol: Float) {
+        val clamped = vol.coerceIn(0f, 1.5f)
+        engine.setVocalVolume(clamped)
+        _uiState.update { it.copy(vocalVolume = clamped) }
+        viewModelScope.launch {
+            preferencesStore.saveVocalVolume(clamped)
+        }
     }
 
     fun setInstrumentalVolume(vol: Float) {
