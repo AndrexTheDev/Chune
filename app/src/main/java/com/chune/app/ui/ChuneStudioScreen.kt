@@ -1310,7 +1310,7 @@ private fun NormalBeginnerStudioSection(
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
-                        text = preset.subtitle,
+                        text = if (preset.isHardSnap) "Bold Auto-Tune" else "Smooth & Natural",
                         style = MaterialTheme.typography.labelSmall,
                         color = ChuneTextSecondary,
                         maxLines = 1
@@ -1914,8 +1914,8 @@ private fun ProEngineerStudioSection(
                         label = "DE-ESSER",
                         value = state.deEsserStrength,
                         valueRange = 0f..1f,
-                        valueText = if (state.telemetry.deEsserGainReductionDb >= 0.4f) {
-                            String.format(Locale.US, "-%.1fdB", state.telemetry.deEsserGainReductionDb)
+                        valueText = if (state.telemetry.deEsserReductionDb >= 0.4f) {
+                            String.format(Locale.US, "-%.1fdB", state.telemetry.deEsserReductionDb)
                         } else {
                             "${(state.deEsserStrength * 100f).toInt()}%"
                         },
