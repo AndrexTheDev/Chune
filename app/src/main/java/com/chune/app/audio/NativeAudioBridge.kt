@@ -222,6 +222,8 @@ object NativeAudioBridge : AudioEngineController {
         backingVolume: Float,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
+        enableDenoiser: Boolean,
+        latencyShiftMode: Int,
         bitsPerSample: Int
     ): Boolean = nativeRenderNonDestructiveTake(
         dryStemPath,
@@ -239,6 +241,8 @@ object NativeAudioBridge : AudioEngineController {
         backingVolume,
         backingStartFrame,
         includeBackingTrack,
+        enableDenoiser,
+        latencyShiftMode,
         bitsPerSample
     )
 
