@@ -706,60 +706,88 @@ class ChuneStudioViewModel(
         val clamped = humanize01.coerceIn(0f, 1f)
         engine.setHumanize(clamped)
         _uiState.update { it.copy(humanize = clamped) }
+        persistProChain()
     }
 
     fun setFlexTune(flex01: Float) {
         val clamped = flex01.coerceIn(0f, 1f)
         engine.setFlexTune(clamped)
         _uiState.update { it.copy(flexTune = clamped) }
+        persistProChain()
     }
 
     fun setNoteStabilizerMs(stabMs: Float) {
         val clamped = stabMs.coerceIn(0f, 120f)
         engine.setNoteStabilizerMs(clamped)
         _uiState.update { it.copy(noteStabilizerMs = clamped) }
+        persistProChain()
     }
 
     fun setSustainedVibratoCents(cents: Float) {
         val clamped = cents.coerceIn(0f, 35f)
         engine.setSustainedVibratoCents(clamped)
         _uiState.update { it.copy(vibratoDepthCents = clamped) }
+        persistProChain()
     }
 
     fun setTransposeSemitones(semitones: Float) {
         val snapped = kotlin.math.round(semitones.coerceIn(-12f, 12f))
         engine.setTransposeSemitones(snapped)
         _uiState.update { it.copy(transposeSemitones = snapped) }
+        persistProChain()
     }
 
     fun setSubOctaveMix(mix01: Float) {
         val clamped = mix01.coerceIn(0f, 0.60f)
         engine.setSubOctaveMix(clamped)
         _uiState.update { it.copy(subOctaveMix = clamped) }
+        persistProChain()
     }
 
     fun setDoublerMix(mix01: Float) {
         val clamped = mix01.coerceIn(0f, 0.65f)
         engine.setDoublerMix(clamped)
         _uiState.update { it.copy(doublerMix = clamped) }
+        persistProChain()
     }
 
     fun setDelayMix(mix01: Float) {
         val clamped = mix01.coerceIn(0f, 0.50f)
         engine.setDelayMix(clamped)
         _uiState.update { it.copy(delayMix = clamped) }
+        persistProChain()
     }
 
     fun setDeEsserStrength(strength01: Float) {
         val clamped = strength01.coerceIn(0f, 1f)
         engine.setDeEsserStrength(clamped)
         _uiState.update { it.copy(deEsserStrength = clamped) }
+        persistProChain()
     }
 
     fun setNoiseGateThresholdDb(thresholdDb: Float) {
         val clamped = thresholdDb.coerceIn(-65f, -28f)
         engine.setNoiseGateThresholdDb(clamped)
         _uiState.update { it.copy(noiseGateThresholdDb = clamped) }
+        persistProChain()
+    }
+
+    private fun persistProChain() {
+        val s = _uiState.value
+        viewModelScope.launch {
+            preferencesStore.saveProChainParameters(
+                humanize = s.humanize,
+                flexTune = s.flexTune,
+                noteStabilizerMs = s.noteStabilizerMs,
+                vibratoDepthCents = s.vibratoDepthCents,
+                transposeSemitones = s.transposeSemitones,
+                subOctaveMix = s.subOctaveMix,
+                doublerMix = s.doublerMix,
+                delayMix = s.delayMix,
+                deEsserStrength = s.deEsserStrength,
+                noiseGateThresholdDb = s.noiseGateThresholdDb
+            )
+        }
     }
 
     fun setRetuneSpeedMs(ms: Float) {
