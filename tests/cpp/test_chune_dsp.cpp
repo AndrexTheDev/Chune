@@ -1078,11 +1078,96 @@ void testDelayedOverdubPreRollAndAbSectionLoop() {
     std::remove(ovdPath.c_str());
 }
 
+void testHardwareReprepareOverridePreservationAndLoopedOfflineRender() {
+    std::cout << "[RUN ] testHardwareReprepareOverridePreservationAndLoopedOfflineRender..." << std::endl;
+
+    // 1. Hardware Sample-Rate Re-Prepare Override Preservation (M2.8.1):
+    // Configure manual Key/Scale (F# Harmonic Minor), Custom 12-Note Mask (0x0A55), A4 = 444 Hz,
+    // Manual BPM = 142, and Input Trim = +6.0 dB BEFORE hardware stream negotiation calls prepare(44100.0f)!
+    ChuneDspPipeline pipeline;
+    pipeline.setAutoKeyEnabled(false);
+    pipeline.setKeyAndScale(6, ScaleType::HarmonicMinor); // F# Harmonic Minor
+    pipeline.setCustomNoteMask(0x0A55U);
+    pipeline.setA4ReferenceHz(444.0f);
+    pipeline.setManualBpm(142.0f);
+    pipeline.setInputTrimDb(6.0f);
+    pipeline.setPreset(PresetId::ModernPop);
+    pipeline.setRetuneSpeedMs(5.0f);
+    pipeline.setHarmonyMix(0.35f);
+
+    // Simulate OboeAudioEngine::openStreamsLocked() negotiating 44.1 kHz USB/Headphone hardware stream
+    pipeline.prepare(44100.0f, 512);
+
+    float micSilence[128] = {0.0f};
+    float stereoOut[256] = {0.0f};
+    pipeline.processFullDuplex(micSilence, 1, 128, stereoOut, 2, 128);
+
+    const auto snap = pipeline.getTelemetry();
+    EXPECT_TRUE(snap.activeRootKey == 6,
+                "Hardware stream prepare(44100) must preserve manual Root Key F# (6)");
+    EXPECT_TRUE(snap.activeScaleType == static_cast<int32_t>(ScaleType::HarmonicMinor),
+                "Hardware stream prepare(44100) must preserve manual ScaleType::HarmonicMinor");
+    EXPECT_TRUE(pipeline.getEffectivePitchClassMask() == 0x0A55U,
+                "Hardware stream prepare(44100) must preserve 12-bit custom note mask 0x0A55");
+    EXPECT_NEAR(pipeline.getA4ReferenceHz(), 444.0f, 0.01f,
+                "Hardware stream prepare(44100) must preserve Concert Pitch A4 = 444 Hz");
+    EXPECT_NEAR(pipeline.getDetectedBpm(), 142.0f, 0.01f,
+                "Hardware stream prepare(44100) must preserve Manual BPM = 142");
+
+    // 2. Loop- & A-B Section-Aware Offline Post-Take Re-Tuning (M2.8.2):
+    // Load a short 4000-frame instrumental (~90 ms @ 44.1 kHz) with constant 0.40f amplitude inside A-B [0.25..0.75]
+    // and render a 16000-frame dry vocal stem (~362 ms = 8x longer than the A-B loop span!).
+    // Without M2.8.2, offlineBacking stopped at frame 4000 and frames 5000..15999 dropped to 0.0 silence!
+    constexpr int32_t kSr = 44100;
+    std::vector<float> beatStereo(4001 * 2, 0.40f);
+    pipeline.loadInstrumentalTrack(beatStereo.data(), 4001, 2, kSr, false);
+    pipeline.setInstrumentalLoopRegionNormalized(0.25f, 0.75f); // 1000..3000 (2000-frame loop span)
+
+    const std::string dryPath = "/tmp/chune_v28_loop_dry.wav";
+    const std::string outPath = "/tmp/chune_v28_loop_out.wav";
+    {
+        std::vector<float> silentDry(16000, 0.0f); // Pure silent dry vocal so output measures backing track tail!
+        EXPECT_TRUE(WavRecorder::writeOfflineWav(dryPath, silentDry.data(), 16000, kSr, 1, 16),
+                    "Write 16000-frame silent dry vocal stem");
+    }
+
+    NonDestructiveRemixParams remix{};
+    remix.presetId = PresetId::ModernPop;
+    remix.rootKey = 6;
+    remix.scaleType = ScaleType::HarmonicMinor;
+    remix.vocalVolume = 1.0f;
+    remix.backingVolume = 1.0f;
+    remix.backingStartFrame = 1000.0;
+    remix.includeBackingTrack = true;
+    remix.outputBitsPerSample = 16;
+
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(dryPath, outPath, remix),
+                "Render non-destructive take with looped A-B backing track");
+
+    std::vector<float> rendered;
+    int32_t outSr = 0, outCh = 0;
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(outPath, rendered, outSr, outCh),
+                "Read rendered looped remix WAV");
+    EXPECT_TRUE(outCh == 2 && static_cast<int32_t>(rendered.size()) == 16000 * 2,
+                "Rendered looped remix must contain full 16000 stereo frames");
+
+    // Verify tail frames (12000..15500, well past 4001-frame unlooped track length!) still carry 0.40f beat!
+    float tailMinPeak = 1.0f;
+    for (int32_t f = 12000; f < 15500; ++f) {
+        tailMinPeak = std::min(tailMinPeak, std::fabs(rendered[f * 2]));
+    }
+    EXPECT_TRUE(tailMinPeak > 0.30f,
+                "Offline post-take re-render must sustain looped A-B backing track across entire vocal take!");
+
+    std::remove(dryPath.c_str());
+    std::remove(outPath.c_str());
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v2.7 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v2.8 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -1103,6 +1188,7 @@ int main() {
     testConcertPitch432HzAndManualBpmAndOfflineDenoiser();
     testSubSampleOddFractionalChirpLatencyCalibrator();
     testDelayedOverdubPreRollAndAbSectionLoop();
+    testHardwareReprepareOverridePreservationAndLoopedOfflineRender();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

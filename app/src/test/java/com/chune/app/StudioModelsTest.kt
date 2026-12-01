@@ -1,6 +1,8 @@
 package com.chune.app
 
 import com.chune.app.audio.InstrumentalDecoder
+import com.chune.app.audio.TakeMetadataCodec
+import com.chune.app.audio.TakeMetadataSnapshot
 import com.chune.app.data.StudioPreferencesStore
 import com.chune.app.model.AudioRouteState
 import com.chune.app.model.BuiltInPresets
@@ -263,5 +265,44 @@ class StudioModelsTest {
         }
         assertTrue("Expected non-empty HUD text pixels", brightLumaPixels > 120)
         assertTrue("Expected Neon Green UV chroma pairs", neonChromaPairs > 30)
+    }
+
+    @Test
+    fun `pure kotlin take metadata codec round-trips live studio macros and escaped labels`() {
+        val original = TakeMetadataSnapshot(
+            presetOrdinal = 2,
+            backingStartFrame = 1440000.5,
+            rootKeyPitchClass = 6,
+            scaleOrdinal = 3,
+            customNoteMask = 0x0A55,
+            customPresetLabel = "Travis \"Dark\" Hook \\ V2",
+            retuneSpeedMs = 4.5f,
+            reverbMix = 0.32f,
+            harmonyMix = 0.24f,
+            formantSemitones = -1.75f
+        )
+        val encoded = TakeMetadataCodec.encodeJson(original)
+        val decoded = TakeMetadataCodec.decodeJson(encoded)
+
+        assertEquals(2, decoded.presetOrdinal)
+        assertEquals(1440000.5, decoded.backingStartFrame, 0.01)
+        assertEquals(6, decoded.rootKeyPitchClass)
+        assertEquals(3, decoded.scaleOrdinal)
+        assertEquals(0x0A55, decoded.customNoteMask)
+        assertEquals("Travis \"Dark\" Hook \\ V2", decoded.customPresetLabel)
+        assertEquals(4.5f, decoded.retuneSpeedMs, 0.01f)
+        assertEquals(0.32f, decoded.reverbMix, 0.005f)
+        assertEquals(0.24f, decoded.harmonyMix, 0.005f)
+        assertEquals(-1.75f, decoded.formantSemitones, 0.01f)
+
+        // Also verify backward compatibility with legacy v2.0-v2.7 minimal JSONObject sidecars
+        val legacyJson = """{"presetOrdinal":0,"backingStartFrame":48000,"rootKeyPitchClass":9,"scaleOrdinal":7}"""
+        val legacyDecoded = TakeMetadataCodec.decodeJson(legacyJson)
+        assertEquals(0, legacyDecoded.presetOrdinal)
+        assertEquals(48000.0, legacyDecoded.backingStartFrame, 0.01)
+        assertEquals(9, legacyDecoded.rootKeyPitchClass)
+        assertEquals(7, legacyDecoded.scaleOrdinal)
+        assertEquals(-1f, legacyDecoded.retuneSpeedMs, 0.01f)
+        assertEquals(-99f, legacyDecoded.formantSemitones, 0.01f)
     }
 }

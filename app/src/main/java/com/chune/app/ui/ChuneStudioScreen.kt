@@ -137,6 +137,7 @@ fun ChuneStudioScreen(
     onOpenTakes: () -> Unit,
     onDismissTakes: () -> Unit,
     onPlayTake: (RecordedTake) -> Unit,
+    onRetuneTakeLiveChain: (RecordedTake, Boolean) -> Unit,
     onRetuneTake: (RecordedTake, VocalPresetUi, Boolean) -> Unit,
     onRetuneTakeCustom: (RecordedTake, CustomUserPreset, Boolean) -> Unit,
     onToggleOverdubTake: (RecordedTake) -> Unit,
@@ -920,7 +921,11 @@ fun ChuneStudioScreen(
                             text = "RETUNE",
                             style = MaterialTheme.typography.labelSmall,
                             color = ChuneTextSecondary,
-                            modifier = Modifier.width(62.dp)
+                            modifier = Modifier
+                                .width(62.dp)
+                                .clickable {
+                                    onRetuneSpeedChange(state.selectedPreset.defaultRetuneMs)
+                                }
                         )
                         Slider(
                             value = state.retuneSpeedMs,
@@ -950,7 +955,11 @@ fun ChuneStudioScreen(
                             text = "SPACE FX",
                             style = MaterialTheme.typography.labelSmall,
                             color = ChuneTextSecondary,
-                            modifier = Modifier.width(62.dp)
+                            modifier = Modifier
+                                .width(62.dp)
+                                .clickable {
+                                    onReverbMixChange(state.selectedPreset.defaultReverbMix)
+                                }
                         )
                         Slider(
                             value = state.reverbMix,
@@ -980,7 +989,11 @@ fun ChuneStudioScreen(
                             text = "HARMONY",
                             style = MaterialTheme.typography.labelSmall,
                             color = ChuneTextSecondary,
-                            modifier = Modifier.width(62.dp)
+                            modifier = Modifier
+                                .width(62.dp)
+                                .clickable {
+                                    onHarmonyMixChange(state.selectedPreset.defaultHarmonyMix)
+                                }
                         )
                         Slider(
                             value = state.harmonyMix,
@@ -1206,6 +1219,7 @@ fun ChuneStudioScreen(
                 processingTakeId = state.processingTakeId,
                 onDismiss = onDismissTakes,
                 onTogglePlay = onPlayTake,
+                onRetuneWithLiveChain = onRetuneTakeLiveChain,
                 onRetuneWithPreset = onRetuneTake,
                 onRetuneWithCustomPreset = onRetuneTakeCustom,
                 onToggleOverdubLayer = onToggleOverdubTake,
