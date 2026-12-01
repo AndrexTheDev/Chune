@@ -161,6 +161,39 @@ class TakeRepository(private val context: Context) {
         return newMaster.name
     }
 
+    fun duplicateTake(take: RecordedTake): String? {
+        return runCatching {
+            val srcMaster = File(take.filePath)
+            if (!srcMaster.exists() || srcMaster.length() <= 44L) return null
+            val parent = srcMaster.parentFile ?: return null
+            val baseRoot = srcMaster.nameWithoutExtension
+                .replace(Regex("_Copy\\d+$"), "")
+                .take(28)
+
+            var copyIdx = 2
+            var dstMaster = File(parent, "${baseRoot}_Copy$copyIdx.wav")
+            while (dstMaster.exists() && copyIdx < 99) {
+                copyIdx++
+                dstMaster = File(parent, "${baseRoot}_Copy$copyIdx.wav")
+            }
+            if (dstMaster.exists()) return null
+
+            val dstBase = dstMaster.nameWithoutExtension
+            srcMaster.copyTo(dstMaster, overwrite = false)
+
+            val srcDry = File(parent, "${srcMaster.nameWithoutExtension}.dry.wav")
+            if (srcDry.exists()) {
+                srcDry.copyTo(File(parent, "$dstBase.dry.wav"), overwrite = true)
+            }
+            val srcMeta = File(parent, "${srcMaster.nameWithoutExtension}.meta.json")
+            if (srcMeta.exists()) {
+                srcMeta.copyTo(File(parent, "$dstBase.meta.json"), overwrite = true)
+            }
+            dstMaster.setLastModified(System.currentTimeMillis())
+            dstMaster.name
+        }.getOrNull()
+    }
+
     fun pruneTempCacheDirs() {
         runCatching {
             val cutoffMs = System.currentTimeMillis() - 6L * 3600_000L

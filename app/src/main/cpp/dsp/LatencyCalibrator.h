@@ -112,10 +112,13 @@ private:
             const int32_t emitStart = static_cast<int32_t>((static_cast<float>(pulseOffsetsMs[p]) * 0.001f) * sampleRate_);
             int32_t bestLag = minLag;
             float bestCorr = 0.0f;
-            float meanAbsCorr = 1e-7f;
+            float meanAbsCorr = 1e-8f;
             int32_t lagCount = 0;
 
-            // Coarse 2-sample stride search followed by 1-sample local refinement
+            const float invCoarseTerms = 1.0f / static_cast<float>(std::max((chirpLenSamples_ + 1) / 2, 1));
+            const float invFineTerms = 1.0f / static_cast<float>(std::max(chirpLenSamples_, 1));
+
+            // Coarse 2-sample stride search normalized per sample product
             for (int32_t lag = minLag; lag <= maxLag; lag += 2) {
                 const int32_t micStart = emitStart + lag;
                 if (micStart + chirpLenSamples_ >= captureCapacity_) break;
@@ -123,7 +126,7 @@ private:
                 for (int32_t k = 0; k < chirpLenSamples_; k += 2) {
                     sum += capturedMic_[micStart + k] * chirpTemplate_[k];
                 }
-                const float absCorr = std::fabs(sum);
+                const float absCorr = std::fabs(sum) * invCoarseTerms;
                 meanAbsCorr += absCorr;
                 lagCount++;
                 if (absCorr > bestCorr) {
@@ -132,25 +135,51 @@ private:
                 }
             }
 
-            // Refine +/- 2 samples around bestLag at full 1-sample resolution
-            for (int32_t lag = std::max(minLag, bestLag - 2); lag <= std::min(maxLag, bestLag + 2); ++lag) {
+            // Full 1-sample refinement across [bestLag - 3 .. bestLag + 3] on exact same normalized scale
+            const int32_t refLo = std::max(minLag, bestLag - 3);
+            const int32_t refHi = std::min(maxLag, bestLag + 3);
+            float fineCorr[7] = {};
+            int32_t fineBestIdx = 0;
+            float fineBestVal = -1.0f;
+            int32_t fineCount = 0;
+
+            for (int32_t lag = refLo; lag <= refHi; ++lag) {
                 const int32_t micStart = emitStart + lag;
-                if (micStart + chirpLenSamples_ >= captureCapacity_) break;
-                float sum = 0.0f;
-                for (int32_t k = 0; k < chirpLenSamples_; ++k) {
-                    sum += capturedMic_[micStart + k] * chirpTemplate_[k];
+                float absCorr = 0.0f;
+                if (micStart + chirpLenSamples_ < captureCapacity_) {
+                    float sum = 0.0f;
+                    for (int32_t k = 0; k < chirpLenSamples_; ++k) {
+                        sum += capturedMic_[micStart + k] * chirpTemplate_[k];
+                    }
+                    absCorr = std::fabs(sum) * invFineTerms;
                 }
-                const float absCorr = std::fabs(sum) * 0.5f;
-                if (absCorr > bestCorr) {
-                    bestCorr = absCorr;
+                fineCorr[fineCount] = absCorr;
+                if (absCorr > fineBestVal) {
+                    fineBestVal = absCorr;
                     bestLag = lag;
+                    fineBestIdx = fineCount;
+                }
+                fineCount++;
+            }
+            bestCorr = std::max(fineBestVal, 0.0f);
+
+            // 3-point parabolic sub-sample peak interpolation for < 0.05 ms precision
+            float subSampleOffset = 0.0f;
+            if (fineBestIdx > 0 && fineBestIdx + 1 < fineCount) {
+                const float cLeft = fineCorr[fineBestIdx - 1];
+                const float cMid = fineCorr[fineBestIdx];
+                const float cRight = fineCorr[fineBestIdx + 1];
+                const float denom = cLeft - 2.0f * cMid + cRight;
+                if (std::fabs(denom) > 1e-9f) {
+                    subSampleOffset = clampf(0.5f * (cLeft - cRight) / denom, -0.5f, 0.5f);
                 }
             }
 
             meanAbsCorr /= static_cast<float>(std::max(lagCount, 1));
-            const float snr = bestCorr / std::max(meanAbsCorr, 1e-7f);
+            const float snr = bestCorr / std::max(meanAbsCorr, 1e-8f);
             if (snr > 3.2f) {
-                lagEstimatesMs[validPulses++] = (static_cast<float>(bestLag) / sampleRate_) * 1000.0f;
+                const float exactLagSamples = static_cast<float>(bestLag) + subSampleOffset;
+                lagEstimatesMs[validPulses++] = (exactLagSamples / sampleRate_) * 1000.0f;
                 peakSnrSum += snr;
             }
         }

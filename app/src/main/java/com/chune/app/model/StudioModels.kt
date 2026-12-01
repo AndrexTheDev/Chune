@@ -259,6 +259,7 @@ data class RecordedTake(
 
 data class LivePitchTelemetry(
     val detectedHz: Float = 0f,
+    val targetMidi: Float = 0f,
     val targetNoteName: String = "—",
     val targetOctave: Int = 4,
     val centsError: Float = 0f,

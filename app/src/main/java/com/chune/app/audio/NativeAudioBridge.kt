@@ -238,6 +238,7 @@ object NativeAudioBridge : AudioEngineController {
 
         return LivePitchTelemetry(
             detectedHz = telemetryBuffer[0],
+            targetMidi = telemetryBuffer[1],
             targetNoteName = noteStr,
             targetOctave = octave,
             centsError = telemetryBuffer[2],
