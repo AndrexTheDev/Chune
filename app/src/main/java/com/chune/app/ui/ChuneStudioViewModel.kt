@@ -68,6 +68,7 @@ data class StudioUiState(
     val statusBannerMessage: String? = null,
     val telemetry: LivePitchTelemetry = LivePitchTelemetry(),
     val pitchHistoryMidi: List<Float> = List(60) { 0f },
+    val targetHistoryMidi: List<Float> = List(60) { 0f },
     val savedTakes: List<RecordedTake> = emptyList(),
     val playingTakeId: String? = null,
     val processingTakeId: String? = null,
@@ -120,6 +121,9 @@ class ChuneStudioViewModel(
                 engine.setAutoKeyEnabled(saved.autoKeyEnabled)
                 if (!saved.autoKeyEnabled) {
                     engine.setKeyAndScale(key.pitchClass, scale.nativeOrdinal)
+                    engine.setCustomNoteMask(saved.customNoteMask)
+                } else {
+                    engine.setCustomNoteMask(0)
                 }
                 calibratedLatencyMap = saved.calibratedDeviceLatenciesMs.toMutableMap()
                 applySavedRouteCalibration(routingMonitor.routeState.value)
@@ -130,6 +134,7 @@ class ChuneStudioViewModel(
                         autoKeyEnabled = saved.autoKeyEnabled,
                         selectedKey = key,
                         selectedScale = scale,
+                        customNoteMask = if (saved.autoKeyEnabled) 0 else saved.customNoteMask,
                         retuneSpeedMs = saved.retuneSpeedMs,
                         reverbMix = saved.reverbMix,
                         harmonyMix = saved.harmonyMix,
@@ -512,6 +517,7 @@ class ChuneStudioViewModel(
 
         engine.setAutoKeyEnabled(false)
         engine.setCustomNoteMask(nextMask)
+        val s = _uiState.value
         val enabledNow = (nextMask and bit) != 0
         _uiState.update {
             it.copy(
@@ -522,6 +528,14 @@ class ChuneStudioViewModel(
                 } else {
                     "Note ${noteKey.label} bypassed (snaps to neighboring scale note)"
                 }
+            )
+        }
+        viewModelScope.launch {
+            preferencesStore.saveKeyAndScale(
+                autoKey = false,
+                rootKeyPc = s.selectedKey.pitchClass,
+                scaleOrdinal = s.selectedScale.nativeOrdinal,
+                customNoteMask = nextMask
             )
         }
         clearBannerAfterDelay()
@@ -848,10 +862,26 @@ class ChuneStudioViewModel(
         clearBannerAfterDelay()
     }
 
-    fun retuneTakeWithPreset(take: RecordedTake, newPreset: VocalPresetUi) {
+    fun retuneTakeWithPreset(
+        take: RecordedTake,
+        newPreset: VocalPresetUi,
+        useStudioKey: Boolean = false
+    ) {
         val dryPath = take.dryStemPath ?: return
         takeRepository.stopPreview()
         viewModelScope.launch {
+            val s = _uiState.value
+            val targetRoot = if (useStudioKey) {
+                if (s.autoKeyEnabled) s.telemetry.activeKey.pitchClass else s.selectedKey.pitchClass
+            } else {
+                take.rootKeyPitchClass
+            }
+            val targetScale = if (useStudioKey) {
+                if (s.autoKeyEnabled) s.telemetry.activeScale.nativeOrdinal else s.selectedScale.nativeOrdinal
+            } else {
+                take.scaleOrdinal
+            }
+            val targetMask = if (useStudioKey) s.customNoteMask else take.customNoteMask
             _uiState.update {
                 it.copy(
                     processingTakeId = take.id,
@@ -859,15 +889,14 @@ class ChuneStudioViewModel(
                     statusBannerMessage = "Re-tuning '${take.title}' with ${newPreset.title}..."
                 )
             }
-            val s = _uiState.value
             val ok = withContext(Dispatchers.Default) {
                 engine.renderNonDestructiveTake(
                     dryStemPath = dryPath,
                     outputWavPath = take.filePath,
                     presetOrdinal = newPreset.nativeOrdinal,
-                    rootKey = take.rootKeyPitchClass,
-                    scaleOrdinal = take.scaleOrdinal,
-                    customNoteMask = take.customNoteMask,
+                    rootKey = targetRoot,
+                    scaleOrdinal = targetScale,
+                    customNoteMask = targetMask,
                     retuneSpeedMs = newPreset.defaultRetuneMs,
                     humanize = -1f,
                     formantSemitones = newPreset.defaultFormantSemitones,
@@ -885,9 +914,9 @@ class ChuneStudioViewModel(
                     masterWavFile = File(take.filePath),
                     presetOrdinal = newPreset.nativeOrdinal,
                     backingStartFrame = take.backingStartFrame,
-                    rootKeyPitchClass = take.rootKeyPitchClass,
-                    scaleOrdinal = take.scaleOrdinal,
-                    customNoteMask = take.customNoteMask,
+                    rootKeyPitchClass = targetRoot,
+                    scaleOrdinal = targetScale,
+                    customNoteMask = targetMask,
                     customPresetLabel = null,
                     retuneSpeedMs = newPreset.defaultRetuneMs,
                     reverbMix = newPreset.defaultReverbMix,
@@ -913,10 +942,26 @@ class ChuneStudioViewModel(
         }
     }
 
-    fun retuneTakeWithCustomPreset(take: RecordedTake, custom: CustomUserPreset) {
+    fun retuneTakeWithCustomPreset(
+        take: RecordedTake,
+        custom: CustomUserPreset,
+        useStudioKey: Boolean = false
+    ) {
         val dryPath = take.dryStemPath ?: return
         takeRepository.stopPreview()
         viewModelScope.launch {
+            val s = _uiState.value
+            val targetRoot = if (useStudioKey) {
+                if (s.autoKeyEnabled) s.telemetry.activeKey.pitchClass else s.selectedKey.pitchClass
+            } else {
+                take.rootKeyPitchClass
+            }
+            val targetScale = if (useStudioKey) {
+                if (s.autoKeyEnabled) s.telemetry.activeScale.nativeOrdinal else s.selectedScale.nativeOrdinal
+            } else {
+                take.scaleOrdinal
+            }
+            val targetMask = if (useStudioKey) s.customNoteMask else take.customNoteMask
             _uiState.update {
                 it.copy(
                     processingTakeId = take.id,
@@ -924,16 +969,15 @@ class ChuneStudioViewModel(
                     statusBannerMessage = "Re-tuning '${take.title}' with '${custom.name}'..."
                 )
             }
-            val s = _uiState.value
             val basePreset = BuiltInPresets.fromOrdinal(custom.basePresetOrdinal)
             val ok = withContext(Dispatchers.Default) {
                 engine.renderNonDestructiveTake(
                     dryStemPath = dryPath,
                     outputWavPath = take.filePath,
                     presetOrdinal = basePreset.nativeOrdinal,
-                    rootKey = take.rootKeyPitchClass,
-                    scaleOrdinal = take.scaleOrdinal,
-                    customNoteMask = take.customNoteMask,
+                    rootKey = targetRoot,
+                    scaleOrdinal = targetScale,
+                    customNoteMask = targetMask,
                     retuneSpeedMs = custom.retuneSpeedMs,
                     humanize = -1f,
                     formantSemitones = custom.formantSemitones,
@@ -951,9 +995,9 @@ class ChuneStudioViewModel(
                     masterWavFile = File(take.filePath),
                     presetOrdinal = basePreset.nativeOrdinal,
                     backingStartFrame = take.backingStartFrame,
-                    rootKeyPitchClass = take.rootKeyPitchClass,
-                    scaleOrdinal = take.scaleOrdinal,
-                    customNoteMask = take.customNoteMask,
+                    rootKeyPitchClass = targetRoot,
+                    scaleOrdinal = targetScale,
+                    customNoteMask = targetMask,
                     customPresetLabel = custom.name,
                     retuneSpeedMs = custom.retuneSpeedMs,
                     reverbMix = custom.reverbMix,
@@ -1148,6 +1192,25 @@ class ChuneStudioViewModel(
         _uiState.update { it.copy(playingTakeId = activeId) }
     }
 
+    fun duplicateSavedTake(take: RecordedTake) {
+        viewModelScope.launch {
+            val clonedName = withContext(Dispatchers.IO) {
+                takeRepository.duplicateTake(take)
+            }
+            refreshSavedTakes()
+            _uiState.update {
+                it.copy(
+                    statusBannerMessage = if (clonedName != null) {
+                        "Cloned '${take.title}' → '${clonedName.removeSuffix(".wav").replace('_', ' ')}' for A/B mix!"
+                    } else {
+                        "Could not clone take"
+                    }
+                )
+            }
+            clearBannerAfterDelay()
+        }
+    }
+
     fun renameSavedTake(take: RecordedTake, newTitle: String) {
         val newTakeId = takeRepository.renameTake(take, newTitle)
         refreshSavedTakes()
@@ -1192,7 +1255,11 @@ class ChuneStudioViewModel(
         if (telemetryJob?.isActive == true) return
         telemetryJob = viewModelScope.launch {
             val historyRing = ArrayDeque<Float>(60)
-            repeat(60) { historyRing.addLast(0f) }
+            val targetRing = ArrayDeque<Float>(60)
+            repeat(60) {
+                historyRing.addLast(0f)
+                targetRing.addLast(0f)
+            }
 
             while (isActive) {
                 val snap = engine.pollTelemetry()
@@ -1225,15 +1292,23 @@ class ChuneStudioViewModel(
                 } else {
                     0f
                 }
+                val snappedTargetPoint = if (snap.isVoiced && snap.targetMidi > 20f) {
+                    snap.targetMidi
+                } else {
+                    0f
+                }
                 if (historyRing.size >= 60) historyRing.removeFirst()
+                if (targetRing.size >= 60) targetRing.removeFirst()
                 historyRing.addLast(midiPoint)
+                targetRing.addLast(snappedTargetPoint)
 
                 _uiState.update { prev ->
                     prev.copy(
                         telemetry = snap,
                         selectedKey = if (prev.autoKeyEnabled) snap.activeKey else prev.selectedKey,
                         selectedScale = if (prev.autoKeyEnabled) snap.activeScale else prev.selectedScale,
-                        pitchHistoryMidi = historyRing.toList()
+                        pitchHistoryMidi = historyRing.toList(),
+                        targetHistoryMidi = targetRing.toList()
                     )
                 }
                 delay(24L)

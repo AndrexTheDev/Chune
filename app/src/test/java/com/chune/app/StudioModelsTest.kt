@@ -208,4 +208,24 @@ class StudioModelsTest {
         assertEquals(1, migrated.size)
         assertEquals(1.8f, migrated[0].formantSemitones, 0.01f)
     }
+
+    @Test
+    fun `persisted settings and live telemetry support custom 12-note mask and snapped target midi`() {
+        val settings = com.chune.app.data.PersistedStudioSettings(
+            autoKeyEnabled = false,
+            rootKeyPitchClass = 9,
+            scaleOrdinal = 2,
+            customNoteMask = 0b0101_0010_0101
+        )
+        assertEquals(0b0101_0010_0101, settings.customNoteMask)
+
+        val liveSnap = com.chune.app.model.LivePitchTelemetry(
+            detectedHz = 436.0f,
+            targetMidi = 69.0f,
+            targetNoteName = "A",
+            targetOctave = 4,
+            isVoiced = true
+        )
+        assertEquals(69.0f, liveSnap.targetMidi, 0.001f)
+    }
 }

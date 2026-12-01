@@ -22,6 +22,7 @@ data class PersistedStudioSettings(
     val autoKeyEnabled: Boolean = true,
     val rootKeyPitchClass: Int = 0,
     val scaleOrdinal: Int = 2, // Natural Minor
+    val customNoteMask: Int = 0,
     val retuneSpeedMs: Float = 16f,
     val reverbMix: Float = 0.20f,
     val harmonyMix: Float = 0.0f,
@@ -45,6 +46,7 @@ class StudioPreferencesStore(private val context: Context) {
         val AUTO_KEY = booleanPreferencesKey("auto_key_enabled")
         val ROOT_KEY = intPreferencesKey("root_key_pc")
         val SCALE_ORDINAL = intPreferencesKey("scale_ordinal")
+        val CUSTOM_NOTE_MASK = intPreferencesKey("custom_note_mask_v26")
         val RETUNE_MS = floatPreferencesKey("retune_speed_ms")
         val REVERB_MIX = floatPreferencesKey("reverb_mix")
         val HARMONY_MIX = floatPreferencesKey("harmony_mix")
@@ -64,6 +66,7 @@ class StudioPreferencesStore(private val context: Context) {
             autoKeyEnabled = prefs[Keys.AUTO_KEY] ?: true,
             rootKeyPitchClass = prefs[Keys.ROOT_KEY] ?: 0,
             scaleOrdinal = prefs[Keys.SCALE_ORDINAL] ?: 2,
+            customNoteMask = (prefs[Keys.CUSTOM_NOTE_MASK] ?: 0) and 0x0FFF,
             retuneSpeedMs = prefs[Keys.RETUNE_MS] ?: 16f,
             reverbMix = prefs[Keys.REVERB_MIX] ?: 0.20f,
             harmonyMix = prefs[Keys.HARMONY_MIX] ?: 0.0f,
@@ -92,11 +95,17 @@ class StudioPreferencesStore(private val context: Context) {
         }
     }
 
-    suspend fun saveKeyAndScale(autoKey: Boolean, rootKeyPc: Int, scaleOrdinal: Int) {
+    suspend fun saveKeyAndScale(
+        autoKey: Boolean,
+        rootKeyPc: Int,
+        scaleOrdinal: Int,
+        customNoteMask: Int = 0
+    ) {
         context.chuneDataStore.edit { p ->
             p[Keys.AUTO_KEY] = autoKey
             p[Keys.ROOT_KEY] = rootKeyPc
             p[Keys.SCALE_ORDINAL] = scaleOrdinal
+            p[Keys.CUSTOM_NOTE_MASK] = customNoteMask and 0x0FFF
         }
     }
 

@@ -944,11 +944,64 @@ void testConcertPitch432HzAndManualBpmAndOfflineDenoiser() {
     std::remove(outPath.c_str());
 }
 
+void testSubSampleOddFractionalChirpLatencyCalibrator() {
+    std::cout << "[RUN ] testSubSampleOddFractionalChirpLatencyCalibrator..." << std::endl;
+    constexpr float kSr = 48000.0f;
+    LatencyCalibrator cal;
+    cal.prepare(kSr);
+
+    // Test fractional odd-sample loopback delay: 1711.40 samples @ 48 kHz = 35.65417 ms!
+    // (1711 is odd, plus +0.40 fractional sample via linear interpolation — exercising both
+    // normalized 1-sample odd-lag refinement and 3-point parabolic sub-sample interpolation!)
+    const float exactDelaySamples = 1711.40f;
+    const float expectedMs = (exactDelaySamples / kSr) * 1000.0f;
+    const int32_t ringLen = 4096;
+    std::vector<float> fracDelayRing(ringLen, 0.0f);
+    int32_t wIdx = 0;
+
+    cal.triggerCalibration();
+    constexpr int32_t kBurst = 128;
+    float micIn[kBurst] = {};
+    float spkOut[kBurst * 2] = {};
+
+    const int32_t maxBlocks = static_cast<int32_t>((kSr * 1.25f) / kBurst);
+    for (int32_t b = 0; b < maxBlocks && cal.isActive(); ++b) {
+        // Note: LatencyCalibrator reads micIn[i] at the SAME cursor index it emits spkOut[i],
+        // so feeding previous block's spkOut adds kBurst samples unless we step sample-by-sample
+        // or use 1-frame bursts for exact zero-block-offset physical loopback verification!
+        for (int32_t i = 0; i < kBurst && cal.isActive(); ++i) {
+            const float readPos = static_cast<float>(wIdx) - exactDelaySamples;
+            float rWrapped = readPos;
+            while (rWrapped < 0.0f) rWrapped += static_cast<float>(ringLen);
+            const int32_t idx0 = static_cast<int32_t>(rWrapped) % ringLen;
+            const int32_t idx1 = (idx0 + 1) % ringLen;
+            const float frac = rWrapped - std::floor(rWrapped);
+            const float delayedSample = fracDelayRing[idx0] * (1.0f - frac) + fracDelayRing[idx1] * frac;
+
+            float singleMic = delayedSample * 0.45f;
+            float singleSpk[2] = {};
+            cal.processCallback(&singleMic, 1, singleSpk, 2, 1);
+
+            // Note: sample emitted at cursor c arrives at cursor c + exactDelaySamples:
+            fracDelayRing[wIdx] = singleSpk[0];
+            wIdx = (wIdx + 1) % ringLen;
+        }
+        (void)micIn;
+        (void)spkOut;
+    }
+
+    EXPECT_TRUE(!cal.isActive() && cal.hasResult(), "Fractional chirp calibrator must finish cleanly");
+    EXPECT_TRUE(cal.getConfidence() > 0.50f, "Normalized matched filter must report high confidence");
+    // 1 sample @ 48 kHz = 0.02083 ms; sub-sample parabolic interpolation must land well within +/- 0.02 ms!
+    EXPECT_NEAR(cal.getMeasuredLatencyMs(), expectedMs, 0.02f,
+                "Normalized parabolic chirp calibrator must resolve odd + fractional 1711.40-sample delay within +/- 0.02 ms!");
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v2.5 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v2.6 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -967,6 +1020,7 @@ int main() {
     testWavFloatJunkChunksAndSampleAccurateDryStem();
     testCustomMaskHarmonyIntervalsAndMidSongOverdubSync();
     testConcertPitch432HzAndManualBpmAndOfflineDenoiser();
+    testSubSampleOddFractionalChirpLatencyCalibrator();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

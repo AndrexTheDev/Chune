@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Layers
@@ -76,19 +77,22 @@ import java.util.Locale
 fun TakesBottomSheet(
     takes: List<RecordedTake>,
     customPresets: List<CustomUserPreset>,
+    studioKeyLabel: String,
     playingTakeId: String?,
     overdubTakeId: String?,
     processingTakeId: String?,
     onDismiss: () -> Unit,
     onTogglePlay: (RecordedTake) -> Unit,
-    onRetuneWithPreset: (RecordedTake, VocalPresetUi) -> Unit,
-    onRetuneWithCustomPreset: (RecordedTake, CustomUserPreset) -> Unit,
+    onRetuneWithPreset: (RecordedTake, VocalPresetUi, Boolean) -> Unit,
+    onRetuneWithCustomPreset: (RecordedTake, CustomUserPreset, Boolean) -> Unit,
     onToggleOverdubLayer: (RecordedTake) -> Unit,
+    onDuplicateTake: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
     onRename: (RecordedTake, String) -> Unit,
     onDelete: (RecordedTake) -> Unit
 ) {
     var expandedRemixId by remember { mutableStateOf<String?>(null) }
+    var retuneUseStudioKey by remember { mutableStateOf(false) }
     var renamingTake by remember { mutableStateOf<RecordedTake?>(null) }
     var renameDraft by remember { mutableStateOf("") }
 
@@ -265,6 +269,14 @@ fun TakesBottomSheet(
                                 )
 
                                 ActionChipPill(
+                                    label = "CLONE A/B",
+                                    active = false,
+                                    accentYellow = false,
+                                    icon = Icons.Default.ContentCopy,
+                                    onClick = { onDuplicateTake(take) }
+                                )
+
+                                ActionChipPill(
                                     label = "AAC .M4A",
                                     active = false,
                                     accentYellow = false,
@@ -314,14 +326,43 @@ fun TakesBottomSheet(
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(ChuneBlack)
                                         .padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(
-                                        text = "TAP ANY PRESET TO RE-RENDER THIS VOCAL TAKE INSTANTLY:",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = ChuneCyberYellow
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "RE-RENDER VOCAL STEM:",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = ChuneCyberYellow
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (retuneUseStudioKey) ChuneYellowGlow else ChuneCarbonSurface)
+                                                .border(
+                                                    1.dp,
+                                                    if (retuneUseStudioKey) ChuneCyberYellow else ChuneCardBorder,
+                                                    RoundedCornerShape(8.dp)
+                                                )
+                                                .clickable { retuneUseStudioKey = !retuneUseStudioKey }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = if (retuneUseStudioKey) {
+                                                    "KEY: STUDIO ($studioKeyLabel)"
+                                                } else {
+                                                    "KEY: TAKE (${take.keyBadgeLabel})"
+                                                },
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (retuneUseStudioKey) ChuneCyberYellow else ChuneNeonGreen
+                                            )
+                                        }
+                                    }
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         items(customPresets, key = { it.id }) { custom ->
                                             val curCustom = take.customPresetLabel == custom.name
@@ -335,7 +376,7 @@ fun TakesBottomSheet(
                                                         RoundedCornerShape(10.dp)
                                                     )
                                                     .clickable(enabled = !isProcessing) {
-                                                        onRetuneWithCustomPreset(take, custom)
+                                                        onRetuneWithCustomPreset(take, custom, retuneUseStudioKey)
                                                     }
                                                     .padding(horizontal = 10.dp, vertical = 7.dp)
                                             ) {
@@ -359,7 +400,7 @@ fun TakesBottomSheet(
                                                         RoundedCornerShape(10.dp)
                                                     )
                                                     .clickable(enabled = !isProcessing) {
-                                                        onRetuneWithPreset(take, p)
+                                                        onRetuneWithPreset(take, p, retuneUseStudioKey)
                                                     }
                                                     .padding(horizontal = 10.dp, vertical = 7.dp)
                                             ) {

@@ -136,9 +136,10 @@ fun ChuneStudioScreen(
     onOpenTakes: () -> Unit,
     onDismissTakes: () -> Unit,
     onPlayTake: (RecordedTake) -> Unit,
-    onRetuneTake: (RecordedTake, VocalPresetUi) -> Unit,
-    onRetuneTakeCustom: (RecordedTake, CustomUserPreset) -> Unit,
+    onRetuneTake: (RecordedTake, VocalPresetUi, Boolean) -> Unit,
+    onRetuneTakeCustom: (RecordedTake, CustomUserPreset, Boolean) -> Unit,
     onToggleOverdubTake: (RecordedTake) -> Unit,
+    onDuplicateTake: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
     onRenameTake: (RecordedTake, String) -> Unit,
     onDeleteTake: (RecordedTake) -> Unit
@@ -589,6 +590,7 @@ fun ChuneStudioScreen(
             PitchMeterVisualizer(
                 telemetry = state.telemetry,
                 pitchHistoryMidi = state.pitchHistoryMidi,
+                targetHistoryMidi = state.targetHistoryMidi,
                 bypassAutoTune = state.bypassAutoTune
             )
 
@@ -1186,9 +1188,15 @@ fun ChuneStudioScreen(
 
         // Recorded Takes Bottom Sheet
         if (state.showTakesSheet) {
+            val activeKeyLabel = if (state.autoKeyEnabled) {
+                "${state.telemetry.activeKey.label} ${state.telemetry.activeScale.shortLabel}"
+            } else {
+                "${state.selectedKey.label} ${state.selectedScale.shortLabel}"
+            }
             TakesBottomSheet(
                 takes = state.savedTakes,
                 customPresets = state.customPresets,
+                studioKeyLabel = activeKeyLabel,
                 playingTakeId = state.playingTakeId,
                 overdubTakeId = state.activeOverdubTakeId,
                 processingTakeId = state.processingTakeId,
@@ -1197,6 +1205,7 @@ fun ChuneStudioScreen(
                 onRetuneWithPreset = onRetuneTake,
                 onRetuneWithCustomPreset = onRetuneTakeCustom,
                 onToggleOverdubLayer = onToggleOverdubTake,
+                onDuplicateTake = onDuplicateTake,
                 onExportTake = onExportTake,
                 onRename = onRenameTake,
                 onDelete = onDeleteTake

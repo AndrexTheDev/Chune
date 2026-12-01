@@ -47,6 +47,7 @@ import kotlin.math.abs
 fun PitchMeterVisualizer(
     telemetry: LivePitchTelemetry,
     pitchHistoryMidi: List<Float>,
+    targetHistoryMidi: List<Float> = emptyList(),
     bypassAutoTune: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -198,11 +199,11 @@ fun PitchMeterVisualizer(
 
         Spacer(Modifier.height(6.dp))
 
-        // Live Scrolling Pitch Contour Ribbon (Snapped Note Grid + Sung Pitch Trace)
+        // Live Scrolling Dual-Trace Pitch Contour Ribbon (Snapped Target Staircase + Sung Pitch Curve)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(ChuneElevatedCard)
                 .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -218,34 +219,89 @@ fun PitchMeterVisualizer(
 
                 val validPoints = pitchHistoryMidi.filter { it > 20f }
                 if (validPoints.isNotEmpty()) {
-                    val centerMidi = validPoints.average().toFloat()
-                    val spanSemitones = 6f // +/- 6 semitones vertical window
-                    val path = Path()
-                    var started = false
+                    val centerMidi = kotlin.math.round(validPoints.average()).toFloat()
+                    val spanSemitones = 5f // +/- 5 semitones vertical window
+                    val halfSpanPx = size.height * 0.44f
+
+                    // Subtle semitone staff guide lines (+/- 2 and +/- 4 semitones)
+                    for (semiOffset in listOf(-4f, -2f, 2f, 4f)) {
+                        val gy = midY - (semiOffset / spanSemitones) * halfSpanPx
+                        drawLine(
+                            color = ChuneCardBorder.copy(alpha = 0.45f),
+                            start = Offset(0f, gy),
+                            end = Offset(size.width, gy),
+                            strokeWidth = 0.75.dp.toPx()
+                        )
+                    }
+
                     val count = pitchHistoryMidi.size.coerceAtLeast(2)
 
+                    // 1. Snapped Auto-Tune Target Staircase (Neon Green step trace when Auto-Tune active)
+                    if (!bypassAutoTune && targetHistoryMidi.size == pitchHistoryMidi.size) {
+                        val targetPath = Path()
+                        var prevX = 0f
+                        var prevY = 0f
+                        var targetStarted = false
+
+                        targetHistoryMidi.forEachIndexed { idx, tMidi ->
+                            val x = (idx.toFloat() / (count - 1).toFloat()) * size.width
+                            if (tMidi > 20f) {
+                                val norm = ((tMidi - centerMidi) / spanSemitones).coerceIn(-1f, 1f)
+                                val y = midY - norm * halfSpanPx
+                                if (!targetStarted) {
+                                    targetPath.moveTo(x, y)
+                                    targetStarted = true
+                                } else {
+                                    // Crisp horizontal step then vertical snap transition
+                                    targetPath.lineTo(x, prevY)
+                                    targetPath.lineTo(x, y)
+                                }
+                                prevX = x
+                                prevY = y
+                            } else {
+                                targetStarted = false
+                            }
+                        }
+
+                        drawPath(
+                            path = targetPath,
+                            color = ChuneNeonGreen.copy(alpha = 0.88f),
+                            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+
+                    // 2. Raw Sung Input Pitch Curve (Cyber Yellow -> Neon Green depending on bypass)
+                    val sungPath = Path()
+                    var sungStarted = false
                     pitchHistoryMidi.forEachIndexed { idx, midi ->
                         val x = (idx.toFloat() / (count - 1).toFloat()) * size.width
                         if (midi > 20f) {
                             val norm = ((midi - centerMidi) / spanSemitones).coerceIn(-1f, 1f)
-                            val y = midY - norm * (size.height * 0.42f)
-                            if (!started) {
-                                path.moveTo(x, y)
-                                started = true
+                            val y = midY - norm * halfSpanPx
+                            if (!sungStarted) {
+                                sungPath.moveTo(x, y)
+                                sungStarted = true
                             } else {
-                                path.lineTo(x, y)
+                                sungPath.lineTo(x, y)
                             }
                         } else {
-                            started = false
+                            sungStarted = false
                         }
                     }
 
                     drawPath(
-                        path = path,
+                        path = sungPath,
                         brush = Brush.horizontalGradient(
-                            listOf(ChuneCyberYellow, ChuneNeonGreen)
+                            if (bypassAutoTune) {
+                                listOf(ChuneCyberYellow, ChuneNeonGreen)
+                            } else {
+                                listOf(ChuneCyberYellow.copy(alpha = 0.72f), ChuneCyberYellow)
+                            }
                         ),
-                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                        style = Stroke(
+                            width = if (bypassAutoTune) 2.4.dp.toPx() else 1.6.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
                     )
                 }
             }

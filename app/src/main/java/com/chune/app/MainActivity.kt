@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
                     onRetuneTake = studioViewModel::retuneTakeWithPreset,
                     onRetuneTakeCustom = studioViewModel::retuneTakeWithCustomPreset,
                     onToggleOverdubTake = studioViewModel::toggleOverdubLayer,
+                    onDuplicateTake = studioViewModel::duplicateSavedTake,
                     onExportTake = studioViewModel::exportSavedTake,
                     onRenameTake = studioViewModel::renameSavedTake,
                     onDeleteTake = studioViewModel::deleteSavedTake
