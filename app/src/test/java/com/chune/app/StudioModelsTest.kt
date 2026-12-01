@@ -152,4 +152,25 @@ class StudioModelsTest {
         assertFalse(snap.backingLooping)
         assertEquals(0x0FFF, snap.effectivePitchClassMask)
     }
+
+    @Test
+    fun `recorded take metadata preserves original harmonic key badge and custom note mask`() {
+        val take = com.chune.app.model.RecordedTake(
+            id = "Chune_Hook.wav",
+            title = "Chune Hook",
+            filePath = "/tmp/Chune_Hook.wav",
+            dryStemPath = "/tmp/Chune_Hook.dry.wav",
+            backingStartFrame = 24000.0,
+            presetOrdinal = 2,
+            rootKeyPitchClass = 6, // F#
+            scaleOrdinal = 3,      // Harmonic Minor
+            customNoteMask = 0b0000_1001_0001,
+            durationSec = 18.5f,
+            createdAtEpochMs = 1700000000L,
+            sizeBytes = 1048576L
+        )
+        assertTrue(take.hasNonDestructiveStem)
+        assertEquals("F# Harm Min", take.keyBadgeLabel)
+        assertEquals(0b0000_1001_0001, take.customNoteMask)
+    }
 }

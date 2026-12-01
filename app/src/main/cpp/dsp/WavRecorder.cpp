@@ -155,55 +155,93 @@ bool WavRecorder::readMonoOrStereoWav(
     std::FILE* fp = std::fopen(filePath.c_str(), "rb");
     if (!fp) return false;
 
-    uint8_t hdr[44];
-    if (std::fread(hdr, 1, 44, fp) != 44) {
+    uint8_t riffHdr[12];
+    if (std::fread(riffHdr, 1, 12, fp) != 12) {
         std::fclose(fp);
         return false;
     }
-    if (std::memcmp(hdr, "RIFF", 4) != 0 || std::memcmp(hdr + 8, "WAVE", 4) != 0) {
+    if (std::memcmp(riffHdr, "RIFF", 4) != 0 || std::memcmp(riffHdr + 8, "WAVE", 4) != 0) {
         std::fclose(fp);
         return false;
     }
 
+    uint16_t audioFormat = 0;
     uint16_t channels = 0;
     uint32_t sampleRate = 0;
     uint16_t bitsPerSample = 0;
-    std::memcpy(&channels, hdr + 22, 2);
-    std::memcpy(&sampleRate, hdr + 24, 4);
-    std::memcpy(&bitsPerSample, hdr + 34, 2);
-
-    if (channels < 1 || channels > 2 || sampleRate < 8000 || (bitsPerSample != 16 && bitsPerSample != 24)) {
-        std::fclose(fp);
-        return false;
-    }
-
-    // Locate "data" chunk safely in case extra chunks exist
-    std::fseek(fp, 12, SEEK_SET);
     uint32_t dataBytes = 0;
+    bool foundFmt = false;
+    bool foundData = false;
+
     while (true) {
         char chunkId[4];
         uint32_t chunkSize = 0;
         if (std::fread(chunkId, 1, 4, fp) != 4 || std::fread(&chunkSize, 4, 1, fp) != 1) {
-            std::fclose(fp);
-            return false;
+            break;
+        }
+        if (std::memcmp(chunkId, "fmt ", 4) == 0 && chunkSize >= 16U) {
+            uint8_t fmtBuf[40] = {};
+            const size_t toRead = std::min<size_t>(chunkSize, sizeof(fmtBuf));
+            if (std::fread(fmtBuf, 1, toRead, fp) != toRead) {
+                std::fclose(fp);
+                return false;
+            }
+            std::memcpy(&audioFormat, fmtBuf, 2);
+            std::memcpy(&channels, fmtBuf + 2, 2);
+            std::memcpy(&sampleRate, fmtBuf + 4, 4);
+            std::memcpy(&bitsPerSample, fmtBuf + 14, 2);
+            // Support WAVE_FORMAT_EXTENSIBLE (0xFFFE) subformat code at byte 24..25
+            if (audioFormat == 0xFFFEU && toRead >= 26U) {
+                std::memcpy(&audioFormat, fmtBuf + 24, 2);
+            }
+            foundFmt = true;
+            const long rem = static_cast<long>(chunkSize) - static_cast<long>(toRead) +
+                             static_cast<long>(chunkSize & 1U);
+            if (rem > 0) std::fseek(fp, rem, SEEK_CUR);
+            continue;
         }
         if (std::memcmp(chunkId, "data", 4) == 0) {
             dataBytes = chunkSize;
+            foundData = true;
             break;
         }
-        std::fseek(fp, static_cast<long>(chunkSize), SEEK_CUR);
+        const long skip = static_cast<long>(chunkSize) + static_cast<long>(chunkSize & 1U);
+        if (std::fseek(fp, skip, SEEK_CUR) != 0) {
+            break;
+        }
+    }
+
+    const bool validPcm = (audioFormat == 1U && (bitsPerSample == 16U || bitsPerSample == 24U || bitsPerSample == 32U));
+    const bool validFloat = (audioFormat == 3U && bitsPerSample == 32U);
+    if (!foundFmt || !foundData || channels < 1 || channels > 2 || sampleRate < 8000 || (!validPcm && !validFloat)) {
+        std::fclose(fp);
+        return false;
     }
 
     const size_t bytesPerSample = bitsPerSample / 8U;
     const size_t totalSamples = dataBytes / bytesPerSample;
     outSamples.resize(totalSamples);
 
-    if (bitsPerSample == 16) {
+    if (audioFormat == 3U && bitsPerSample == 32U) {
+        const size_t readCount = std::fread(outSamples.data(), sizeof(float), totalSamples, fp);
+        outSamples.resize(readCount);
+        for (size_t i = 0; i < readCount; ++i) {
+            const float v = outSamples[i];
+            outSamples[i] = std::isfinite(v) ? clampf(v, -1.0f, 1.0f) : 0.0f;
+        }
+    } else if (bitsPerSample == 16U) {
         std::vector<int16_t> raw(totalSamples);
         const size_t readCount = std::fread(raw.data(), sizeof(int16_t), totalSamples, fp);
         outSamples.resize(readCount);
         for (size_t i = 0; i < readCount; ++i) {
             outSamples[i] = static_cast<float>(raw[i]) / 32768.0f;
+        }
+    } else if (bitsPerSample == 32U) {
+        std::vector<int32_t> raw(totalSamples);
+        const size_t readCount = std::fread(raw.data(), sizeof(int32_t), totalSamples, fp);
+        outSamples.resize(readCount);
+        for (size_t i = 0; i < readCount; ++i) {
+            outSamples[i] = clampf(static_cast<float>(static_cast<double>(raw[i]) / 2147483648.0), -1.0f, 1.0f);
         }
     } else {
         std::vector<uint8_t> raw(totalSamples * 3U);

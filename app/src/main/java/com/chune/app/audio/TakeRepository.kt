@@ -35,13 +35,19 @@ class TakeRepository(private val context: Context) {
     fun writeTakeMetadata(
         masterWavFile: File,
         presetOrdinal: Int,
-        backingStartFrame: Double
+        backingStartFrame: Double,
+        rootKeyPitchClass: Int = 0,
+        scaleOrdinal: Int = 2,
+        customNoteMask: Int = 0
     ) {
         runCatching {
             val metaFile = File(masterWavFile.parentFile, "${masterWavFile.nameWithoutExtension}.meta.json")
             val json = JSONObject().apply {
                 put("presetOrdinal", presetOrdinal)
                 put("backingStartFrame", backingStartFrame)
+                put("rootKeyPitchClass", ((rootKeyPitchClass % 12) + 12) % 12)
+                put("scaleOrdinal", scaleOrdinal)
+                put("customNoteMask", customNoteMask and 0x0FFF)
             }
             metaFile.writeText(json.toString())
         }
@@ -62,11 +68,17 @@ class TakeRepository(private val context: Context) {
                 val metaFile = File(file.parentFile, "${file.nameWithoutExtension}.meta.json")
                 var presetOrd = 1
                 var startFrame = 0.0
+                var rootKeyPc = 0
+                var scaleOrd = 2
+                var noteMask = 0
                 if (metaFile.exists()) {
                     runCatching {
                         val j = JSONObject(metaFile.readText())
                         presetOrd = j.optInt("presetOrdinal", 1)
                         startFrame = j.optDouble("backingStartFrame", 0.0)
+                        rootKeyPc = j.optInt("rootKeyPitchClass", 0)
+                        scaleOrd = j.optInt("scaleOrdinal", 2)
+                        noteMask = j.optInt("customNoteMask", 0) and 0x0FFF
                     }
                 }
 
@@ -81,6 +93,9 @@ class TakeRepository(private val context: Context) {
                     },
                     backingStartFrame = startFrame,
                     presetOrdinal = presetOrd,
+                    rootKeyPitchClass = rootKeyPc,
+                    scaleOrdinal = scaleOrd,
+                    customNoteMask = noteMask,
                     durationSec = readWavDurationSeconds(file),
                     createdAtEpochMs = file.lastModified(),
                     sizeBytes = file.length()
@@ -184,11 +199,28 @@ class TakeRepository(private val context: Context) {
         return runCatching {
             RandomAccessFile(file, "r").use { raf ->
                 if (raf.length() < 44L) return 0f
-                val header = ByteArray(44)
-                raf.readFully(header)
-                val bb = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
-                val byteRate = bb.getInt(28)
-                val dataBytes = (file.length() - 44L).coerceAtLeast(0L)
+                val riff = ByteArray(12)
+                raf.readFully(riff)
+                var byteRate = 0
+                var dataBytes = (file.length() - 44L).coerceAtLeast(0L)
+                val chunkHdr = ByteArray(8)
+                while (raf.filePointer + 8L <= raf.length()) {
+                    raf.readFully(chunkHdr)
+                    val id = String(chunkHdr, 0, 4, Charsets.US_ASCII)
+                    val size = ByteBuffer.wrap(chunkHdr, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL
+                    if (id == "fmt " && size >= 16L) {
+                        val fmt = ByteArray(16)
+                        raf.readFully(fmt)
+                        byteRate = ByteBuffer.wrap(fmt, 8, 4).order(ByteOrder.LITTLE_ENDIAN).int
+                        val rem = size - 16L + (size and 1L)
+                        if (rem > 0L) raf.seek(raf.filePointer + rem)
+                    } else if (id == "data") {
+                        dataBytes = size.coerceAtMost(raf.length() - raf.filePointer)
+                        break
+                    } else {
+                        raf.seek(raf.filePointer + size + (size and 1L))
+                    }
+                }
                 if (byteRate > 0) dataBytes.toFloat() / byteRate.toFloat() else 0f
             }
         }.getOrDefault(0f)

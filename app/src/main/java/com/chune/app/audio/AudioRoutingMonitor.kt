@@ -1,8 +1,13 @@
 package com.chune.app.audio
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -10,29 +15,76 @@ import android.os.Looper
 import com.chune.app.model.AudioInputOption
 import com.chune.app.model.AudioRouteState
 import com.chune.app.model.MicProfileType
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+enum class StudioInterruptionEvent {
+    BECOMING_NOISY,
+    FOCUS_LOST_TRANSIENT,
+    FOCUS_LOST_PERMANENT,
+    FOCUS_GAINED
+}
 
 /**
  * AudioRoutingMonitor
  * Dynamically monitors connected microphones (Built-in Phone Mic, USB Audio Interfaces,
- * USB Microphones, Wired Headsets) and monitoring outputs (Wired Headphones, USB-C DACs,
- * Bluetooth Headphones, Speaker).
- *
- * Automatically selects External USB Microphones when plugged in, prefers the primary
- * bottom phone mic capsule when using the phone mic, and enforces the mandatory
- * Headphone Acoustic Guard whenever the built-in phone mic is active.
+ * USB Microphones, Wired Headsets), monitoring outputs (Wired Headphones, USB-C DACs,
+ * Bluetooth Headphones, Speaker), `ACTION_AUDIO_BECOMING_NOISY` rapid headphone unplugs,
+ * and Android `AudioFocusRequest` phone-call / alarm interruptions.
  */
-class AudioRoutingMonitor(context: Context) {
+class AudioRoutingMonitor(private val appContext: Context) {
 
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var userPreferredInputDeviceId: Int? = null
+    private var noisyReceiverRegistered = false
 
     private val _routeState = MutableStateFlow(AudioRouteState())
     val routeState: StateFlow<AudioRouteState> = _routeState.asStateFlow()
+
+    private val _interruptionEvents = MutableSharedFlow<StudioInterruptionEvent>(extraBufferCapacity = 8)
+    val interruptionEvents: SharedFlow<StudioInterruptionEvent> = _interruptionEvents.asSharedFlow()
+
+    private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                _interruptionEvents.tryEmit(StudioInterruptionEvent.FOCUS_LOST_TRANSIENT)
+            }
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                _interruptionEvents.tryEmit(StudioInterruptionEvent.FOCUS_LOST_PERMANENT)
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                _interruptionEvents.tryEmit(StudioInterruptionEvent.FOCUS_GAINED)
+            }
+        }
+    }
+
+    private val audioFocusRequest: AudioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+        )
+        .setAcceptsDelayedFocusGain(true)
+        .setWillPauseWhenDucked(true)
+        .setOnAudioFocusChangeListener(focusChangeListener, mainHandler)
+        .build()
+
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                _interruptionEvents.tryEmit(StudioInterruptionEvent.BECOMING_NOISY)
+                refreshDevices()
+            }
+        }
+    }
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
@@ -47,9 +99,33 @@ class AudioRoutingMonitor(context: Context) {
     fun start() {
         refreshDevices()
         audioManager.registerAudioDeviceCallback(deviceCallback, mainHandler)
+        if (!noisyReceiverRegistered) {
+            val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.registerReceiver(becomingNoisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                appContext.registerReceiver(becomingNoisyReceiver, filter)
+            }
+            noisyReceiverRegistered = true
+        }
+    }
+
+    fun requestStudioAudioFocus(): Boolean {
+        val res = audioManager.requestAudioFocus(audioFocusRequest)
+        return res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED ||
+            res == AudioManager.AUDIOFOCUS_REQUEST_DELAYED
+    }
+
+    fun abandonStudioAudioFocus() {
+        runCatching { audioManager.abandonAudioFocusRequest(audioFocusRequest) }
     }
 
     fun stop() {
+        abandonStudioAudioFocus()
+        if (noisyReceiverRegistered) {
+            runCatching { appContext.unregisterReceiver(becomingNoisyReceiver) }
+            noisyReceiverRegistered = false
+        }
         runCatching {
             audioManager.unregisterAudioDeviceCallback(deviceCallback)
         }

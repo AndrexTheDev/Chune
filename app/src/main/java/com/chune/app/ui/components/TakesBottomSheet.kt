@@ -206,7 +206,7 @@ fun TakesBottomSheet(
                                         val mb = take.sizeBytes.toFloat() / (1024f * 1024f)
                                         val presetName = BuiltInPresets.fromOrdinal(take.presetOrdinal).title
                                         Text(
-                                            text = "${formatDuration(take.durationSec)} • $presetName • ${String.format(Locale.US, "%.1f MB", mb)}",
+                                            text = "${formatDuration(take.durationSec)} • $presetName • ${take.keyBadgeLabel} • ${String.format(Locale.US, "%.1f MB", mb)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = ChuneCyberYellow
                                         )

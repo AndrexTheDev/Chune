@@ -131,7 +131,8 @@ oboe::Result OboeAudioEngine::openStreamsLocked() {
         ->setSampleRate(sampleRate)
         ->setChannelCount(oboe::ChannelCount::Mono)
         ->setInputPreset(inputPreset)
-        ->setBufferCapacityInFrames(playStream_->getBufferCapacityInFrames() * 2);
+        ->setBufferCapacityInFrames(playStream_->getBufferCapacityInFrames() * 2)
+        ->setErrorCallback(this);
 
     const int32_t inDev = recordingDeviceId_.load(std::memory_order_acquire);
     if (inDev != oboe::kUnspecified && inDev > 0) {
@@ -276,10 +277,13 @@ void OboeAudioEngine::onErrorBeforeClose(oboe::AudioStream* oboeStream, oboe::Re
 void OboeAudioEngine::onErrorAfterClose(oboe::AudioStream* /*oboeStream*/, oboe::Result error) {
     LOGW("Stream error after close: %s", oboe::convertToText(error));
     if (error == oboe::Result::ErrorDisconnected) {
-        std::thread([this]() {
-            LOGI("Audio hardware route changed (ErrorDisconnected) — restarting Chune streams");
-            restartEngine();
-        }).detach();
+        if (!disconnectingRecoveryActive_.exchange(true, std::memory_order_acq_rel)) {
+            std::thread([this]() {
+                LOGI("Audio hardware route changed (ErrorDisconnected) — restarting Chune streams");
+                restartEngine();
+                disconnectingRecoveryActive_.store(false, std::memory_order_release);
+            }).detach();
+        }
     }
 }
 

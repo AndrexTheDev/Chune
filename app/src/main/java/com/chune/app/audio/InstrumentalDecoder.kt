@@ -73,7 +73,21 @@ object InstrumentalDecoder {
                 codec.start()
 
                 val maxFramesAllowed = sampleRate * MAX_DURATION_SECONDS
-                val chunks = ArrayList<FloatArray>(256)
+                val durationUs = if (trackFormat.containsKey(MediaFormat.KEY_DURATION)) {
+                    trackFormat.getLong(MediaFormat.KEY_DURATION).coerceAtLeast(0L)
+                } else {
+                    0L
+                }
+                val estimatedFrames = if (durationUs > 0L) {
+                    min(
+                        maxFramesAllowed.toLong(),
+                        (durationUs * sampleRate.toLong()) / 1_000_000L + sampleRate.toLong()
+                    ).toInt()
+                } else {
+                    sampleRate * 60 // Initial 60s buffer when container lacks duration header
+                }
+                val maxFloatsAllowed = maxFramesAllowed * channels
+                var pcmBuffer = FloatArray((estimatedFrames * channels).coerceIn(channels * 4096, maxFloatsAllowed))
                 var totalFloats = 0
 
                 val bufferInfo = MediaCodec.BufferInfo()
@@ -126,8 +140,18 @@ object InstrumentalDecoder {
                                     outBuf.limit(bufferInfo.offset + bufferInfo.size)
                                     val decodedFloats = extractPcmToFloat(outBuf, pcmEncoding, rawChannels, channels)
                                     if (decodedFloats.isNotEmpty()) {
-                                        chunks.add(decodedFloats)
-                                        totalFloats += decodedFloats.size
+                                        val copyCount = min(decodedFloats.size, maxFloatsAllowed - totalFloats)
+                                        if (copyCount > 0) {
+                                            if (totalFloats + copyCount > pcmBuffer.size) {
+                                                val grownSize = min(
+                                                    maxFloatsAllowed,
+                                                    max(totalFloats + copyCount, pcmBuffer.size + (pcmBuffer.size shr 1))
+                                                )
+                                                pcmBuffer = pcmBuffer.copyOf(grownSize)
+                                            }
+                                            System.arraycopy(decodedFloats, 0, pcmBuffer, totalFloats, copyCount)
+                                            totalFloats += copyCount
+                                        }
                                     }
                                 }
 
@@ -136,7 +160,7 @@ object InstrumentalDecoder {
                                 if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                                     sawOutputEos = true
                                 }
-                                if (totalFloats / channels >= maxFramesAllowed) {
+                                if (totalFloats >= maxFloatsAllowed) {
                                     sawOutputEos = true
                                 }
                             }
@@ -152,11 +176,13 @@ object InstrumentalDecoder {
                     error("Decoded audio track is empty")
                 }
 
-                val merged = FloatArray(totalFloats)
-                var cursor = 0
-                for (c in chunks) {
-                    System.arraycopy(c, 0, merged, cursor, c.size)
-                    cursor += c.size
+                val merged = if (totalFloats == pcmBuffer.size) {
+                    pcmBuffer
+                } else if (pcmBuffer.size - totalFloats <= sampleRate * channels * 4) {
+                    // Within ~4 seconds of capacity: trim only if slack exceeds ~4s to avoid a 2nd huge allocation!
+                    pcmBuffer
+                } else {
+                    pcmBuffer.copyOf(totalFloats)
                 }
 
                 val numFrames = totalFloats / channels
@@ -188,8 +214,64 @@ object InstrumentalDecoder {
                 val frames = totalSamples / sourceChannels
                 val out = FloatArray(frames * targetChannels)
                 for (f in 0 until frames) {
-                    val ch0 = fb.get(f * sourceChannels).coerceIn(-1f, 1f)
-                    val ch1 = if (sourceChannels > 1) fb.get(f * sourceChannels + 1).coerceIn(-1f, 1f) else ch0
+                    val ch0 = fb.get(f * sourceChannels).let { if (it.isFinite()) it.coerceIn(-1f, 1f) else 0f }
+                    val ch1 = if (sourceChannels > 1) {
+                        fb.get(f * sourceChannels + 1).let { if (it.isFinite()) it.coerceIn(-1f, 1f) else 0f }
+                    } else {
+                        ch0
+                    }
+                    if (targetChannels == 1) {
+                        out[f] = 0.5f * (ch0 + ch1)
+                    } else {
+                        out[f * 2] = ch0
+                        out[f * 2 + 1] = ch1
+                    }
+                }
+                out
+            }
+
+            AudioFormat.ENCODING_PCM_24BIT_PACKED -> {
+                val totalBytes = leBuf.remaining()
+                val totalSamples = totalBytes / 3
+                val frames = totalSamples / sourceChannels
+                val out = FloatArray(frames * targetChannels)
+                val raw = ByteArray(totalSamples * 3)
+                leBuf.get(raw)
+                val invScale24 = 1.0f / 8388608.0f
+                fun sample24At(sampleIdx: Int): Float {
+                    val base = sampleIdx * 3
+                    val b0 = raw[base].toInt() and 0xFF
+                    val b1 = raw[base + 1].toInt() and 0xFF
+                    val b2 = raw[base + 2].toInt() // Signed MSB auto sign-extends!
+                    val s24 = b0 or (b1 shl 8) or (b2 shl 16)
+                    return (s24 * invScale24).coerceIn(-1f, 1f)
+                }
+                for (f in 0 until frames) {
+                    val ch0 = sample24At(f * sourceChannels)
+                    val ch1 = if (sourceChannels > 1) sample24At(f * sourceChannels + 1) else ch0
+                    if (targetChannels == 1) {
+                        out[f] = 0.5f * (ch0 + ch1)
+                    } else {
+                        out[f * 2] = ch0
+                        out[f * 2 + 1] = ch1
+                    }
+                }
+                out
+            }
+
+            AudioFormat.ENCODING_PCM_32BIT -> {
+                val ib = leBuf.asIntBuffer()
+                val totalSamples = ib.remaining()
+                val frames = totalSamples / sourceChannels
+                val out = FloatArray(frames * targetChannels)
+                val invScale32 = 1.0f / 2147483648.0f
+                for (f in 0 until frames) {
+                    val ch0 = (ib.get(f * sourceChannels) * invScale32).coerceIn(-1f, 1f)
+                    val ch1 = if (sourceChannels > 1) {
+                        (ib.get(f * sourceChannels + 1) * invScale32).coerceIn(-1f, 1f)
+                    } else {
+                        ch0
+                    }
                     if (targetChannels == 1) {
                         out[f] = 0.5f * (ch0 + ch1)
                     } else {

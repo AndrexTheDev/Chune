@@ -335,6 +335,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     jint presetOrdinal,
     jint rootKey,
     jint scaleOrdinal,
+    jint customNoteMask,
     jfloat retuneSpeedMs,
     jfloat humanize,
     jfloat formantSemitones,
@@ -364,6 +365,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     params.presetId = static_cast<chune::dsp::PresetId>(presetOrdinal);
     params.rootKey = rootKey;
     params.scaleType = static_cast<chune::dsp::ScaleType>(scaleOrdinal);
+    params.customNoteMask = static_cast<uint16_t>(customNoteMask & 0x0FFF);
     params.retuneSpeedMs = retuneSpeedMs;
     params.humanize = humanize;
     params.formantSemitones = formantSemitones;

@@ -228,12 +228,18 @@ data class RecordedTake(
     val dryStemPath: String?,
     val backingStartFrame: Double = 0.0,
     val presetOrdinal: Int = 1,
+    val rootKeyPitchClass: Int = 0,
+    val scaleOrdinal: Int = 2,
+    val customNoteMask: Int = 0,
     val durationSec: Float,
     val createdAtEpochMs: Long,
     val sizeBytes: Long
 ) {
     val hasNonDestructiveStem: Boolean
         get() = !dryStemPath.isNullOrBlank()
+
+    val keyBadgeLabel: String
+        get() = "${MusicalKey.fromPitchClass(rootKeyPitchClass).label} ${MusicalScale.fromOrdinal(scaleOrdinal).shortLabel}"
 }
 
 data class LivePitchTelemetry(

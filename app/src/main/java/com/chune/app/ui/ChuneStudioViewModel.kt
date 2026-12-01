@@ -8,6 +8,7 @@ import com.chune.app.audio.AudioEngineController
 import com.chune.app.audio.AudioRoutingMonitor
 import com.chune.app.audio.InstrumentalDecoder
 import com.chune.app.audio.NativeAudioBridge
+import com.chune.app.audio.StudioInterruptionEvent
 import com.chune.app.audio.TakeExporter
 import com.chune.app.audio.TakeRepository
 import com.chune.app.data.StudioPreferencesStore
@@ -87,6 +88,7 @@ class ChuneStudioViewModel(
     private var currentRecordingFile: File? = null
     private var calibratedLatencyMap: MutableMap<String, Float> = mutableMapOf()
     private var wasCalibratingInTelemetry: Boolean = false
+    private var focusPausedMonitor: Boolean = false
 
     init {
         engine.init()
@@ -136,6 +138,61 @@ class ChuneStudioViewModel(
                 applyAudioRoute(newRoute)
             }
         }
+
+        // Handle instant headphone unplug (`ACTION_AUDIO_BECOMING_NOISY`) & phone call AudioFocus!
+        viewModelScope.launch {
+            routingMonitor.interruptionEvents.collect { event ->
+                handleAudioInterruption(event)
+            }
+        }
+    }
+
+    private fun handleAudioInterruption(event: StudioInterruptionEvent) {
+        val current = _uiState.value
+        when (event) {
+            StudioInterruptionEvent.BECOMING_NOISY -> {
+                // Immediately mute monitor & pause beat before speaker route switches to prevent blast/feedback!
+                engine.setMonitoringMuted(true)
+                engine.setInstrumentalPlaying(false)
+                if (current.telemetry.isRecording) {
+                    stopRecordingTake()
+                }
+                _uiState.update {
+                    it.copy(statusBannerMessage = "Headphones unplugged — live monitor & beat paused safely")
+                }
+                clearBannerAfterDelay()
+            }
+
+            StudioInterruptionEvent.FOCUS_LOST_TRANSIENT,
+            StudioInterruptionEvent.FOCUS_LOST_PERMANENT -> {
+                focusPausedMonitor = (event == StudioInterruptionEvent.FOCUS_LOST_TRANSIENT)
+                engine.setMonitoringMuted(true)
+                engine.setInstrumentalPlaying(false)
+                takeRepository.stopPreview()
+                if (current.telemetry.isRecording) {
+                    stopRecordingTake()
+                }
+                _uiState.update {
+                    it.copy(
+                        playingTakeId = null,
+                        statusBannerMessage = "Audio paused for incoming call / system interruption"
+                    )
+                }
+                clearBannerAfterDelay()
+            }
+
+            StudioInterruptionEvent.FOCUS_GAINED -> {
+                if (focusPausedMonitor) {
+                    focusPausedMonitor = false
+                    val shouldMute = current.route.requiresHeadphonePrompt || !current.liveMonitorEnabled
+                    engine.setMonitoringMuted(shouldMute)
+                    _uiState.update {
+                        it.copy(statusBannerMessage = "Studio audio resumed")
+                    }
+                    clearBannerAfterDelay()
+                }
+            }
+        }
     }
 
     fun onMicPermissionResult(granted: Boolean) {
@@ -160,6 +217,7 @@ class ChuneStudioViewModel(
         if (!_uiState.value.telemetry.isRecording) {
             telemetryJob?.cancel()
             engine.stopEngine()
+            routingMonitor.abandonStudioAudioFocus()
             _uiState.update { it.copy(engineRunning = false) }
         }
     }
@@ -168,6 +226,7 @@ class ChuneStudioViewModel(
         val state = _uiState.value
         if (!state.hasMicPermission) return
 
+        routingMonitor.requestStudioAudioFocus()
         val route = routingMonitor.routeState.value
         engine.setInputDevice(route.inputDeviceId, route.micProfile.nativeOrdinal, route.supportsUnprocessed)
         engine.setOutputDevice(route.outputDeviceId)
@@ -637,10 +696,16 @@ class ChuneStudioViewModel(
 
         val recFile = currentRecordingFile
         if (recFile != null) {
+            val s = _uiState.value
+            val effectiveKey = if (s.autoKeyEnabled) s.telemetry.activeKey.pitchClass else s.selectedKey.pitchClass
+            val effectiveScale = if (s.autoKeyEnabled) s.telemetry.activeScale.nativeOrdinal else s.selectedScale.nativeOrdinal
             takeRepository.writeTakeMetadata(
                 masterWavFile = recFile,
-                presetOrdinal = _uiState.value.selectedPreset.nativeOrdinal,
-                backingStartFrame = engine.getLastRecordingBackingStartFrame()
+                presetOrdinal = s.selectedPreset.nativeOrdinal,
+                backingStartFrame = engine.getLastRecordingBackingStartFrame(),
+                rootKeyPitchClass = effectiveKey,
+                scaleOrdinal = effectiveScale,
+                customNoteMask = s.customNoteMask
             )
             currentRecordingFile = null
         }
@@ -672,8 +737,9 @@ class ChuneStudioViewModel(
                     dryStemPath = dryPath,
                     outputWavPath = take.filePath,
                     presetOrdinal = newPreset.nativeOrdinal,
-                    rootKey = s.selectedKey.pitchClass,
-                    scaleOrdinal = s.selectedScale.nativeOrdinal,
+                    rootKey = take.rootKeyPitchClass,
+                    scaleOrdinal = take.scaleOrdinal,
+                    customNoteMask = take.customNoteMask,
                     retuneSpeedMs = newPreset.defaultRetuneMs,
                     humanize = -1f,
                     formantSemitones = -99f,
@@ -688,9 +754,12 @@ class ChuneStudioViewModel(
             }
             if (ok) {
                 takeRepository.writeTakeMetadata(
-                    File(take.filePath),
-                    newPreset.nativeOrdinal,
-                    take.backingStartFrame
+                    masterWavFile = File(take.filePath),
+                    presetOrdinal = newPreset.nativeOrdinal,
+                    backingStartFrame = take.backingStartFrame,
+                    rootKeyPitchClass = take.rootKeyPitchClass,
+                    scaleOrdinal = take.scaleOrdinal,
+                    customNoteMask = take.customNoteMask
                 )
                 refreshSavedTakes()
                 _uiState.update {
@@ -734,8 +803,9 @@ class ChuneStudioViewModel(
                             dryStemPath = dry,
                             outputWavPath = out24.absolutePath,
                             presetOrdinal = preset.nativeOrdinal,
-                            rootKey = s.selectedKey.pitchClass,
-                            scaleOrdinal = s.selectedScale.nativeOrdinal,
+                            rootKey = take.rootKeyPitchClass,
+                            scaleOrdinal = take.scaleOrdinal,
+                            customNoteMask = take.customNoteMask,
                             retuneSpeedMs = preset.defaultRetuneMs,
                             humanize = -1f,
                             formantSemitones = -99f,
@@ -774,8 +844,9 @@ class ChuneStudioViewModel(
                             dryStemPath = dryPath,
                             outputWavPath = out24.absolutePath,
                             presetOrdinal = preset.nativeOrdinal,
-                            rootKey = s.selectedKey.pitchClass,
-                            scaleOrdinal = s.selectedScale.nativeOrdinal,
+                            rootKey = take.rootKeyPitchClass,
+                            scaleOrdinal = take.scaleOrdinal,
+                            customNoteMask = take.customNoteMask,
                             retuneSpeedMs = preset.defaultRetuneMs,
                             humanize = -1f,
                             formantSemitones = -99f,
@@ -839,7 +910,7 @@ class ChuneStudioViewModel(
                         )
                     }
                     val presetTitle = BuiltInPresets.fromOrdinal(take.presetOrdinal).title
-                    val keyBadge = "${s.selectedKey.label} ${s.selectedScale.shortLabel}"
+                    val keyBadge = take.keyBadgeLabel
                     val res = TakeExporter.exportNeonVisualizerMp4(
                         context = context,
                         wavFile = masterWav,
