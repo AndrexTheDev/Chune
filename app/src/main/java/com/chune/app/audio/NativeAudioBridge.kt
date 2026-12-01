@@ -17,6 +17,7 @@ interface AudioEngineController {
     fun setPreset(presetOrdinal: Int)
     fun setAutoKeyEnabled(enabled: Boolean)
     fun setKeyAndScale(rootKey: Int, scaleOrdinal: Int)
+    fun setCustomNoteMask(mask12: Int)
     fun setRetuneSpeedMs(retuneMs: Float)
     fun setCorrectionAmount(amount01: Float)
     fun setHumanize(humanize01: Float)
@@ -36,11 +37,12 @@ interface AudioEngineController {
     ): IntArray
     fun clearInstrumental()
     fun setInstrumentalPlaying(playing: Boolean)
+    fun setInstrumentalLooping(looping: Boolean)
     fun seekInstrumental(position01: Float)
     fun setInstrumentalVolume(gain01: Float)
     fun loadOverdubReference(wavPath: String): Boolean
     fun clearOverdubReference()
-    fun startRecording(filePath: String, syncRestartInstrumental: Boolean): Boolean
+    fun startRecording(filePath: String, syncRestartInstrumental: Boolean, countInBeats: Int = 0): Boolean
     fun getLastRecordingBackingStartFrame(): Double
     fun stopRecording()
     fun renderNonDestructiveTake(
@@ -68,7 +70,7 @@ object NativeAudioBridge : AudioEngineController {
         System.loadLibrary("chune_audio")
     }
 
-    private val telemetryBuffer = FloatArray(28)
+    private val telemetryBuffer = FloatArray(31)
 
     external fun nativeInit()
     external fun nativeStartEngine(): Boolean
@@ -82,6 +84,7 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetPreset(presetOrdinal: Int)
     external fun nativeSetAutoKeyEnabled(enabled: Boolean)
     external fun nativeSetKeyAndScale(rootKey: Int, scaleOrdinal: Int)
+    external fun nativeSetCustomNoteMask(mask12: Int)
     external fun nativeSetRetuneSpeedMs(retuneMs: Float)
     external fun nativeSetCorrectionAmount(amount01: Float)
     external fun nativeSetHumanize(humanize01: Float)
@@ -101,11 +104,12 @@ object NativeAudioBridge : AudioEngineController {
     ): IntArray
     external fun nativeClearInstrumental()
     external fun nativeSetInstrumentalPlaying(playing: Boolean)
+    external fun nativeSetInstrumentalLooping(looping: Boolean)
     external fun nativeSeekInstrumental(position01: Float)
     external fun nativeSetInstrumentalVolume(gain01: Float)
     external fun nativeLoadOverdubReference(wavPath: String): Boolean
     external fun nativeClearOverdubReference()
-    external fun nativeStartRecording(filePath: String, syncRestartInstrumental: Boolean): Boolean
+    external fun nativeStartRecording(filePath: String, syncRestartInstrumental: Boolean, countInBeats: Int): Boolean
     external fun nativeGetLastRecordingBackingStartFrame(): Double
     external fun nativeStopRecording()
     external fun nativeRenderNonDestructiveTake(
@@ -142,6 +146,7 @@ object NativeAudioBridge : AudioEngineController {
     override fun setPreset(presetOrdinal: Int) = nativeSetPreset(presetOrdinal)
     override fun setAutoKeyEnabled(enabled: Boolean) = nativeSetAutoKeyEnabled(enabled)
     override fun setKeyAndScale(rootKey: Int, scaleOrdinal: Int) = nativeSetKeyAndScale(rootKey, scaleOrdinal)
+    override fun setCustomNoteMask(mask12: Int) = nativeSetCustomNoteMask(mask12)
     override fun setRetuneSpeedMs(retuneMs: Float) = nativeSetRetuneSpeedMs(retuneMs)
     override fun setCorrectionAmount(amount01: Float) = nativeSetCorrectionAmount(amount01)
     override fun setHumanize(humanize01: Float) = nativeSetHumanize(humanize01)
@@ -163,14 +168,15 @@ object NativeAudioBridge : AudioEngineController {
 
     override fun clearInstrumental() = nativeClearInstrumental()
     override fun setInstrumentalPlaying(playing: Boolean) = nativeSetInstrumentalPlaying(playing)
+    override fun setInstrumentalLooping(looping: Boolean) = nativeSetInstrumentalLooping(looping)
     override fun seekInstrumental(position01: Float) = nativeSeekInstrumental(position01)
     override fun setInstrumentalVolume(gain01: Float) = nativeSetInstrumentalVolume(gain01)
 
     override fun loadOverdubReference(wavPath: String): Boolean = nativeLoadOverdubReference(wavPath)
     override fun clearOverdubReference() = nativeClearOverdubReference()
 
-    override fun startRecording(filePath: String, syncRestartInstrumental: Boolean): Boolean =
-        nativeStartRecording(filePath, syncRestartInstrumental)
+    override fun startRecording(filePath: String, syncRestartInstrumental: Boolean, countInBeats: Int): Boolean =
+        nativeStartRecording(filePath, syncRestartInstrumental, countInBeats)
 
     override fun getLastRecordingBackingStartFrame(): Double =
         nativeGetLastRecordingBackingStartFrame()
@@ -245,7 +251,10 @@ object NativeAudioBridge : AudioEngineController {
             xRunCount = telemetryBuffer[24].toInt(),
             overdubLoaded = telemetryBuffer[25] > 0.5f,
             isCalibratingLatency = telemetryBuffer[26] > 0.5f,
-            roundTripCompMs = telemetryBuffer[27].coerceIn(0f, 350f)
+            roundTripCompMs = telemetryBuffer[27].coerceIn(0f, 350f),
+            countInBeat = telemetryBuffer[28].toInt().coerceAtLeast(0),
+            backingLooping = telemetryBuffer[29] > 0.5f,
+            effectivePitchClassMask = telemetryBuffer[30].toInt() and 0x0FFF
         )
     }
 }

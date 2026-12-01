@@ -39,8 +39,22 @@ void ChuneDspPipeline::prepare(float sampleRate, int32_t maxBlockFrames) {
     tunedVocalScratch_.assign(static_cast<size_t>(maxBlockFrames_), 0.0f);
     vocalLeftScratch_.assign(static_cast<size_t>(maxBlockFrames_), 0.0f);
     vocalRightScratch_.assign(static_cast<size_t>(maxBlockFrames_), 0.0f);
+    accompLeftScratch_.assign(static_cast<size_t>(maxBlockFrames_), 0.0f);
+    accompRightScratch_.assign(static_cast<size_t>(maxBlockFrames_), 0.0f);
     mixLeftScratch_.assign(static_cast<size_t>(maxBlockFrames_), 0.0f);
     mixRightScratch_.assign(static_cast<size_t>(maxBlockFrames_), 0.0f);
+    recLeftScratch_.assign(static_cast<size_t>(maxBlockFrames_), 0.0f);
+    recRightScratch_.assign(static_cast<size_t>(maxBlockFrames_), 0.0f);
+
+    int32_t delayCap = 1;
+    const int32_t neededDelayFrames = static_cast<int32_t>(sampleRate_ * 0.42f);
+    while (delayCap < neededDelayFrames) {
+        delayCap <<= 1;
+    }
+    beatSyncDelayL_.assign(static_cast<size_t>(delayCap), 0.0f);
+    beatSyncDelayR_.assign(static_cast<size_t>(delayCap), 0.0f);
+    beatSyncMask_ = delayCap - 1;
+    beatSyncWritePos_ = 0;
 
     presetDirty_.store(true, std::memory_order_release);
     micProfileDirty_.store(true, std::memory_order_release);
@@ -55,6 +69,11 @@ void ChuneDspPipeline::reset() {
     autoKeyDetector_.reset();
     pitchCorrector_.reset();
     vocalFx_.reset();
+    std::fill(beatSyncDelayL_.begin(), beatSyncDelayL_.end(), 0.0f);
+    std::fill(beatSyncDelayR_.begin(), beatSyncDelayR_.end(), 0.0f);
+    beatSyncWritePos_ = 0;
+    countInRemainingFrames_.store(0, std::memory_order_release);
+    countInCurrentBeat_.store(0, std::memory_order_relaxed);
 }
 
 void ChuneDspPipeline::setPreset(PresetId presetId) {
@@ -77,7 +96,9 @@ void ChuneDspPipeline::setMicProfile(MicProfile profile) {
 void ChuneDspPipeline::setKeyAndScale(int32_t rootKey, ScaleType scale) {
     manualRootKey_.store(((rootKey % 12) + 12) % 12, std::memory_order_relaxed);
     manualScaleType_.store(static_cast<int32_t>(scale), std::memory_order_relaxed);
+    customNoteMask_.store(0U, std::memory_order_relaxed); // Reset note bypasses when picking new key/scale
     keyScaleDirty_.store(true, std::memory_order_release);
+    noteMaskDirty_.store(true, std::memory_order_release);
 }
 
 void ChuneDspPipeline::setRetuneSpeedMs(float retuneMs) {
@@ -122,11 +143,16 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
     }
 
     if (presetDirty_.exchange(false, std::memory_order_acq_rel)) {
-        const auto preset = getBuiltInPreset(
-            static_cast<PresetId>(activePresetId_.load(std::memory_order_acquire)));
+        const auto presetId = static_cast<PresetId>(activePresetId_.load(std::memory_order_acquire));
+        const auto preset = getBuiltInPreset(presetId);
         scaleQuantizer_.setRetuneSpeedMs(preset.retuneSpeedMs);
         scaleQuantizer_.setHumanize(preset.humanize);
         scaleQuantizer_.setCorrectionAmount(preset.correctionAmount);
+        // Subtle natural delayed-onset vibrato on expressive melodic presets
+        const float vibCents = (presetId == PresetId::RnBMelodic) ? 9.5f
+                             : (presetId == PresetId::LushHarmony) ? 7.0f
+                             : (presetId == PresetId::NaturalIndie) ? 6.0f : 0.0f;
+        scaleQuantizer_.setSustainedVibratoCents(vibCents);
         pitchCorrector_.setFormantShiftSemitones(preset.formantSemitones);
         vocalFx_.applyPresetParameters(preset);
         vocalFx_.setDelayBpm(detectedBpm_.load(std::memory_order_relaxed));
@@ -140,6 +166,10 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
         scaleQuantizer_.setRootKey(manualRootKey_.load(std::memory_order_relaxed));
         scaleQuantizer_.setScaleType(
             static_cast<ScaleType>(manualScaleType_.load(std::memory_order_relaxed)));
+    }
+
+    if (noteMaskDirty_.exchange(false, std::memory_order_acq_rel)) {
+        scaleQuantizer_.setCustomNoteMask(customNoteMask_.load(std::memory_order_acquire));
     }
 
     const float rMs = customRetuneMs_.load(std::memory_order_relaxed);
@@ -237,8 +267,10 @@ void ChuneDspPipeline::processFullDuplex(
             chunkFrames,
             telVoiced_.load(std::memory_order_relaxed));
 
-        // Capture conditioned clean dry mono stem for non-destructive post-take re-tuning!
-        if (!muted && dryStemRecorder_.isRecording()) {
+        const int32_t countRemPre = countInRemainingFrames_.load(std::memory_order_acquire);
+
+        // Capture conditioned clean dry mono stem ONLY once count-in has finished!
+        if (!muted && countRemPre <= 0 && dryStemRecorder_.isRecording()) {
             dryStemRecorder_.pushMonoFrames(monoMicScratch_.data(), chunkFrames);
         }
 
@@ -297,22 +329,98 @@ void ChuneDspPipeline::processFullDuplex(
             scaleQuantizer_.getScaleType(),
             lastEst.voiced && !bypass);
 
-        // 5. Mix Vocal + Optional Overdub Reference + Optional Instrumental Beat + Soft-Clip Limiter
-        for (int32_t i = 0; i < chunkFrames; ++i) {
-            mixLeftScratch_[i] = vocalLeftScratch_[i] * vocGain;
-            mixRightScratch_[i] = vocalRightScratch_[i] * vocGain;
+        // 5. Render Accompaniment (Overdub + Instrumental Beat), Live Zero-Delay Monitor Mix,
+        //    BPM Count-In Click, and Latency-Compensated Beat-Synced Stereo Recording Mix!
+        std::fill(accompLeftScratch_.begin(), accompLeftScratch_.begin() + chunkFrames, 0.0f);
+        std::fill(accompRightScratch_.begin(), accompRightScratch_.begin() + chunkFrames, 0.0f);
+
+        int32_t countRem = countInRemainingFrames_.load(std::memory_order_acquire);
+        const int32_t countTotal = countInTotalFrames_.load(std::memory_order_relaxed);
+        const int32_t framesPerBeat = std::max(1000, countInFramesPerBeat_.load(std::memory_order_relaxed));
+        const int32_t totalBeats = std::max(1, countInTotalBeats_.load(std::memory_order_relaxed));
+
+        if (countRem <= 0) {
+            overdubPlayer_.mixIntoStereo(accompLeftScratch_.data(), accompRightScratch_.data(), chunkFrames);
+            backingPlayer_.mixIntoStereo(accompLeftScratch_.data(), accompRightScratch_.data(), chunkFrames);
         }
 
-        overdubPlayer_.mixIntoStereo(mixLeftScratch_.data(), mixRightScratch_.data(), chunkFrames);
-        backingPlayer_.mixIntoStereo(mixLeftScratch_.data(), mixRightScratch_.data(), chunkFrames);
+        const float effLatencyMs = clampf(getEffectiveRoundTripLatencyMs(), 0.0f, 350.0f);
+        const int32_t delayFrames = std::min(
+            beatSyncMask_ - 2,
+            std::max(0, static_cast<int32_t>(std::round((effLatencyMs * 0.001f) * sampleRate_))));
+
+        int32_t recValidCount = 0;
 
         for (int32_t i = 0; i < chunkFrames; ++i) {
-            const float masterL = softClip(mixLeftScratch_[i], 0.966f); // -0.3 dBFS ceiling
-            const float masterR = softClip(mixRightScratch_[i], 0.966f);
-            mixLeftScratch_[i] = masterL;
-            mixRightScratch_[i] = masterR;
+            const float vocL = vocalLeftScratch_[i] * vocGain;
+            const float vocR = vocalRightScratch_[i] * vocGain;
 
-            peakOut = std::max(peakOut, std::max(std::fabs(masterL), std::fabs(masterR)));
+            float clickSample = 0.0f;
+            if (countRem > 0) {
+                const int32_t elapsed = countTotal - countRem;
+                const int32_t beatIdx = std::min(totalBeats - 1, elapsed / framesPerBeat);
+                const int32_t posInBeat = elapsed % framesPerBeat;
+                countInCurrentBeat_.store(beatIdx + 1, std::memory_order_relaxed);
+
+                // Synthesize crisp 28 ms studio woodblock/sine click (1320 Hz Beat 1 accent, 880 Hz Beats 2..N)
+                const int32_t clickDur = static_cast<int32_t>(sampleRate_ * 0.028f);
+                if (posInBeat == 0) {
+                    countInClickPhase_ = 0.0f;
+                }
+                if (posInBeat < clickDur) {
+                    const float freq = (beatIdx == 0) ? 1320.0f : 880.0f;
+                    const float env = std::exp(-5.5f * static_cast<float>(posInBeat) / static_cast<float>(clickDur));
+                    clickSample = 0.38f * env * std::sin(kTwoPi * countInClickPhase_);
+                    countInClickPhase_ += freq / sampleRate_;
+                    if (countInClickPhase_ >= 1.0f) countInClickPhase_ -= 1.0f;
+                }
+
+                countRem--;
+                if (countRem == 0) {
+                    countInCurrentBeat_.store(0, std::memory_order_relaxed);
+                    if (countInSyncRestartBeat_.load(std::memory_order_relaxed)) {
+                        if (backingPlayer_.hasTrack()) {
+                            backingPlayer_.seekNormalized(0.0f);
+                            backingPlayer_.setPlaying(true);
+                        }
+                        if (overdubPlayer_.hasTrack()) {
+                            overdubPlayer_.seekNormalized(0.0f);
+                            overdubPlayer_.setPlaying(true);
+                        }
+                    } else if (overdubPlayer_.hasTrack()) {
+                        overdubPlayer_.seekNormalized(0.0f);
+                        overdubPlayer_.setPlaying(true);
+                    }
+                    lastRecordingBackingStartFrame_.store(
+                        backingPlayer_.getPlayheadFrames(), std::memory_order_release);
+                }
+            }
+
+            const float accL = accompLeftScratch_[i];
+            const float accR = accompRightScratch_[i];
+
+            // Push live accompaniment into Beat-Sync Delay Line & read delayed tap for recorded master .wav
+            beatSyncDelayL_[beatSyncWritePos_ & beatSyncMask_] = accL;
+            beatSyncDelayR_[beatSyncWritePos_ & beatSyncMask_] = accR;
+            const int32_t delayedIdx = (beatSyncWritePos_ - delayFrames) & beatSyncMask_;
+            const float delayedAccL = beatSyncDelayL_[delayedIdx];
+            const float delayedAccR = beatSyncDelayR_[delayedIdx];
+            beatSyncWritePos_++;
+
+            // Live Headphone Monitor Mix: instantaneous vocal + instantaneous accompaniment + count-in click
+            const float liveMonL = softClip(vocL + accL + clickSample, 0.966f);
+            const float liveMonR = softClip(vocR + accR + clickSample, 0.966f);
+            mixLeftScratch_[i] = liveMonL;
+            mixRightScratch_[i] = liveMonR;
+
+            // Recorded Stereo Master Mix: live vocal + round-trip-latency-delayed accompaniment (zero click bleed!)
+            if (countRem <= 0 && countRemPre <= 0) {
+                recLeftScratch_[recValidCount]  = softClip(vocL + delayedAccL, 0.966f);
+                recRightScratch_[recValidCount] = softClip(vocR + delayedAccR, 0.966f);
+                recValidCount++;
+            }
+
+            peakOut = std::max(peakOut, std::max(std::fabs(liveMonL), std::fabs(liveMonR)));
 
             const int32_t outFrameIdx = (processedOffset + i) * outputChannels;
             if (muted) {
@@ -320,19 +428,20 @@ void ChuneDspPipeline::processFullDuplex(
                     stereoOutputInterleaved[outFrameIdx + c] = 0.0f;
                 }
             } else if (outputChannels == 1) {
-                stereoOutputInterleaved[outFrameIdx] = 0.5f * (masterL + masterR);
+                stereoOutputInterleaved[outFrameIdx] = 0.5f * (liveMonL + liveMonR);
             } else {
-                stereoOutputInterleaved[outFrameIdx] = masterL;
-                stereoOutputInterleaved[outFrameIdx + 1] = masterR;
+                stereoOutputInterleaved[outFrameIdx] = liveMonL;
+                stereoOutputInterleaved[outFrameIdx + 1] = liveMonR;
                 for (int32_t c = 2; c < outputChannels; ++c) {
                     stereoOutputInterleaved[outFrameIdx + c] = 0.0f;
                 }
             }
         }
+        countInRemainingFrames_.store(countRem, std::memory_order_release);
 
-        // 6. Push stereo master mix to lock-free WAV recorder if active
-        if (!muted && recorder_.isRecording()) {
-            recorder_.pushStereoFrames(mixLeftScratch_.data(), mixRightScratch_.data(), chunkFrames);
+        // 6. Push beat-synced stereo master mix to lock-free WAV recorder once count-in is finished
+        if (!muted && recValidCount > 0 && recorder_.isRecording()) {
+            recorder_.pushStereoFrames(recLeftScratch_.data(), recRightScratch_.data(), recValidCount);
         }
 
         // Update UI telemetry atomics
@@ -347,6 +456,7 @@ void ChuneDspPipeline::processFullDuplex(
         }
         telActiveRoot_.store(scaleQuantizer_.getRootKey(), std::memory_order_relaxed);
         telActiveScale_.store(static_cast<int32_t>(scaleQuantizer_.getScaleType()), std::memory_order_relaxed);
+        telEffectiveMask_.store(scaleQuantizer_.getEffectivePitchClassMask(), std::memory_order_relaxed);
 
         processedOffset += chunkFrames;
     }
@@ -421,22 +531,52 @@ void ChuneDspPipeline::clearOverdubReference() {
     overdubPlayer_.clearTrack();
 }
 
-bool ChuneDspPipeline::startRecordingTake(const std::string& filePath, bool syncRestartInstrumental) {
-    if (syncRestartInstrumental) {
-        if (backingPlayer_.hasTrack()) {
+bool ChuneDspPipeline::startRecordingTake(
+    const std::string& filePath,
+    bool syncRestartInstrumental,
+    int32_t countInBeats) {
+
+    std::fill(beatSyncDelayL_.begin(), beatSyncDelayL_.end(), 0.0f);
+    std::fill(beatSyncDelayR_.begin(), beatSyncDelayR_.end(), 0.0f);
+    beatSyncWritePos_ = 0;
+
+    if (countInBeats > 0) {
+        // Pause backing & overdub during count-in; audio thread starts them sample-accurately on Beat 1!
+        if (syncRestartInstrumental && backingPlayer_.hasTrack()) {
+            backingPlayer_.setPlaying(false);
             backingPlayer_.seekNormalized(0.0f);
-            backingPlayer_.setPlaying(true);
         }
         if (overdubPlayer_.hasTrack()) {
+            overdubPlayer_.setPlaying(false);
+            overdubPlayer_.seekNormalized(0.0f);
+        }
+        const float bpm = clampf(detectedBpm_.load(std::memory_order_relaxed), 65.0f, 190.0f);
+        const int32_t fpb = std::max(4000, static_cast<int32_t>(std::round((60.0f / bpm) * sampleRate_)));
+        const int32_t total = fpb * countInBeats;
+        countInFramesPerBeat_.store(fpb, std::memory_order_relaxed);
+        countInTotalBeats_.store(countInBeats, std::memory_order_relaxed);
+        countInTotalFrames_.store(total, std::memory_order_relaxed);
+        countInSyncRestartBeat_.store(syncRestartInstrumental, std::memory_order_relaxed);
+        countInCurrentBeat_.store(1, std::memory_order_relaxed);
+        countInRemainingFrames_.store(total, std::memory_order_release);
+    } else {
+        countInRemainingFrames_.store(0, std::memory_order_release);
+        countInCurrentBeat_.store(0, std::memory_order_relaxed);
+        if (syncRestartInstrumental) {
+            if (backingPlayer_.hasTrack()) {
+                backingPlayer_.seekNormalized(0.0f);
+                backingPlayer_.setPlaying(true);
+            }
+            if (overdubPlayer_.hasTrack()) {
+                overdubPlayer_.seekNormalized(0.0f);
+                overdubPlayer_.setPlaying(true);
+            }
+        } else if (overdubPlayer_.hasTrack()) {
             overdubPlayer_.seekNormalized(0.0f);
             overdubPlayer_.setPlaying(true);
         }
-    } else if (overdubPlayer_.hasTrack()) {
-        overdubPlayer_.seekNormalized(0.0f);
-        overdubPlayer_.setPlaying(true);
+        lastRecordingBackingStartFrame_.store(backingPlayer_.getPlayheadFrames(), std::memory_order_release);
     }
-
-    lastRecordingBackingStartFrame_.store(backingPlayer_.getPlayheadFrames(), std::memory_order_release);
 
     const std::string dryStemPath = deriveDryStemPath(filePath);
     dryStemRecorder_.startRecording(dryStemPath, static_cast<int32_t>(sampleRate_), 1);
@@ -444,6 +584,8 @@ bool ChuneDspPipeline::startRecordingTake(const std::string& filePath, bool sync
 }
 
 void ChuneDspPipeline::stopRecordingTake() {
+    countInRemainingFrames_.store(0, std::memory_order_release);
+    countInCurrentBeat_.store(0, std::memory_order_relaxed);
     recorder_.stopRecording();
     dryStemRecorder_.stopRecording();
     if (overdubPlayer_.hasTrack()) {

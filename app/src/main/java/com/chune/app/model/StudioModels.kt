@@ -262,5 +262,8 @@ data class LivePitchTelemetry(
     val xRunCount: Int = 0,
     val overdubLoaded: Boolean = false,
     val isCalibratingLatency: Boolean = false,
-    val roundTripCompMs: Float = 14f
+    val roundTripCompMs: Float = 14f,
+    val countInBeat: Int = 0,
+    val backingLooping: Boolean = false,
+    val effectivePitchClassMask: Int = 0x0FFF
 )

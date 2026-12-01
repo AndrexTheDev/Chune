@@ -144,4 +144,12 @@ class StudioModelsTest {
         assertEquals("0:09", formatDuration(9.4f))
         assertEquals("3:25", formatDuration(205.8f))
     }
+
+    @Test
+    fun `live pitch telemetry defaults carry valid 12-bit scale mask and zero count-in`() {
+        val snap = com.chune.app.model.LivePitchTelemetry()
+        assertEquals(0, snap.countInBeat)
+        assertFalse(snap.backingLooping)
+        assertEquals(0x0FFF, snap.effectivePitchClassMask)
+    }
 }

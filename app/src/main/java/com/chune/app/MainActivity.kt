@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
                     onDeleteCustomPreset = studioViewModel::deleteCustomPreset,
                     onToggleAutoKey = studioViewModel::setAutoKeyEnabled,
                     onSelectKey = studioViewModel::selectKey,
+                    onToggleScaleNoteBypass = studioViewModel::toggleScaleNoteBypass,
                     onSelectScale = studioViewModel::selectScale,
                     onRetuneSpeedChange = studioViewModel::setRetuneSpeedMs,
                     onReverbMixChange = studioViewModel::setReverbMix,
@@ -89,10 +90,12 @@ class MainActivity : ComponentActivity() {
                     onClearOverdub = studioViewModel::clearOverdubLayer,
                     onToggleBypass = studioViewModel::toggleBypassAutoTune,
                     onToggleLiveMonitor = studioViewModel::toggleLiveMonitor,
+                    onToggleCountIn = studioViewModel::toggleCountIn,
                     onPickInstrumental = {
                         instrumentalPickerLauncher.launch("audio/*")
                     },
                     onToggleInstrumentalPlay = studioViewModel::toggleInstrumentalPlayback,
+                    onToggleInstrumentalLoop = studioViewModel::toggleInstrumentalLooping,
                     onSeekInstrumental = studioViewModel::seekInstrumental,
                     onInstrumentalVolumeChange = studioViewModel::setInstrumentalVolume,
                     onClearInstrumental = studioViewModel::removeInstrumental,
@@ -103,6 +106,7 @@ class MainActivity : ComponentActivity() {
                     onRetuneTake = studioViewModel::retuneTakeWithPreset,
                     onToggleOverdubTake = studioViewModel::toggleOverdubLayer,
                     onExportTake = studioViewModel::exportSavedTake,
+                    onRenameTake = studioViewModel::renameSavedTake,
                     onDeleteTake = studioViewModel::deleteSavedTake
                 )
             }

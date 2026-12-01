@@ -88,6 +88,37 @@ class TakeRepository(private val context: Context) {
             }
     }
 
+    fun renameTake(take: RecordedTake, newTitleRaw: String): Boolean {
+        val cleanBase = newTitleRaw
+            .trim()
+            .replace(Regex("[^a-zA-Z0-9 _-]"), "")
+            .trim()
+            .replace(Regex("\\s+"), "_")
+            .take(36)
+        if (cleanBase.isEmpty()) return false
+
+        if (currentlyPlayingId == take.id) {
+            stopPreview()
+        }
+        val oldMaster = File(take.filePath)
+        val parent = oldMaster.parentFile ?: return false
+        val newMaster = File(parent, "$cleanBase.wav")
+        if (newMaster.absolutePath == oldMaster.absolutePath) return true
+        if (newMaster.exists()) return false
+
+        val oldDry = File(parent, "${oldMaster.nameWithoutExtension}.dry.wav")
+        val oldMeta = File(parent, "${oldMaster.nameWithoutExtension}.meta.json")
+
+        if (!oldMaster.renameTo(newMaster)) return false
+        if (oldDry.exists()) {
+            runCatching { oldDry.renameTo(File(parent, "$cleanBase.dry.wav")) }
+        }
+        if (oldMeta.exists()) {
+            runCatching { oldMeta.renameTo(File(parent, "$cleanBase.meta.json")) }
+        }
+        return true
+    }
+
     fun deleteTake(take: RecordedTake) {
         if (currentlyPlayingId == take.id) {
             stopPreview()

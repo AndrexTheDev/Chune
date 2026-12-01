@@ -118,6 +118,14 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetKeyAndScale(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetCustomNoteMask(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jint mask12) {
+    getOrCreateEngine()->dsp().setCustomNoteMask(static_cast<uint16_t>(mask12 & 0x0FFF));
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSetRetuneSpeedMs(
     JNIEnv* /*env*/,
     jobject /*thiz*/,
@@ -243,6 +251,14 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetInstrumentalPlaying(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetInstrumentalLooping(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jboolean looping) {
+    getOrCreateEngine()->dsp().setInstrumentalLooping(looping == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSeekInstrumental(
     JNIEnv* /*env*/,
     jobject /*thiz*/,
@@ -283,7 +299,8 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeStartRecording(
     JNIEnv* env,
     jobject /*thiz*/,
     jstring filePath,
-    jboolean syncRestartInstrumental) {
+    jboolean syncRestartInstrumental,
+    jint countInBeats) {
     if (filePath == nullptr) return JNI_FALSE;
     const char* rawPath = env->GetStringUTFChars(filePath, nullptr);
     if (!rawPath) return JNI_FALSE;
@@ -291,7 +308,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeStartRecording(
     env->ReleaseStringUTFChars(filePath, rawPath);
 
     const bool ok = getOrCreateEngine()->dsp().startRecordingTake(
-        pathStr, syncRestartInstrumental == JNI_TRUE);
+        pathStr, syncRestartInstrumental == JNI_TRUE, static_cast<int32_t>(countInBeats));
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -398,13 +415,13 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     jobject /*thiz*/,
     jfloatArray outArray) {
 
-    if (outArray == nullptr || env->GetArrayLength(outArray) < 28) return;
+    if (outArray == nullptr || env->GetArrayLength(outArray) < 31) return;
 
     auto* engine = getOrCreateEngine();
     engine->pollHardwareDiagnostics();
     const auto snap = engine->dsp().getTelemetry();
 
-    jfloat packed[28];
+    jfloat packed[31];
     packed[0] = snap.detectedHz;
     packed[1] = snap.targetMidi;
     packed[2] = snap.centsError;
@@ -433,8 +450,11 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     packed[25] = engine->dsp().hasOverdubReference() ? 1.0f : 0.0f;
     packed[26] = engine->dsp().isCalibratingLatency() ? 1.0f : 0.0f;
     packed[27] = engine->dsp().getRoundTripLatencyMs();
+    packed[28] = static_cast<jfloat>(engine->dsp().getCountInBeatNumber());
+    packed[29] = engine->dsp().isInstrumentalLooping() ? 1.0f : 0.0f;
+    packed[30] = static_cast<jfloat>(engine->dsp().getEffectivePitchClassMask());
 
-    env->SetFloatArrayRegion(outArray, 0, 28, packed);
+    env->SetFloatArrayRegion(outArray, 0, 31, packed);
 }
 
 } // extern "C"
