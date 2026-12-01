@@ -239,7 +239,7 @@ public:
 
     // v4.0 Vocal-to-MIDI Melody Extractor (offline pYIN + ScaleQuantizer note event segmenter)
     struct ExtractedMidiNote {
-        int32_t midiNote = 60;      // 0..127
+        int32_t midiNote = 60;      // 0..127 (already includes transposeSemitones)
         int32_t velocity = 100;     // 1..127
         int32_t startMs = 0;        // onset millisecond from start of stem
         int32_t durationMs = 120;   // note gate length in milliseconds
@@ -249,7 +249,8 @@ public:
         int32_t rootKey,
         ScaleType scaleType,
         uint16_t customNoteMask = 0U,
-        float a4ReferenceHz = 440.0f);
+        float a4ReferenceHz = 440.0f,
+        int32_t transposeSemitones = 0);
 
     LiveTelemetrySnapshot getTelemetry() const;
 

@@ -1475,13 +1475,70 @@ void testV4ProFlexTuneNoteStabilizerTransposeAndVocalToMidi() {
         /*customNoteMask=*/0,
         /*a4ReferenceHz=*/440.0f
     );
+    const auto midiEventsPlus12 = ChuneDspPipeline::extractVocalMidiNotes(
+        midiDryWav,
+        /*rootKey=*/0,
+        ScaleType::Major,
+        /*customNoteMask=*/0,
+        /*a4ReferenceHz=*/440.0f,
+        /*transposeSemitones=*/12
+    );
+
+    // 5. Offline NonDestructiveRemixParams v4.1 Pro Chain Parity (+12 st Transpose + SubOctave + Doubler + Delay):
+    const std::string proOutWav = "/tmp/chune_v41_pro_offline.wav";
+    ChuneDspPipeline proPipe;
+    proPipe.prepare(48000.0f, 256);
+    NonDestructiveRemixParams proRemix{};
+    proRemix.presetId = PresetId::ModernPop;
+    proRemix.rootKey = 0;
+    proRemix.scaleType = ScaleType::Major;
+    proRemix.retuneSpeedMs = 0.0f;
+    proRemix.flexTune = 0.15f;
+    proRemix.noteStabilizerMs = 35.0f;
+    proRemix.vibratoDepthCents = 8.0f;
+    proRemix.transposeSemitones = 12.0f; // Shift C4 (261.6 Hz) -> C5 (523.25 Hz)!
+    proRemix.subOctaveMix = 0.0f;
+    proRemix.doublerMix = 0.0f;
+    proRemix.delayMix = 0.0f;
+    proRemix.reverbMix = 0.0f;
+    proRemix.harmonyMix = 0.0f;
+    proRemix.includeBackingTrack = false;
+    proRemix.latencyShiftMode = 0;
+    proRemix.outputBitsPerSample = 24;
+
+    EXPECT_TRUE(proPipe.renderNonDestructiveTake(midiDryWav, proOutWav, proRemix),
+                "Offline 24-bit Pro chain render with +12st Transpose + FlexTune + Stabilizer must succeed");
+    {
+        std::vector<float> shiftedPcm;
+        int32_t outSr = 0, outCh = 0;
+        EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(proOutWav, shiftedPcm, outSr, outCh) && outCh == 2,
+                    "Read rendered 24-bit stereo Pro offline WAV");
+        // Verify first note region (0.18s .. 0.38s) tracks C5 (~523.25 Hz = MIDI 72) rather than C4 (261.6 Hz)!
+        YinPitchDetector verifyDet;
+        verifyDet.prepare(static_cast<float>(outSr), 70.0f, 1000.0f);
+        const int32_t startF = static_cast<int32_t>(0.18f * outSr);
+        const int32_t endF = static_cast<int32_t>(0.38f * outSr);
+        PitchEstimate lastEst{};
+        for (int32_t f = startF; f + 64 <= endF; f += 64) {
+            float monoBlk[64];
+            for (int k = 0; k < 64; ++k) {
+                monoBlk[k] = 0.5f * (shiftedPcm[(f + k) * 2] + shiftedPcm[(f + k) * 2 + 1]);
+            }
+            lastEst = verifyDet.processBlock(monoBlk, 64);
+        }
+        EXPECT_NEAR(lastEst.frequencyHz, 523.25f, 12.0f,
+                    "Offline Pro render with transposeSemitones=+12 must shift sung C4 (261.6 Hz) to C5 (~523.25 Hz)");
+    }
+    std::remove(proOutWav.c_str());
     std::remove(midiDryWav.c_str());
 
     EXPECT_TRUE(static_cast<int>(midiEvents.size()) == 2,
                 "Vocal-to-MIDI extractor must segment exactly 2 clean notes (C4 followed by G4)");
-    if (midiEvents.size() >= 2) {
+    if (midiEvents.size() >= 2 && midiEventsPlus12.size() >= 2) {
         EXPECT_TRUE(midiEvents[0].midiNote == 60, "First transcribed MIDI note must be C4 (MIDI 60)");
         EXPECT_TRUE(midiEvents[1].midiNote == 67, "Second transcribed MIDI note must be G4 (MIDI 67)");
+        EXPECT_TRUE(midiEventsPlus12[0].midiNote == 72 && midiEventsPlus12[1].midiNote == 79,
+                    "Transposed Vocal-to-MIDI (+12 st) must shift notes to C5 (72) and G5 (79)");
         EXPECT_TRUE(midiEvents[0].durationMs > 300 && midiEvents[1].durationMs > 300,
                     "Both transcribed MIDI notes must preserve realistic phrase durations (> 300 ms)");
         EXPECT_TRUE(midiEvents[1].startMs >= midiEvents[0].startMs + midiEvents[0].durationMs,

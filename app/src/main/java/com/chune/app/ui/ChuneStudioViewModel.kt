@@ -129,9 +129,19 @@ class ChuneStudioViewModel(
 
                 engine.setPreset(preset.nativeOrdinal)
                 engine.setRetuneSpeedMs(saved.retuneSpeedMs)
+                engine.setHumanize(saved.humanize)
+                engine.setFlexTune(saved.flexTune)
+                engine.setNoteStabilizerMs(saved.noteStabilizerMs)
+                engine.setSustainedVibratoCents(saved.vibratoDepthCents)
+                engine.setTransposeSemitones(saved.transposeSemitones)
                 engine.setReverbMix(saved.reverbMix)
                 engine.setHarmonyMix(saved.harmonyMix)
+                engine.setSubOctaveMix(saved.subOctaveMix)
+                engine.setDoublerMix(saved.doublerMix)
+                engine.setDelayMix(saved.delayMix)
                 engine.setFormantSemitones(saved.formantSemitones)
+                engine.setDeEsserStrength(saved.deEsserStrength)
+                engine.setNoiseGateThresholdDb(saved.noiseGateThresholdDb)
                 engine.setVocalVolume(saved.vocalVolume)
                 engine.setInputTrimDb(saved.inputTrimDb)
                 engine.setA4ReferenceHz(saved.a4ReferenceHz)
@@ -155,9 +165,19 @@ class ChuneStudioViewModel(
                         selectedScale = scale,
                         customNoteMask = if (saved.autoKeyEnabled) 0 else saved.customNoteMask,
                         retuneSpeedMs = saved.retuneSpeedMs,
+                        humanize = saved.humanize,
+                        flexTune = saved.flexTune,
+                        noteStabilizerMs = saved.noteStabilizerMs,
+                        vibratoDepthCents = saved.vibratoDepthCents,
+                        transposeSemitones = saved.transposeSemitones,
                         reverbMix = saved.reverbMix,
                         harmonyMix = saved.harmonyMix,
+                        subOctaveMix = saved.subOctaveMix,
+                        doublerMix = saved.doublerMix,
+                        delayMix = saved.delayMix,
                         formantSemitones = saved.formantSemitones,
+                        deEsserStrength = saved.deEsserStrength,
+                        noiseGateThresholdDb = saved.noiseGateThresholdDb,
                         vocalVolume = saved.vocalVolume,
                         inputTrimDb = saved.inputTrimDb,
                         a4ReferenceHz = saved.a4ReferenceHz,
@@ -409,7 +429,15 @@ class ChuneStudioViewModel(
             retuneSpeedMs = s.retuneSpeedMs,
             reverbMix = s.reverbMix,
             harmonyMix = s.harmonyMix,
-            formantSemitones = s.formantSemitones
+            formantSemitones = s.formantSemitones,
+            humanize = s.humanize,
+            flexTune = s.flexTune,
+            noteStabilizerMs = s.noteStabilizerMs,
+            vibratoDepthCents = s.vibratoDepthCents,
+            transposeSemitones = s.transposeSemitones,
+            subOctaveMix = s.subOctaveMix,
+            doublerMix = s.doublerMix,
+            delayMix = s.delayMix
         )
         val updated = (s.customPresets + newPreset).takeLast(12)
         _uiState.update {
@@ -429,8 +457,16 @@ class ChuneStudioViewModel(
         val base = BuiltInPresets.fromOrdinal(custom.basePresetOrdinal)
         engine.setPreset(base.nativeOrdinal)
         engine.setRetuneSpeedMs(custom.retuneSpeedMs)
+        engine.setHumanize(custom.humanize)
+        engine.setFlexTune(custom.flexTune)
+        engine.setNoteStabilizerMs(custom.noteStabilizerMs)
+        engine.setSustainedVibratoCents(custom.vibratoDepthCents)
+        engine.setTransposeSemitones(custom.transposeSemitones)
         engine.setReverbMix(custom.reverbMix)
         engine.setHarmonyMix(custom.harmonyMix)
+        engine.setSubOctaveMix(custom.subOctaveMix)
+        engine.setDoublerMix(custom.doublerMix)
+        engine.setDelayMix(custom.delayMix)
         engine.setFormantSemitones(custom.formantSemitones)
         engine.setBypassAutoTune(false)
         _uiState.update {
@@ -438,8 +474,16 @@ class ChuneStudioViewModel(
                 selectedPreset = base,
                 activeCustomPresetId = custom.id,
                 retuneSpeedMs = custom.retuneSpeedMs,
+                humanize = custom.humanize,
+                flexTune = custom.flexTune,
+                noteStabilizerMs = custom.noteStabilizerMs,
+                vibratoDepthCents = custom.vibratoDepthCents,
+                transposeSemitones = custom.transposeSemitones,
                 reverbMix = custom.reverbMix,
                 harmonyMix = custom.harmonyMix,
+                subOctaveMix = custom.subOctaveMix,
+                doublerMix = custom.doublerMix,
+                delayMix = custom.delayMix,
                 formantSemitones = custom.formantSemitones,
                 bypassAutoTune = false
             )
@@ -451,6 +495,18 @@ class ChuneStudioViewModel(
                 custom.reverbMix,
                 custom.harmonyMix,
                 custom.formantSemitones
+            )
+            preferencesStore.saveProChainParameters(
+                humanize = custom.humanize,
+                flexTune = custom.flexTune,
+                noteStabilizerMs = custom.noteStabilizerMs,
+                vibratoDepthCents = custom.vibratoDepthCents,
+                transposeSemitones = custom.transposeSemitones,
+                subOctaveMix = custom.subOctaveMix,
+                doublerMix = custom.doublerMix,
+                delayMix = custom.delayMix,
+                deEsserStrength = _uiState.value.deEsserStrength,
+                noiseGateThresholdDb = _uiState.value.noiseGateThresholdDb
             )
         }
     }
@@ -623,6 +679,7 @@ class ChuneStudioViewModel(
             )
         }
         persistMacros()
+        persistProChain()
     }
 
     /**
@@ -642,6 +699,7 @@ class ChuneStudioViewModel(
             )
         }
         persistMacros()
+        persistProChain()
     }
 
     fun setHumanize(humanize01: Float) {
@@ -1005,10 +1063,17 @@ class ChuneStudioViewModel(
                         scaleOrdinal = take.scaleOrdinal,
                         customNoteMask = take.customNoteMask,
                         retuneSpeedMs = if (take.retuneSpeedMs >= 0f) take.retuneSpeedMs else basePreset.defaultRetuneMs,
-                        humanize = -1f,
+                        humanize = take.humanize,
+                        flexTune = take.flexTune,
+                        noteStabilizerMs = take.noteStabilizerMs,
+                        vibratoDepthCents = take.vibratoDepthCents,
+                        transposeSemitones = take.transposeSemitones,
                         formantSemitones = take.formantSemitones,
                         harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else basePreset.defaultHarmonyMix,
                         reverbMix = if (take.reverbMix >= 0f) take.reverbMix else basePreset.defaultReverbMix,
+                        subOctaveMix = take.subOctaveMix,
+                        doublerMix = take.doublerMix,
+                        delayMix = take.delayMix,
                         vocalVolume = 1.0f,
                         backingVolume = 0f,
                         backingStartFrame = 0.0,
@@ -1099,8 +1164,16 @@ class ChuneStudioViewModel(
                 customNoteMask = s.customNoteMask,
                 customPresetLabel = activeCustom?.name,
                 retuneSpeedMs = s.retuneSpeedMs,
+                humanize = s.humanize,
+                flexTune = s.flexTune,
+                noteStabilizerMs = s.noteStabilizerMs,
+                vibratoDepthCents = s.vibratoDepthCents,
+                transposeSemitones = s.transposeSemitones,
                 reverbMix = s.reverbMix,
                 harmonyMix = s.harmonyMix,
+                subOctaveMix = s.subOctaveMix,
+                doublerMix = s.doublerMix,
+                delayMix = s.delayMix,
                 formantSemitones = s.formantSemitones
             )
             currentRecordingFile = null
@@ -1246,10 +1319,17 @@ class ChuneStudioViewModel(
                     scaleOrdinal = targetScale,
                     customNoteMask = targetMask,
                     retuneSpeedMs = custom.retuneSpeedMs,
-                    humanize = -1f,
+                    humanize = custom.humanize,
+                    flexTune = custom.flexTune,
+                    noteStabilizerMs = custom.noteStabilizerMs,
+                    vibratoDepthCents = custom.vibratoDepthCents,
+                    transposeSemitones = custom.transposeSemitones,
                     formantSemitones = custom.formantSemitones,
                     harmonyMix = custom.harmonyMix,
                     reverbMix = custom.reverbMix,
+                    subOctaveMix = custom.subOctaveMix,
+                    doublerMix = custom.doublerMix,
+                    delayMix = custom.delayMix,
                     vocalVolume = s.vocalVolume,
                     backingVolume = s.instrumentalVolume,
                     backingStartFrame = take.backingStartFrame,
@@ -1269,8 +1349,16 @@ class ChuneStudioViewModel(
                     customNoteMask = targetMask,
                     customPresetLabel = custom.name,
                     retuneSpeedMs = custom.retuneSpeedMs,
+                    humanize = custom.humanize,
+                    flexTune = custom.flexTune,
+                    noteStabilizerMs = custom.noteStabilizerMs,
+                    vibratoDepthCents = custom.vibratoDepthCents,
+                    transposeSemitones = custom.transposeSemitones,
                     reverbMix = custom.reverbMix,
                     harmonyMix = custom.harmonyMix,
+                    subOctaveMix = custom.subOctaveMix,
+                    doublerMix = custom.doublerMix,
+                    delayMix = custom.delayMix,
                     formantSemitones = custom.formantSemitones,
                     offlineCleanDenoise = offlineCleanDenoise
                 )
@@ -1343,10 +1431,17 @@ class ChuneStudioViewModel(
                     scaleOrdinal = targetScale,
                     customNoteMask = targetMask,
                     retuneSpeedMs = s.retuneSpeedMs,
-                    humanize = -1f,
+                    humanize = s.humanize,
+                    flexTune = s.flexTune,
+                    noteStabilizerMs = s.noteStabilizerMs,
+                    vibratoDepthCents = s.vibratoDepthCents,
+                    transposeSemitones = s.transposeSemitones,
                     formantSemitones = s.formantSemitones,
                     harmonyMix = s.harmonyMix,
                     reverbMix = s.reverbMix,
+                    subOctaveMix = s.subOctaveMix,
+                    doublerMix = s.doublerMix,
+                    delayMix = s.delayMix,
                     vocalVolume = s.vocalVolume,
                     backingVolume = s.instrumentalVolume,
                     backingStartFrame = take.backingStartFrame,
@@ -1366,8 +1461,16 @@ class ChuneStudioViewModel(
                     customNoteMask = targetMask,
                     customPresetLabel = activeCustom?.name,
                     retuneSpeedMs = s.retuneSpeedMs,
+                    humanize = s.humanize,
+                    flexTune = s.flexTune,
+                    noteStabilizerMs = s.noteStabilizerMs,
+                    vibratoDepthCents = s.vibratoDepthCents,
+                    transposeSemitones = s.transposeSemitones,
                     reverbMix = s.reverbMix,
                     harmonyMix = s.harmonyMix,
+                    subOctaveMix = s.subOctaveMix,
+                    doublerMix = s.doublerMix,
+                    delayMix = s.delayMix,
                     formantSemitones = s.formantSemitones,
                     offlineCleanDenoise = offlineCleanDenoise
                 )
@@ -1421,10 +1524,17 @@ class ChuneStudioViewModel(
                             scaleOrdinal = take.scaleOrdinal,
                             customNoteMask = take.customNoteMask,
                             retuneSpeedMs = if (take.retuneSpeedMs >= 0f) take.retuneSpeedMs else preset.defaultRetuneMs,
-                            humanize = -1f,
+                            humanize = take.humanize,
+                            flexTune = take.flexTune,
+                            noteStabilizerMs = take.noteStabilizerMs,
+                            vibratoDepthCents = take.vibratoDepthCents,
+                            transposeSemitones = take.transposeSemitones,
                             formantSemitones = take.formantSemitones,
                             harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else preset.defaultHarmonyMix,
                             reverbMix = if (take.reverbMix >= 0f) take.reverbMix else preset.defaultReverbMix,
+                            subOctaveMix = take.subOctaveMix,
+                            doublerMix = take.doublerMix,
+                            delayMix = take.delayMix,
                             vocalVolume = s.vocalVolume,
                             backingVolume = 0f,
                             backingStartFrame = 0.0,
@@ -1464,10 +1574,17 @@ class ChuneStudioViewModel(
                             scaleOrdinal = take.scaleOrdinal,
                             customNoteMask = take.customNoteMask,
                             retuneSpeedMs = if (take.retuneSpeedMs >= 0f) take.retuneSpeedMs else preset.defaultRetuneMs,
-                            humanize = -1f,
+                            humanize = take.humanize,
+                            flexTune = take.flexTune,
+                            noteStabilizerMs = take.noteStabilizerMs,
+                            vibratoDepthCents = take.vibratoDepthCents,
+                            transposeSemitones = take.transposeSemitones,
                             formantSemitones = take.formantSemitones,
                             harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else preset.defaultHarmonyMix,
                             reverbMix = if (take.reverbMix >= 0f) take.reverbMix else preset.defaultReverbMix,
+                            subOctaveMix = take.subOctaveMix,
+                            doublerMix = take.doublerMix,
+                            delayMix = take.delayMix,
                             vocalVolume = s.vocalVolume,
                             backingVolume = 0f,
                             backingStartFrame = 0.0,
@@ -1518,7 +1635,8 @@ class ChuneStudioViewModel(
                             rootKey = take.rootKeyPitchClass,
                             scaleOrdinal = take.scaleOrdinal,
                             customNoteMask = take.customNoteMask,
-                            a4ReferenceHz = s.a4ReferenceHz
+                            a4ReferenceHz = s.a4ReferenceHz,
+                            transposeSemitones = kotlin.math.round(take.transposeSemitones).toInt()
                         )
                     }
                     val res = TakeExporter.exportVocalMidiFile(

@@ -67,10 +67,17 @@ interface AudioEngineController {
         scaleOrdinal: Int,
         customNoteMask: Int = 0,
         retuneSpeedMs: Float,
-        humanize: Float,
+        humanize: Float = -1f,
+        flexTune: Float = -1f,
+        noteStabilizerMs: Float = -1f,
+        vibratoDepthCents: Float = -1f,
+        transposeSemitones: Float = 0f,
         formantSemitones: Float,
         harmonyMix: Float,
         reverbMix: Float,
+        subOctaveMix: Float = -1f,
+        doublerMix: Float = -1f,
+        delayMix: Float = -1f,
         vocalVolume: Float,
         backingVolume: Float,
         backingStartFrame: Double,
@@ -84,7 +91,8 @@ interface AudioEngineController {
         rootKey: Int,
         scaleOrdinal: Int,
         customNoteMask: Int = 0,
-        a4ReferenceHz: Float = 440f
+        a4ReferenceHz: Float = 440f,
+        transposeSemitones: Int = 0
     ): IntArray
     fun pollTelemetry(): LivePitchTelemetry
 }
@@ -159,9 +167,16 @@ object NativeAudioBridge : AudioEngineController {
         customNoteMask: Int,
         retuneSpeedMs: Float,
         humanize: Float,
+        flexTune: Float,
+        noteStabilizerMs: Float,
+        vibratoDepthCents: Float,
+        transposeSemitones: Float,
         formantSemitones: Float,
         harmonyMix: Float,
         reverbMix: Float,
+        subOctaveMix: Float,
+        doublerMix: Float,
+        delayMix: Float,
         vocalVolume: Float,
         backingVolume: Float,
         backingStartFrame: Double,
@@ -175,7 +190,8 @@ object NativeAudioBridge : AudioEngineController {
         rootKey: Int,
         scaleOrdinal: Int,
         customNoteMask: Int,
-        a4ReferenceHz: Float
+        a4ReferenceHz: Float,
+        transposeSemitones: Int
     ): IntArray
     external fun nativePollTelemetry(outArray: FloatArray)
 
@@ -256,9 +272,16 @@ object NativeAudioBridge : AudioEngineController {
         customNoteMask: Int,
         retuneSpeedMs: Float,
         humanize: Float,
+        flexTune: Float,
+        noteStabilizerMs: Float,
+        vibratoDepthCents: Float,
+        transposeSemitones: Float,
         formantSemitones: Float,
         harmonyMix: Float,
         reverbMix: Float,
+        subOctaveMix: Float,
+        doublerMix: Float,
+        delayMix: Float,
         vocalVolume: Float,
         backingVolume: Float,
         backingStartFrame: Double,
@@ -275,9 +298,16 @@ object NativeAudioBridge : AudioEngineController {
         customNoteMask,
         retuneSpeedMs,
         humanize,
+        flexTune,
+        noteStabilizerMs,
+        vibratoDepthCents,
+        transposeSemitones,
         formantSemitones,
         harmonyMix,
         reverbMix,
+        subOctaveMix,
+        doublerMix,
+        delayMix,
         vocalVolume,
         backingVolume,
         backingStartFrame,
@@ -292,13 +322,15 @@ object NativeAudioBridge : AudioEngineController {
         rootKey: Int,
         scaleOrdinal: Int,
         customNoteMask: Int,
-        a4ReferenceHz: Float
+        a4ReferenceHz: Float,
+        transposeSemitones: Int
     ): IntArray = nativeExtractVocalMidiNotes(
         dryStemPath,
         rootKey,
         scaleOrdinal,
         customNoteMask,
-        a4ReferenceHz
+        a4ReferenceHz,
+        transposeSemitones
     )
 
     @Synchronized
