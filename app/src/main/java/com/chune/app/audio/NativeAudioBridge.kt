@@ -26,6 +26,8 @@ interface AudioEngineController {
     fun setHarmonyMix(harmony01: Float)
     fun setVocalVolume(gain01: Float)
     fun setInputTrimDb(trimDb: Float)
+    fun setA4ReferenceHz(a4Hz: Float)
+    fun setManualBpm(bpm: Float)
     fun startLatencyCalibration()
     fun setManualLatencyOverrideMs(latencyMs: Float)
     fun loadInstrumental(
@@ -94,6 +96,8 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetHarmonyMix(harmony01: Float)
     external fun nativeSetVocalVolume(gain01: Float)
     external fun nativeSetInputTrimDb(trimDb: Float)
+    external fun nativeSetA4ReferenceHz(a4Hz: Float)
+    external fun nativeSetManualBpm(bpm: Float)
     external fun nativeStartLatencyCalibration()
     external fun nativeSetManualLatencyOverrideMs(latencyMs: Float)
     external fun nativeLoadInstrumental(
@@ -157,6 +161,8 @@ object NativeAudioBridge : AudioEngineController {
     override fun setHarmonyMix(harmony01: Float) = nativeSetHarmonyMix(harmony01)
     override fun setVocalVolume(gain01: Float) = nativeSetVocalVolume(gain01)
     override fun setInputTrimDb(trimDb: Float) = nativeSetInputTrimDb(trimDb)
+    override fun setA4ReferenceHz(a4Hz: Float) = nativeSetA4ReferenceHz(a4Hz)
+    override fun setManualBpm(bpm: Float) = nativeSetManualBpm(bpm)
     override fun startLatencyCalibration() = nativeStartLatencyCalibration()
     override fun setManualLatencyOverrideMs(latencyMs: Float) = nativeSetManualLatencyOverrideMs(latencyMs)
 

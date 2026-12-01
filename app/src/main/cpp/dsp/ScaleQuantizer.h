@@ -66,6 +66,7 @@ public:
     void setA4ReferenceHz(float a4Hz) {
         a4Hz_ = clampf(a4Hz, 415.0f, 466.0f);
     }
+    float getA4ReferenceHz() const { return a4Hz_; }
 
     // Optional 12-bit absolute pitch-class mask override (bit 0=C .. bit 11=B).
     // Passing 0 restores automatic rootKey_ + scaleType_ diatonic quantization.
@@ -122,6 +123,7 @@ public:
     };
 
     void reset();
+    void setA4ReferenceHz(float a4Hz) { a4Hz_ = clampf(a4Hz, 415.0f, 466.0f); }
     void feedPitch(float frequencyHz, float pitchConfidence, float durationWeight = 1.0f);
 
     // Offline bulk analysis helper for decoded instrumental PCM mono/stereo buffers
@@ -143,6 +145,7 @@ private:
 
     std::array<float, 12> chromaHistogram_{};
     float totalWeight_ = 0.0f;
+    float a4Hz_ = 440.0f;
     DetectedKey currentKey_{0, ScaleType::NaturalMinor, 0.0f, false};
 };
 

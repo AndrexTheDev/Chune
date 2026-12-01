@@ -102,6 +102,9 @@ fun ChuneStudioScreen(
     onRequestMicPermission: () -> Unit,
     onSelectInputDevice: (Int) -> Unit,
     onInputTrimChange: (Float) -> Unit,
+    onA4ReferenceChange: (Float) -> Unit,
+    onManualBpmChange: (Float) -> Unit,
+    onTapTempo: () -> Unit,
     onStartLatencyCalibration: () -> Unit,
     onResetLatencyCalibration: () -> Unit,
     onSelectPreset: (VocalPresetUi) -> Unit,
@@ -115,6 +118,7 @@ fun ChuneStudioScreen(
     onRetuneSpeedChange: (Float) -> Unit,
     onReverbMixChange: (Float) -> Unit,
     onHarmonyMixChange: (Float) -> Unit,
+    onFormantSemitonesChange: (Float) -> Unit,
     onToggleDenoiser: () -> Unit,
     onToggleLyricsPad: () -> Unit,
     onLyricsTextChange: (String) -> Unit,
@@ -384,7 +388,11 @@ fun ChuneStudioScreen(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = String.format(Locale.US, "%.0fms", state.telemetry.roundTripCompMs),
+                        text = if (kotlin.math.abs(state.a4ReferenceHz - 440f) >= 0.5f) {
+                            String.format(Locale.US, "%.0fms•%.0fHz", state.telemetry.roundTripCompMs, state.a4ReferenceHz)
+                        } else {
+                            String.format(Locale.US, "%.0fms", state.telemetry.roundTripCompMs)
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = ChuneTextPrimary
                     )
@@ -990,6 +998,44 @@ fun ChuneStudioScreen(
                             textAlign = TextAlign.End
                         )
                     }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "THROAT",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextSecondary,
+                            modifier = Modifier
+                                .width(62.dp)
+                                .clickable {
+                                    onFormantSemitonesChange(state.selectedPreset.defaultFormantSemitones)
+                                }
+                        )
+                        Slider(
+                            value = state.formantSemitones,
+                            onValueChange = onFormantSemitonesChange,
+                            valueRange = -4.0f..4.0f,
+                            modifier = Modifier.weight(1f).height(26.dp),
+                            colors = SliderDefaults.colors(
+                                thumbColor = ChuneCyberYellow,
+                                activeTrackColor = ChuneNeonGreen,
+                                inactiveTrackColor = ChuneElevatedCard
+                            )
+                        )
+                        Text(
+                            text = if (kotlin.math.abs(state.formantSemitones) < 0.05f) {
+                                "0.0st"
+                            } else {
+                                String.format(Locale.US, "%+.1fst", state.formantSemitones)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneCyberYellow,
+                            modifier = Modifier.width(46.dp),
+                            textAlign = TextAlign.End
+                        )
+                    }
                 }
             }
 
@@ -1234,6 +1280,101 @@ fun ChuneStudioScreen(
                                 colors = SliderDefaults.colors(
                                     thumbColor = ChuneNeonGreen,
                                     activeTrackColor = ChuneNeonGreen,
+                                    inactiveTrackColor = ChuneElevatedCard
+                                )
+                            )
+                        }
+
+                        // v2.5: Concert Pitch Reference (A4 = 432 / 440 / 444 Hz)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "CONCERT PITCH (A4)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ChuneTextSecondary
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "%.0f Hz", state.a4ReferenceHz),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ChuneCyberYellow
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(432f, 440f, 444f).forEach { hz ->
+                                    val selected = kotlin.math.abs(state.a4ReferenceHz - hz) < 0.6f
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (selected) ChuneYellowGlow else ChuneElevatedCard)
+                                            .border(
+                                                1.dp,
+                                                if (selected) ChuneCyberYellow else ChuneCardBorder,
+                                                RoundedCornerShape(8.dp)
+                                            )
+                                            .clickable { onA4ReferenceChange(hz) }
+                                            .padding(vertical = 7.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "${hz.toInt()} Hz",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) ChuneCyberYellow else ChuneTextPrimary,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // v2.5: Tempo Sync & Tap BPM (Echo & 4-Beat Studio Count-In)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "STUDIO TEMPO (ECHO & 4B)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ChuneTextSecondary
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "${state.telemetry.detectedBpm.toInt()} BPM",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = ChuneNeonGreen
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(ChuneGreenGlow)
+                                            .border(1.dp, ChuneNeonGreen, RoundedCornerShape(8.dp))
+                                            .clickable { onTapTempo() }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "TAP BPM",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = ChuneNeonGreen,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                            Slider(
+                                value = state.telemetry.detectedBpm.coerceIn(65f, 190f),
+                                onValueChange = onManualBpmChange,
+                                valueRange = 65f..190f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = ChuneNeonGreen,
+                                    activeTrackColor = ChuneCyberYellow,
                                     inactiveTrackColor = ChuneElevatedCard
                                 )
                             )

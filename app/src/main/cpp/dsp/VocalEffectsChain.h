@@ -43,7 +43,8 @@ public:
                              int32_t rootKey = 0,
                              ScaleType scale = ScaleType::NaturalMinor,
                              bool voiced = false,
-                             uint16_t customNoteMask = 0U);
+                             uint16_t customNoteMask = 0U,
+                             float a4ReferenceHz = 440.0f);
 
     // Helper to compute exact diatonic scale interval (+2 scale degrees = 3rd, -2 degrees = 4th below),
     // strictly honoring any non-zero 12-bit customNoteMask so bypassed notes are never harmonized!

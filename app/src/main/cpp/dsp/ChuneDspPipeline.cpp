@@ -142,6 +142,12 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
         micConditioner_.setInputGainDb(inputTrimDb_.load(std::memory_order_relaxed));
     }
 
+    if (a4Dirty_.exchange(false, std::memory_order_acq_rel)) {
+        const float a4 = a4ReferenceHz_.load(std::memory_order_relaxed);
+        scaleQuantizer_.setA4ReferenceHz(a4);
+        autoKeyDetector_.setA4ReferenceHz(a4);
+    }
+
     if (presetDirty_.exchange(false, std::memory_order_acq_rel)) {
         const auto presetId = static_cast<PresetId>(activePresetId_.load(std::memory_order_acquire));
         const auto preset = getBuiltInPreset(presetId);
@@ -323,7 +329,8 @@ void ChuneDspPipeline::processFullDuplex(
             scaleQuantizer_.getRootKey(),
             scaleQuantizer_.getScaleType(),
             lastEst.voiced && !bypass,
-            scaleQuantizer_.getCustomNoteMask());
+            scaleQuantizer_.getCustomNoteMask(),
+            scaleQuantizer_.getA4ReferenceHz());
 
         // 5. Render Accompaniment (Overdub + Instrumental Beat), Live Zero-Delay Monitor Mix,
         //    BPM Count-In Click, and Latency-Compensated Beat-Synced Stereo Recording Mix!
@@ -499,6 +506,7 @@ AutoKeyDetector::DetectedKey ChuneDspPipeline::loadInstrumentalTrack(
     bpmDirty_.store(true, std::memory_order_release);
 
     AutoKeyDetector offlineAnalyzer;
+    offlineAnalyzer.setA4ReferenceHz(a4ReferenceHz_.load(std::memory_order_relaxed));
     const auto key = offlineAnalyzer.analyzeBufferOffline(
         interleavedPcm, numFrames, channels, static_cast<float>(trackSampleRate));
 
@@ -670,17 +678,21 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
 
     // Instantiate isolated offline studio DSP instances (never disturbs live real-time engine!)
     const float fs = static_cast<float>(sr);
+    BarkSpectralDenoiser offlineDenoiser;
     YinPitchDetector offlineDetector;
     ScaleQuantizer offlineQuantizer;
     PitchCorrectorPsola offlinePsola;
     VocalEffectsChain offlineFx;
 
+    offlineDenoiser.prepare(fs);
+    offlineDenoiser.setEnabled(params.enableDenoiser);
     offlineDetector.prepare(fs, 65.0f, 1000.0f);
     offlineQuantizer.prepare(fs / 64.0f);
     offlinePsola.prepare(fs);
     offlineFx.prepare(fs);
 
     const VocalPreset preset = getBuiltInPreset(params.presetId);
+    offlineQuantizer.setA4ReferenceHz(params.a4ReferenceHz);
     offlineQuantizer.setRootKey(params.rootKey);
     offlineQuantizer.setScaleType(params.scaleType);
     offlineQuantizer.setCustomNoteMask(static_cast<uint16_t>(params.customNoteMask & 0x0FFFU));
@@ -720,8 +732,12 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     std::vector<float> rightChunk(kChunk, 0.0f);
 
     int32_t offset = 0;
+    bool prevOfflineVoiced = false;
     while (offset < totalFrames) {
         const int32_t n = std::min(kChunk, totalFrames - offset);
+        if (params.enableDenoiser) {
+            offlineDenoiser.process(monoDry.data() + offset, n, prevOfflineVoiced);
+        }
         int32_t sub = 0;
         PitchEstimate est{};
         QuantizedPitchResult quant{};
@@ -737,6 +753,7 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
             offlinePsola.processBlock(inPtr, outPtr, subLen, quant.pitchRatio, period, est.voiced);
             sub += subLen;
         }
+        prevOfflineVoiced = est.voiced;
 
         offlineFx.processMonoToStereo(
             tunedChunk.data(),
@@ -747,7 +764,8 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
             params.rootKey,
             params.scaleType,
             est.voiced,
-            static_cast<uint16_t>(params.customNoteMask & 0x0FFFU));
+            static_cast<uint16_t>(params.customNoteMask & 0x0FFFU),
+            params.a4ReferenceHz);
 
         for (int32_t i = 0; i < n; ++i) {
             leftChunk[i] *= params.vocalVolume;

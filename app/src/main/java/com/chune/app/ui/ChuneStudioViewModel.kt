@@ -47,6 +47,8 @@ data class StudioUiState(
     val retuneSpeedMs: Float = BuiltInPresets.all[1].defaultRetuneMs,
     val reverbMix: Float = BuiltInPresets.all[1].defaultReverbMix,
     val harmonyMix: Float = BuiltInPresets.all[1].defaultHarmonyMix,
+    val formantSemitones: Float = BuiltInPresets.all[1].defaultFormantSemitones,
+    val a4ReferenceHz: Float = 440.0f,
     val denoiserEnabled: Boolean = true,
     val bypassAutoTune: Boolean = false,
     val liveMonitorEnabled: Boolean = true,
@@ -85,6 +87,8 @@ class ChuneStudioViewModel(
     val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
 
     private var telemetryJob: Job? = null
+    private var bannerClearJob: Job? = null
+    private val tapTempoEpochsMs = ArrayDeque<Long>(6)
     private var currentRecordingFile: File? = null
     private var calibratedLatencyMap: MutableMap<String, Float> = mutableMapOf()
     private var wasCalibratingInTelemetry: Boolean = false
@@ -94,6 +98,9 @@ class ChuneStudioViewModel(
         engine.init()
         routingMonitor.start()
         refreshSavedTakes()
+        viewModelScope.launch(Dispatchers.IO) {
+            takeRepository.pruneTempCacheDirs()
+        }
 
         // Restore persisted user studio settings on startup
         viewModelScope.launch {
@@ -107,6 +114,8 @@ class ChuneStudioViewModel(
                 engine.setRetuneSpeedMs(saved.retuneSpeedMs)
                 engine.setReverbMix(saved.reverbMix)
                 engine.setHarmonyMix(saved.harmonyMix)
+                engine.setFormantSemitones(saved.formantSemitones)
+                engine.setA4ReferenceHz(saved.a4ReferenceHz)
                 engine.setDenoiserEnabled(saved.denoiserEnabled)
                 engine.setAutoKeyEnabled(saved.autoKeyEnabled)
                 if (!saved.autoKeyEnabled) {
@@ -124,6 +133,8 @@ class ChuneStudioViewModel(
                         retuneSpeedMs = saved.retuneSpeedMs,
                         reverbMix = saved.reverbMix,
                         harmonyMix = saved.harmonyMix,
+                        formantSemitones = saved.formantSemitones,
+                        a4ReferenceHz = saved.a4ReferenceHz,
                         denoiserEnabled = saved.denoiserEnabled,
                         lyricsText = saved.lyricsText,
                         customPresets = saved.customPresets
@@ -298,6 +309,63 @@ class ChuneStudioViewModel(
         _uiState.update { it.copy(inputTrimDb = clamped) }
     }
 
+    fun setA4ReferenceHz(a4Hz: Float) {
+        val clamped = a4Hz.coerceIn(415f, 466f)
+        engine.setA4ReferenceHz(clamped)
+        _uiState.update {
+            it.copy(
+                a4ReferenceHz = clamped,
+                statusBannerMessage = String.format(
+                    java.util.Locale.US,
+                    "Concert pitch reference set to A4 = %.0f Hz",
+                    clamped
+                )
+            )
+        }
+        viewModelScope.launch {
+            preferencesStore.saveA4ReferenceHz(clamped)
+        }
+        clearBannerAfterDelay()
+    }
+
+    fun setManualBpm(bpm: Float) {
+        val clamped = bpm.coerceIn(65f, 190f)
+        engine.setManualBpm(clamped)
+    }
+
+    fun registerTapTempo() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (tapTempoEpochsMs.isNotEmpty() && (now - tapTempoEpochsMs.last()) > 2200L) {
+            tapTempoEpochsMs.clear()
+        }
+        if (tapTempoEpochsMs.size >= 6) {
+            tapTempoEpochsMs.removeFirst()
+        }
+        tapTempoEpochsMs.addLast(now)
+        if (tapTempoEpochsMs.size >= 2) {
+            val spanMs = (tapTempoEpochsMs.last() - tapTempoEpochsMs.first()).toFloat()
+            val intervals = (tapTempoEpochsMs.size - 1).toFloat()
+            val avgPeriodMs = (spanMs / intervals).coerceIn(315f, 925f)
+            val bpm = (60000f / avgPeriodMs).coerceIn(65f, 190f)
+            engine.setManualBpm(bpm)
+            _uiState.update {
+                it.copy(
+                    statusBannerMessage = String.format(
+                        java.util.Locale.US,
+                        "Tap Tempo locked: %.0f BPM (Echo & Count-In synced)",
+                        bpm
+                    )
+                )
+            }
+            clearBannerAfterDelay()
+        } else {
+            _uiState.update {
+                it.copy(statusBannerMessage = "Tap again on beat to lock BPM...")
+            }
+            clearBannerAfterDelay()
+        }
+    }
+
     fun saveCurrentAsCustomPreset(customName: String) {
         val clean = customName.trim().take(22)
         if (clean.isEmpty()) return
@@ -308,7 +376,8 @@ class ChuneStudioViewModel(
             basePresetOrdinal = s.selectedPreset.nativeOrdinal,
             retuneSpeedMs = s.retuneSpeedMs,
             reverbMix = s.reverbMix,
-            harmonyMix = s.harmonyMix
+            harmonyMix = s.harmonyMix,
+            formantSemitones = s.formantSemitones
         )
         val updated = (s.customPresets + newPreset).takeLast(12)
         _uiState.update {
@@ -330,6 +399,7 @@ class ChuneStudioViewModel(
         engine.setRetuneSpeedMs(custom.retuneSpeedMs)
         engine.setReverbMix(custom.reverbMix)
         engine.setHarmonyMix(custom.harmonyMix)
+        engine.setFormantSemitones(custom.formantSemitones)
         engine.setBypassAutoTune(false)
         _uiState.update {
             it.copy(
@@ -338,6 +408,7 @@ class ChuneStudioViewModel(
                 retuneSpeedMs = custom.retuneSpeedMs,
                 reverbMix = custom.reverbMix,
                 harmonyMix = custom.harmonyMix,
+                formantSemitones = custom.formantSemitones,
                 bypassAutoTune = false
             )
         }
@@ -346,7 +417,8 @@ class ChuneStudioViewModel(
                 base.nativeOrdinal,
                 custom.retuneSpeedMs,
                 custom.reverbMix,
-                custom.harmonyMix
+                custom.harmonyMix,
+                custom.formantSemitones
             )
         }
     }
@@ -378,6 +450,7 @@ class ChuneStudioViewModel(
                 retuneSpeedMs = preset.defaultRetuneMs,
                 reverbMix = preset.defaultReverbMix,
                 harmonyMix = preset.defaultHarmonyMix,
+                formantSemitones = preset.defaultFormantSemitones,
                 bypassAutoTune = false
             )
         }
@@ -386,7 +459,8 @@ class ChuneStudioViewModel(
                 preset.nativeOrdinal,
                 preset.defaultRetuneMs,
                 preset.defaultReverbMix,
-                preset.defaultHarmonyMix
+                preset.defaultHarmonyMix,
+                preset.defaultFormantSemitones
             )
         }
     }
@@ -474,10 +548,22 @@ class ChuneStudioViewModel(
         persistMacros()
     }
 
+    fun setFormantSemitones(semitones: Float) {
+        val clamped = semitones.coerceIn(-4.0f, 4.0f)
+        engine.setFormantSemitones(clamped)
+        _uiState.update { it.copy(formantSemitones = clamped) }
+        persistMacros()
+    }
+
     private fun persistMacros() {
         val s = _uiState.value
         viewModelScope.launch {
-            preferencesStore.saveMacroOverrides(s.retuneSpeedMs, s.reverbMix, s.harmonyMix)
+            preferencesStore.saveMacroOverrides(
+                s.retuneSpeedMs,
+                s.reverbMix,
+                s.harmonyMix,
+                s.formantSemitones
+            )
         }
     }
 
@@ -654,7 +740,7 @@ class ChuneStudioViewModel(
                         customNoteMask = take.customNoteMask,
                         retuneSpeedMs = if (take.retuneSpeedMs >= 0f) take.retuneSpeedMs else basePreset.defaultRetuneMs,
                         humanize = -1f,
-                        formantSemitones = -99f,
+                        formantSemitones = take.formantSemitones,
                         harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else basePreset.defaultHarmonyMix,
                         reverbMix = if (take.reverbMix >= 0f) take.reverbMix else basePreset.defaultReverbMix,
                         vocalVolume = 1.0f,
@@ -746,7 +832,8 @@ class ChuneStudioViewModel(
                 customPresetLabel = activeCustom?.name,
                 retuneSpeedMs = s.retuneSpeedMs,
                 reverbMix = s.reverbMix,
-                harmonyMix = s.harmonyMix
+                harmonyMix = s.harmonyMix,
+                formantSemitones = s.formantSemitones
             )
             currentRecordingFile = null
         }
@@ -783,7 +870,7 @@ class ChuneStudioViewModel(
                     customNoteMask = take.customNoteMask,
                     retuneSpeedMs = newPreset.defaultRetuneMs,
                     humanize = -1f,
-                    formantSemitones = -99f,
+                    formantSemitones = newPreset.defaultFormantSemitones,
                     harmonyMix = newPreset.defaultHarmonyMix,
                     reverbMix = newPreset.defaultReverbMix,
                     vocalVolume = s.vocalVolume,
@@ -804,7 +891,8 @@ class ChuneStudioViewModel(
                     customPresetLabel = null,
                     retuneSpeedMs = newPreset.defaultRetuneMs,
                     reverbMix = newPreset.defaultReverbMix,
-                    harmonyMix = newPreset.defaultHarmonyMix
+                    harmonyMix = newPreset.defaultHarmonyMix,
+                    formantSemitones = newPreset.defaultFormantSemitones
                 )
                 refreshSavedTakes()
                 _uiState.update {
@@ -848,7 +936,7 @@ class ChuneStudioViewModel(
                     customNoteMask = take.customNoteMask,
                     retuneSpeedMs = custom.retuneSpeedMs,
                     humanize = -1f,
-                    formantSemitones = -99f,
+                    formantSemitones = custom.formantSemitones,
                     harmonyMix = custom.harmonyMix,
                     reverbMix = custom.reverbMix,
                     vocalVolume = s.vocalVolume,
@@ -869,7 +957,8 @@ class ChuneStudioViewModel(
                     customPresetLabel = custom.name,
                     retuneSpeedMs = custom.retuneSpeedMs,
                     reverbMix = custom.reverbMix,
-                    harmonyMix = custom.harmonyMix
+                    harmonyMix = custom.harmonyMix,
+                    formantSemitones = custom.formantSemitones
                 )
                 refreshSavedTakes()
                 _uiState.update {
@@ -918,7 +1007,7 @@ class ChuneStudioViewModel(
                             customNoteMask = take.customNoteMask,
                             retuneSpeedMs = if (take.retuneSpeedMs >= 0f) take.retuneSpeedMs else preset.defaultRetuneMs,
                             humanize = -1f,
-                            formantSemitones = -99f,
+                            formantSemitones = take.formantSemitones,
                             harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else preset.defaultHarmonyMix,
                             reverbMix = if (take.reverbMix >= 0f) take.reverbMix else preset.defaultReverbMix,
                             vocalVolume = 1.0f,
@@ -959,7 +1048,7 @@ class ChuneStudioViewModel(
                             customNoteMask = take.customNoteMask,
                             retuneSpeedMs = if (take.retuneSpeedMs >= 0f) take.retuneSpeedMs else preset.defaultRetuneMs,
                             humanize = -1f,
-                            formantSemitones = -99f,
+                            formantSemitones = take.formantSemitones,
                             harmonyMix = if (take.harmonyMix >= 0f) take.harmonyMix else preset.defaultHarmonyMix,
                             reverbMix = if (take.reverbMix >= 0f) take.reverbMix else preset.defaultReverbMix,
                             vocalVolume = 1.0f,
@@ -1060,11 +1149,15 @@ class ChuneStudioViewModel(
     }
 
     fun renameSavedTake(take: RecordedTake, newTitle: String) {
-        val ok = takeRepository.renameTake(take, newTitle)
+        val newTakeId = takeRepository.renameTake(take, newTitle)
         refreshSavedTakes()
-        _uiState.update {
-            it.copy(
-                statusBannerMessage = if (ok) {
+        _uiState.update { prev ->
+            val wasActiveOverdub = (prev.activeOverdubTakeId == take.id) && (newTakeId != null)
+            val updatedOverdubTitle = newTakeId?.removeSuffix(".wav")?.replace('_', ' ')
+            prev.copy(
+                activeOverdubTakeId = if (wasActiveOverdub) newTakeId else prev.activeOverdubTakeId,
+                activeOverdubTitle = if (wasActiveOverdub) updatedOverdubTitle else prev.activeOverdubTitle,
+                statusBannerMessage = if (newTakeId != null) {
                     "Renamed take to '${newTitle.trim()}'"
                 } else {
                     "Could not rename take (invalid or duplicate name)"
@@ -1088,7 +1181,8 @@ class ChuneStudioViewModel(
     }
 
     private fun clearBannerAfterDelay() {
-        viewModelScope.launch {
+        bannerClearJob?.cancel()
+        bannerClearJob = viewModelScope.launch {
             delay(3800L)
             _uiState.update { it.copy(statusBannerMessage = null) }
         }
@@ -1125,8 +1219,9 @@ class ChuneStudioViewModel(
                     wasCalibratingInTelemetry = true
                 }
 
+                val a4Ref = _uiState.value.a4ReferenceHz.coerceIn(415f, 466f)
                 val midiPoint = if (snap.isVoiced && snap.detectedHz > 45f) {
-                    (69f + 12f * (kotlin.math.ln(snap.detectedHz / 440f) / kotlin.math.ln(2f)))
+                    (69f + 12f * (kotlin.math.ln(snap.detectedHz / a4Ref) / kotlin.math.ln(2f)))
                 } else {
                     0f
                 }

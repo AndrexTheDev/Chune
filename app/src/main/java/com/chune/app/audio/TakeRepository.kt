@@ -42,7 +42,8 @@ class TakeRepository(private val context: Context) {
         customPresetLabel: String? = null,
         retuneSpeedMs: Float = -1f,
         reverbMix: Float = -1f,
-        harmonyMix: Float = -1f
+        harmonyMix: Float = -1f,
+        formantSemitones: Float = -99f
     ) {
         runCatching {
             val metaFile = File(masterWavFile.parentFile, "${masterWavFile.nameWithoutExtension}.meta.json")
@@ -58,6 +59,7 @@ class TakeRepository(private val context: Context) {
                 if (retuneSpeedMs >= 0f) put("retuneSpeedMs", retuneSpeedMs.toDouble())
                 if (reverbMix >= 0f) put("reverbMix", reverbMix.toDouble())
                 if (harmonyMix >= 0f) put("harmonyMix", harmonyMix.toDouble())
+                if (formantSemitones > -50f) put("formantSemitones", formantSemitones.toDouble())
             }
             metaFile.writeText(json.toString())
         }
@@ -85,6 +87,7 @@ class TakeRepository(private val context: Context) {
                 var retuneMs = -1f
                 var revMix = -1f
                 var harmMix = -1f
+                var formantSt = -99f
                 if (metaFile.exists()) {
                     runCatching {
                         val j = JSONObject(metaFile.readText())
@@ -97,6 +100,7 @@ class TakeRepository(private val context: Context) {
                         retuneMs = j.optDouble("retuneSpeedMs", -1.0).toFloat()
                         revMix = j.optDouble("reverbMix", -1.0).toFloat()
                         harmMix = j.optDouble("harmonyMix", -1.0).toFloat()
+                        formantSt = j.optDouble("formantSemitones", -99.0).toFloat()
                     }
                 }
 
@@ -115,6 +119,7 @@ class TakeRepository(private val context: Context) {
                     retuneSpeedMs = retuneMs,
                     reverbMix = revMix,
                     harmonyMix = harmMix,
+                    formantSemitones = formantSt,
                     rootKeyPitchClass = rootKeyPc,
                     scaleOrdinal = scaleOrd,
                     customNoteMask = noteMask,
@@ -125,35 +130,49 @@ class TakeRepository(private val context: Context) {
             }
     }
 
-    fun renameTake(take: RecordedTake, newTitleRaw: String): Boolean {
+    fun renameTake(take: RecordedTake, newTitleRaw: String): String? {
         val cleanBase = newTitleRaw
             .trim()
             .replace(Regex("[^a-zA-Z0-9 _-]"), "")
             .trim()
             .replace(Regex("\\s+"), "_")
             .take(36)
-        if (cleanBase.isEmpty()) return false
+        if (cleanBase.isEmpty()) return null
 
         if (currentlyPlayingId == take.id) {
             stopPreview()
         }
         val oldMaster = File(take.filePath)
-        val parent = oldMaster.parentFile ?: return false
+        val parent = oldMaster.parentFile ?: return null
         val newMaster = File(parent, "$cleanBase.wav")
-        if (newMaster.absolutePath == oldMaster.absolutePath) return true
-        if (newMaster.exists()) return false
+        if (newMaster.absolutePath == oldMaster.absolutePath) return newMaster.name
+        if (newMaster.exists()) return null
 
         val oldDry = File(parent, "${oldMaster.nameWithoutExtension}.dry.wav")
         val oldMeta = File(parent, "${oldMaster.nameWithoutExtension}.meta.json")
 
-        if (!oldMaster.renameTo(newMaster)) return false
+        if (!oldMaster.renameTo(newMaster)) return null
         if (oldDry.exists()) {
             runCatching { oldDry.renameTo(File(parent, "$cleanBase.dry.wav")) }
         }
         if (oldMeta.exists()) {
             runCatching { oldMeta.renameTo(File(parent, "$cleanBase.meta.json")) }
         }
-        return true
+        return newMaster.name
+    }
+
+    fun pruneTempCacheDirs() {
+        runCatching {
+            val cutoffMs = System.currentTimeMillis() - 6L * 3600_000L
+            listOf("exports", "overdubs").forEach { dirName ->
+                val dir = File(context.cacheDir, dirName)
+                dir.listFiles()?.forEach { f ->
+                    if (f.isFile && f.lastModified() < cutoffMs) {
+                        runCatching { f.delete() }
+                    }
+                }
+            }
+        }
     }
 
     fun deleteTake(take: RecordedTake) {

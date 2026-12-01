@@ -161,11 +161,12 @@ void VocalEffectsChain::processMonoToStereo(
     int32_t rootKey,
     ScaleType scale,
     bool voiced,
-    uint16_t customNoteMask) {
+    uint16_t customNoteMask,
+    float a4ReferenceHz) {
 
     if (!monoIn || !outLeft || !outRight || numFrames <= 0) return;
 
-    const float periodSamples = sampleRate_ / std::max(midiToHz(targetMidi), 65.0f);
+    const float periodSamples = sampleRate_ / std::max(midiToHz(targetMidi, a4ReferenceHz), 65.0f);
     const bool useHarmony = (harmonyMix_ > 0.008f) && (numFrames <= static_cast<int32_t>(harmHighScratch_.size()));
     if (useHarmony) {
         const float ratioUp3rd = computeDiatonicIntervalRatio(targetMidi, +2, rootKey, scale, customNoteMask);

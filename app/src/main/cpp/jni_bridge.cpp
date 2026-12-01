@@ -190,6 +190,22 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetInputTrimDb(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetA4ReferenceHz(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat a4Hz) {
+    getOrCreateEngine()->dsp().setA4ReferenceHz(a4Hz);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetManualBpm(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat bpm) {
+    getOrCreateEngine()->dsp().setManualBpm(bpm);
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeStartLatencyCalibration(
     JNIEnv* /*env*/,
     jobject /*thiz*/) {
@@ -374,6 +390,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     params.reverbMix = reverbMix;
     params.vocalVolume = vocalVolume;
     params.backingVolume = backingVolume;
+    params.a4ReferenceHz = engine->dsp().getA4ReferenceHz();
     params.bpm = engine->dsp().getDetectedBpm();
     params.latencyCompensationMs = engine->dsp().getRoundTripLatencyMs();
     params.backingStartFrame = backingStartFrame;

@@ -51,6 +51,7 @@ struct NonDestructiveRemixParams {
     int32_t rootKey = 0;
     ScaleType scaleType = ScaleType::NaturalMinor;
     uint16_t customNoteMask = 0U;    // v2.3: 12-bit scale bypass bitmask (bit c = 1 bypasses pitch class c)
+    float a4ReferenceHz = 440.0f;    // v2.5: Concert pitch reference (e.g. 432 / 440 / 444 Hz)
     float retuneSpeedMs = -1.0f;     // < 0 uses preset default
     float humanize = -1.0f;          // < 0 uses preset default
     float formantSemitones = -99.0f; // < -50 uses preset default
@@ -61,6 +62,7 @@ struct NonDestructiveRemixParams {
     float bpm = 120.0f;
     float latencyCompensationMs = 0.0f;
     double backingStartFrame = 0.0;
+    bool enableDenoiser = false;     // v2.5: optional offline 24-Bark spectral denoiser pass
     bool includeBackingTrack = true;
     int16_t outputBitsPerSample = 16; // 16 or 24-bit PCM WAV
 };
@@ -145,6 +147,17 @@ public:
     void setInputTrimDb(float trimDb) {
         inputTrimDb_.store(clampf(trimDb, -12.0f, 18.0f), std::memory_order_relaxed);
         inputTrimDirty_.store(true, std::memory_order_release);
+    }
+
+    void setA4ReferenceHz(float a4Hz) {
+        a4ReferenceHz_.store(clampf(a4Hz, 415.0f, 466.0f), std::memory_order_relaxed);
+        a4Dirty_.store(true, std::memory_order_release);
+    }
+    float getA4ReferenceHz() const { return a4ReferenceHz_.load(std::memory_order_relaxed); }
+
+    void setManualBpm(float bpm) {
+        detectedBpm_.store(clampf(bpm, 65.0f, 190.0f), std::memory_order_relaxed);
+        bpmDirty_.store(true, std::memory_order_release);
     }
 
     // Instrumental Backing Track API
@@ -267,6 +280,8 @@ private:
     std::atomic<float> manualLatencyOverrideMs_{-1.0f};
     std::atomic<float> inputTrimDb_{0.0f};
     std::atomic<bool> inputTrimDirty_{false};
+    std::atomic<float> a4ReferenceHz_{440.0f};
+    std::atomic<bool> a4Dirty_{false};
     std::atomic<double> lastRecordingBackingStartFrame_{0.0};
     std::atomic<double> overdubBackingStartFrame_{0.0};
     std::atomic<int32_t> overdubSampleRate_{48000};
