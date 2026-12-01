@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.chune.app.model.BuiltInPresets
 import com.chune.app.model.CustomUserPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -24,6 +25,8 @@ data class PersistedStudioSettings(
     val retuneSpeedMs: Float = 16f,
     val reverbMix: Float = 0.20f,
     val harmonyMix: Float = 0.0f,
+    val formantSemitones: Float = 0.0f,
+    val a4ReferenceHz: Float = 440.0f,
     val denoiserEnabled: Boolean = true,
     val lyricsText: String = "",
     val customPresets: List<CustomUserPreset> = emptyList(),
@@ -45,6 +48,8 @@ class StudioPreferencesStore(private val context: Context) {
         val RETUNE_MS = floatPreferencesKey("retune_speed_ms")
         val REVERB_MIX = floatPreferencesKey("reverb_mix")
         val HARMONY_MIX = floatPreferencesKey("harmony_mix")
+        val FORMANT_ST = floatPreferencesKey("formant_semitones")
+        val A4_REF_HZ = floatPreferencesKey("a4_reference_hz")
         val DENOISER_ENABLED = booleanPreferencesKey("denoiser_enabled")
         val LYRICS_TEXT = stringPreferencesKey("lyrics_pad_text")
         val CUSTOM_PRESETS_DATA = stringPreferencesKey("custom_presets_v21")
@@ -52,14 +57,18 @@ class StudioPreferencesStore(private val context: Context) {
     }
 
     val settingsFlow: Flow<PersistedStudioSettings> = context.chuneDataStore.data.map { prefs ->
+        val presetOrd = prefs[Keys.PRESET_ORDINAL] ?: 1
+        val defaultFormant = BuiltInPresets.fromOrdinal(presetOrd).defaultFormantSemitones
         PersistedStudioSettings(
-            presetOrdinal = prefs[Keys.PRESET_ORDINAL] ?: 1,
+            presetOrdinal = presetOrd,
             autoKeyEnabled = prefs[Keys.AUTO_KEY] ?: true,
             rootKeyPitchClass = prefs[Keys.ROOT_KEY] ?: 0,
             scaleOrdinal = prefs[Keys.SCALE_ORDINAL] ?: 2,
             retuneSpeedMs = prefs[Keys.RETUNE_MS] ?: 16f,
             reverbMix = prefs[Keys.REVERB_MIX] ?: 0.20f,
             harmonyMix = prefs[Keys.HARMONY_MIX] ?: 0.0f,
+            formantSemitones = prefs[Keys.FORMANT_ST] ?: defaultFormant,
+            a4ReferenceHz = (prefs[Keys.A4_REF_HZ] ?: 440.0f).coerceIn(415f, 466f),
             denoiserEnabled = prefs[Keys.DENOISER_ENABLED] ?: true,
             lyricsText = prefs[Keys.LYRICS_TEXT] ?: "",
             customPresets = parseCustomPresets(prefs[Keys.CUSTOM_PRESETS_DATA].orEmpty()),
@@ -71,13 +80,15 @@ class StudioPreferencesStore(private val context: Context) {
         presetOrdinal: Int,
         retuneMs: Float,
         reverbMix: Float,
-        harmonyMix: Float
+        harmonyMix: Float,
+        formantSemitones: Float = BuiltInPresets.fromOrdinal(presetOrdinal).defaultFormantSemitones
     ) {
         context.chuneDataStore.edit { p ->
             p[Keys.PRESET_ORDINAL] = presetOrdinal
             p[Keys.RETUNE_MS] = retuneMs
             p[Keys.REVERB_MIX] = reverbMix
             p[Keys.HARMONY_MIX] = harmonyMix
+            p[Keys.FORMANT_ST] = formantSemitones
         }
     }
 
@@ -89,11 +100,23 @@ class StudioPreferencesStore(private val context: Context) {
         }
     }
 
-    suspend fun saveMacroOverrides(retuneMs: Float, reverbMix: Float, harmonyMix: Float) {
+    suspend fun saveMacroOverrides(
+        retuneMs: Float,
+        reverbMix: Float,
+        harmonyMix: Float,
+        formantSemitones: Float
+    ) {
         context.chuneDataStore.edit { p ->
             p[Keys.RETUNE_MS] = retuneMs
             p[Keys.REVERB_MIX] = reverbMix
             p[Keys.HARMONY_MIX] = harmonyMix
+            p[Keys.FORMANT_ST] = formantSemitones
+        }
+    }
+
+    suspend fun saveA4ReferenceHz(a4Hz: Float) {
+        context.chuneDataStore.edit { p ->
+            p[Keys.A4_REF_HZ] = a4Hz.coerceIn(415f, 466f)
         }
     }
 
@@ -129,13 +152,14 @@ class StudioPreferencesStore(private val context: Context) {
                 val safeName = cp.name.replace('\t', ' ').replace('\n', ' ')
                 String.format(
                     Locale.US,
-                    "%s\t%s\t%d\t%.3f\t%.4f\t%.4f",
+                    "%s\t%s\t%d\t%.3f\t%.4f\t%.4f\t%.3f",
                     cp.id,
                     safeName,
                     cp.basePresetOrdinal,
                     cp.retuneSpeedMs,
                     cp.reverbMix,
-                    cp.harmonyMix
+                    cp.harmonyMix,
+                    cp.formantSemitones
                 )
             }
 
@@ -147,13 +171,20 @@ class StudioPreferencesStore(private val context: Context) {
                     val parts = line.split('\t')
                     if (parts.size < 6) return@mapNotNull null
                     runCatching {
+                        val baseOrd = parts[2].toInt()
+                        val formantSt = if (parts.size >= 7) {
+                            parts[6].toFloat()
+                        } else {
+                            BuiltInPresets.fromOrdinal(baseOrd).defaultFormantSemitones
+                        }
                         CustomUserPreset(
                             id = parts[0],
                             name = parts[1],
-                            basePresetOrdinal = parts[2].toInt(),
+                            basePresetOrdinal = baseOrd,
                             retuneSpeedMs = parts[3].toFloat(),
                             reverbMix = parts[4].toFloat(),
-                            harmonyMix = parts[5].toFloat()
+                            harmonyMix = parts[5].toFloat(),
+                            formantSemitones = formantSt
                         )
                     }.getOrNull()
                 }

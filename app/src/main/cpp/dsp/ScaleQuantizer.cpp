@@ -233,7 +233,7 @@ void AutoKeyDetector::feedPitch(float frequencyHz, float pitchConfidence, float 
     if (frequencyHz < 55.0f || frequencyHz > 1200.0f || pitchConfidence < 0.65f) {
         return;
     }
-    const float midi = hzToMidi(frequencyHz);
+    const float midi = hzToMidi(frequencyHz, a4Hz_);
     const int32_t nearestMidi = static_cast<int32_t>(std::round(midi));
     const int32_t pc = ((nearestMidi % 12) + 12) % 12;
 
@@ -338,7 +338,7 @@ AutoKeyDetector::DetectedKey AutoKeyDetector::analyzeBufferOffline(
     std::array<NoteCoeff, 48> notes{};
     for (int32_t idx = 0; idx < 48; ++idx) {
         const int32_t midi = 36 + idx; // C2 (65.4 Hz) to B5 (987.8 Hz)
-        const float freq = midiToHz(static_cast<float>(midi));
+        const float freq = midiToHz(static_cast<float>(midi), a4Hz_);
         const float w = kTwoPi * freq / sampleRate;
         notes[idx].pitchClass = midi % 12;
         notes[idx].coeff = 2.0f * std::cos(w);

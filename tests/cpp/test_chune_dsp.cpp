@@ -862,11 +862,93 @@ void testCustomMaskHarmonyIntervalsAndMidSongOverdubSync() {
     std::remove(ovdPath.c_str());
 }
 
+void testConcertPitch432HzAndManualBpmAndOfflineDenoiser() {
+    std::cout << "[RUN ] testConcertPitch432HzAndManualBpmAndOfflineDenoiser..." << std::endl;
+
+    // 1. Concert Pitch Reference (A4 = 432 Hz):
+    // Singing exact 432.0 Hz with A4=432 Hz must lock onto MIDI 69 (A4) with ~0 cents error & pitchRatio = 1.0!
+    // Under standard 440 Hz, 432 Hz is -31.77 cents flat and would pull pitch up by ~1.0185x.
+    ScaleQuantizer q432;
+    q432.prepare(750.0f);
+    q432.setA4ReferenceHz(432.0f);
+    q432.setRootKey(9); // A
+    q432.setScaleType(ScaleType::NaturalMinor);
+    q432.setRetuneSpeedMs(0.0f);
+    q432.setHumanize(0.0f);
+    const auto r432 = q432.update(432.0f, true, 0.98f);
+    EXPECT_NEAR(r432.targetMidi, 69.0f, 0.01f, "A4=432 Hz must map 432.0 Hz input to MIDI 69 (A4)");
+    EXPECT_NEAR(r432.centsError, 0.0f, 0.05f, "A4=432 Hz must report 0.0 cents error for exact 432.0 Hz vocal");
+    EXPECT_NEAR(r432.pitchRatio, 1.0f, 0.001f, "A4=432 Hz must produce unity 1.0x pitch ratio at 432.0 Hz");
+
+    // 2. AutoKeyDetector with A4 = 432 Hz: feed A minor triad tuned to 432 Hz (A3=216 Hz, C4=256.87 Hz, E4=323.63 Hz)
+    AutoKeyDetector keyDet432;
+    keyDet432.reset();
+    keyDet432.setA4ReferenceHz(432.0f);
+    for (int i = 0; i < 20; ++i) {
+        keyDet432.feedPitch(216.0f, 0.95f, 1.5f);  // A3 @ 432
+        keyDet432.feedPitch(256.87f, 0.95f, 1.0f); // C4 @ 432
+        keyDet432.feedPitch(323.63f, 0.95f, 1.2f); // E4 @ 432
+    }
+    const auto det432 = keyDet432.getDetectedKey();
+    EXPECT_TRUE(det432.locked && det432.rootKey == 9 && det432.scale == ScaleType::NaturalMinor,
+                "AutoKeyDetector at A4=432 Hz must accurately lock A Natural Minor");
+
+    // 3. Pipeline manual BPM override (e.g. Tap Tempo = 150 BPM -> 1 beat = 0.40s = 19200 frames @ 48 kHz)
+    ChuneDspPipeline pipeline;
+    pipeline.prepare(48000.0f, 256);
+    pipeline.setManualBpm(150.0f);
+    EXPECT_NEAR(pipeline.getDetectedBpm(), 150.0f, 0.01f, "setManualBpm(150) must update pipeline BPM");
+
+    // 4. Offline NonDestructiveRemixParams with A4=432 Hz, formantSemitones=-2.5f, and enableDenoiser=true
+    const std::string dryPath = "/tmp/chune_v25_dry_432.wav";
+    const std::string outPath = "/tmp/chune_v25_out_432.wav";
+    {
+        constexpr int32_t kFrames = 24000; // 0.5s @ 48 kHz
+        std::vector<float> drySig(kFrames, 0.0f);
+        for (int32_t i = 0; i < kFrames; ++i) {
+            const float t = static_cast<float>(i) / 48000.0f;
+            // Sawtooth-like voiced harmonic signal at 216 Hz (A3 in 432 Hz tuning)
+            drySig[i] = 0.35f * std::sin(kTwoPi * 216.0f * t)
+                      + 0.18f * std::sin(kTwoPi * 432.0f * t)
+                      + 0.09f * std::sin(kTwoPi * 648.0f * t);
+        }
+        EXPECT_TRUE(WavRecorder::writeOfflineWav(dryPath, drySig.data(), kFrames, 48000, 1, 16),
+                    "Write synthetic 432 Hz dry stem WAV");
+    }
+
+    NonDestructiveRemixParams remix{};
+    remix.presetId = PresetId::TrapHardTune;
+    remix.rootKey = 9; // A
+    remix.scaleType = ScaleType::NaturalMinor;
+    remix.a4ReferenceHz = 432.0f;
+    remix.formantSemitones = -2.5f;
+    remix.enableDenoiser = true;
+    remix.includeBackingTrack = false;
+    remix.outputBitsPerSample = 24;
+
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(dryPath, outPath, remix),
+                "Offline 24-bit render with A4=432Hz + Formant=-2.5st + BarkDenoiser must succeed");
+
+    std::vector<float> renderedPcm;
+    int32_t rSr = 0, rCh = 0;
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(outPath, renderedPcm, rSr, rCh),
+                "Read back 24-bit 432Hz rendered WAV");
+    float maxAbs = 0.0f;
+    for (float s : renderedPcm) {
+        maxAbs = std::max(maxAbs, std::fabs(s));
+    }
+    EXPECT_TRUE(rSr == 48000 && rCh == 2 && maxAbs > 0.10f && maxAbs <= 1.0f,
+                "Rendered 24-bit stereo WAV must have clean non-silent vocal energy without clipping");
+
+    std::remove(dryPath.c_str());
+    std::remove(outPath.c_str());
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v2.4 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v2.5 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -884,6 +966,7 @@ int main() {
     testCustomNoteMaskAndSustainedVibrato();
     testWavFloatJunkChunksAndSampleAccurateDryStem();
     testCustomMaskHarmonyIntervalsAndMidSongOverdubSync();
+    testConcertPitch432HzAndManualBpmAndOfflineDenoiser();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

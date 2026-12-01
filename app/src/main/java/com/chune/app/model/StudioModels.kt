@@ -52,6 +52,7 @@ data class VocalPresetUi(
     val defaultRetuneMs: Float,
     val defaultReverbMix: Float,
     val defaultHarmonyMix: Float = 0.0f,
+    val defaultFormantSemitones: Float = 0.0f,
     val isHardSnap: Boolean
 )
 
@@ -85,6 +86,7 @@ object BuiltInPresets {
             defaultRetuneMs = 28f,
             defaultReverbMix = 0.26f,
             defaultHarmonyMix = 0f,
+            defaultFormantSemitones = -0.3f,
             isHardSnap = false
         ),
         VocalPresetUi(
@@ -105,6 +107,7 @@ object BuiltInPresets {
             defaultRetuneMs = 4f,
             defaultReverbMix = 0.28f,
             defaultHarmonyMix = 0.14f,
+            defaultFormantSemitones = 0.3f,
             isHardSnap = true
         ),
         VocalPresetUi(
@@ -115,6 +118,7 @@ object BuiltInPresets {
             defaultRetuneMs = 2f,
             defaultReverbMix = 0.25f,
             defaultHarmonyMix = 0f,
+            defaultFormantSemitones = -2.6f,
             isHardSnap = true
         ),
         VocalPresetUi(
@@ -145,6 +149,7 @@ object BuiltInPresets {
             defaultRetuneMs = 0f,
             defaultReverbMix = 0.24f,
             defaultHarmonyMix = 0.18f,
+            defaultFormantSemitones = 1.8f,
             isHardSnap = true
         ),
         VocalPresetUi(
@@ -218,7 +223,8 @@ data class CustomUserPreset(
     val basePresetOrdinal: Int,
     val retuneSpeedMs: Float,
     val reverbMix: Float,
-    val harmonyMix: Float
+    val harmonyMix: Float,
+    val formantSemitones: Float = BuiltInPresets.fromOrdinal(basePresetOrdinal).defaultFormantSemitones
 )
 
 data class RecordedTake(
@@ -232,6 +238,7 @@ data class RecordedTake(
     val retuneSpeedMs: Float = -1f,
     val reverbMix: Float = -1f,
     val harmonyMix: Float = -1f,
+    val formantSemitones: Float = -99f,
     val rootKeyPitchClass: Int = 0,
     val scaleOrdinal: Int = 2,
     val customNoteMask: Int = 0,

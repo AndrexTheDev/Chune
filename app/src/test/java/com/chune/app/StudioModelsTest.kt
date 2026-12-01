@@ -178,9 +178,34 @@ class StudioModelsTest {
             customPresetLabel = "My Cyber Hook",
             retuneSpeedMs = 3.5f,
             reverbMix = 0.24f,
-            harmonyMix = 0.30f
+            harmonyMix = 0.30f,
+            formantSemitones = -2.2f
         )
         assertEquals("My Cyber Hook", customRetuned.effectivePresetLabel)
         assertEquals(3.5f, customRetuned.retuneSpeedMs, 0.001f)
+        assertEquals(-2.2f, customRetuned.formantSemitones, 0.001f)
+    }
+
+    @Test
+    fun `custom user presets persist throat formant semitones and migrate 6-field v2_4 entries`() {
+        val v25Preset = CustomUserPreset(
+            id = "usr_v25",
+            name = "Deep Drill Throat",
+            basePresetOrdinal = 8, // Dark Octave (-2.6f default)
+            retuneSpeedMs = 1.5f,
+            reverbMix = 0.22f,
+            harmonyMix = 0.12f,
+            formantSemitones = -3.4f
+        )
+        val encoded = StudioPreferencesStore.encodeCustomPresets(listOf(v25Preset))
+        val decoded = StudioPreferencesStore.parseCustomPresets(encoded)
+        assertEquals(1, decoded.size)
+        assertEquals(-3.4f, decoded[0].formantSemitones, 0.01f)
+
+        // Legacy 6-column v2.1..v2.4 line without formant column must hydrate preset default (Hyperpop = +1.8f)
+        val legacyLine = "usr_legacy\tHyper Lead\t4\t0.000\t0.2400\t0.1800"
+        val migrated = StudioPreferencesStore.parseCustomPresets(legacyLine)
+        assertEquals(1, migrated.size)
+        assertEquals(1.8f, migrated[0].formantSemitones, 0.01f)
     }
 }
