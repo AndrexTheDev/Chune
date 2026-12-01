@@ -118,6 +118,7 @@ class ChuneStudioViewModel(
                 engine.setReverbMix(saved.reverbMix)
                 engine.setHarmonyMix(saved.harmonyMix)
                 engine.setFormantSemitones(saved.formantSemitones)
+                engine.setInputTrimDb(saved.inputTrimDb)
                 engine.setA4ReferenceHz(saved.a4ReferenceHz)
                 engine.setDenoiserEnabled(saved.denoiserEnabled)
                 engine.setAutoKeyEnabled(saved.autoKeyEnabled)
@@ -141,6 +142,7 @@ class ChuneStudioViewModel(
                         reverbMix = saved.reverbMix,
                         harmonyMix = saved.harmonyMix,
                         formantSemitones = saved.formantSemitones,
+                        inputTrimDb = saved.inputTrimDb,
                         a4ReferenceHz = saved.a4ReferenceHz,
                         denoiserEnabled = saved.denoiserEnabled,
                         lyricsText = saved.lyricsText,
@@ -314,6 +316,9 @@ class ChuneStudioViewModel(
         val clamped = trimDb.coerceIn(-12f, 18f)
         engine.setInputTrimDb(clamped)
         _uiState.update { it.copy(inputTrimDb = clamped) }
+        viewModelScope.launch {
+            preferencesStore.saveInputTrimDb(clamped)
+        }
     }
 
     fun setA4ReferenceHz(a4Hz: Float) {
@@ -1080,6 +1085,93 @@ class ChuneStudioViewModel(
                     it.copy(
                         processingTakeId = null,
                         statusBannerMessage = "Re-rendered with custom preset '${custom.name}'!"
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        processingTakeId = null,
+                        statusBannerMessage = "Re-tune failed for ${take.title}"
+                    )
+                }
+            }
+            clearBannerAfterDelay()
+        }
+    }
+
+    /**
+     * Live Studio Chain Post-Take Re-Tuning (v2.8):
+     * Applies the exact currently dialed live studio preset + macro sliders (`retuneSpeedMs`,
+     * `reverbMix`, `harmonyMix`, `formantSemitones`) to a recorded take's dry stem in one tap!
+     */
+    fun retuneTakeWithLiveStudioChain(
+        take: RecordedTake,
+        useStudioKey: Boolean = false
+    ) {
+        val dryPath = take.dryStemPath ?: return
+        takeRepository.stopPreview()
+        viewModelScope.launch {
+            val s = _uiState.value
+            val targetRoot = if (useStudioKey) {
+                if (s.autoKeyEnabled) s.telemetry.activeKey.pitchClass else s.selectedKey.pitchClass
+            } else {
+                take.rootKeyPitchClass
+            }
+            val targetScale = if (useStudioKey) {
+                if (s.autoKeyEnabled) s.telemetry.activeScale.nativeOrdinal else s.selectedScale.nativeOrdinal
+            } else {
+                take.scaleOrdinal
+            }
+            val targetMask = if (useStudioKey) s.customNoteMask else take.customNoteMask
+            val activeCustom = s.customPresets.firstOrNull { it.id == s.activeCustomPresetId }
+            val chainLabel = activeCustom?.name ?: "${s.selectedPreset.title} (Live)"
+
+            _uiState.update {
+                it.copy(
+                    processingTakeId = take.id,
+                    playingTakeId = null,
+                    statusBannerMessage = "Re-tuning '${take.title}' with live studio chain ($chainLabel)..."
+                )
+            }
+            val ok = withContext(Dispatchers.Default) {
+                engine.renderNonDestructiveTake(
+                    dryStemPath = dryPath,
+                    outputWavPath = take.filePath,
+                    presetOrdinal = s.selectedPreset.nativeOrdinal,
+                    rootKey = targetRoot,
+                    scaleOrdinal = targetScale,
+                    customNoteMask = targetMask,
+                    retuneSpeedMs = s.retuneSpeedMs,
+                    humanize = -1f,
+                    formantSemitones = s.formantSemitones,
+                    harmonyMix = s.harmonyMix,
+                    reverbMix = s.reverbMix,
+                    vocalVolume = s.vocalVolume,
+                    backingVolume = s.instrumentalVolume,
+                    backingStartFrame = take.backingStartFrame,
+                    includeBackingTrack = (s.instrumentalTrack != null),
+                    bitsPerSample = 16
+                )
+            }
+            if (ok) {
+                takeRepository.writeTakeMetadata(
+                    masterWavFile = File(take.filePath),
+                    presetOrdinal = s.selectedPreset.nativeOrdinal,
+                    backingStartFrame = take.backingStartFrame,
+                    rootKeyPitchClass = targetRoot,
+                    scaleOrdinal = targetScale,
+                    customNoteMask = targetMask,
+                    customPresetLabel = activeCustom?.name,
+                    retuneSpeedMs = s.retuneSpeedMs,
+                    reverbMix = s.reverbMix,
+                    harmonyMix = s.harmonyMix,
+                    formantSemitones = s.formantSemitones
+                )
+                refreshSavedTakes()
+                _uiState.update {
+                    it.copy(
+                        processingTakeId = null,
+                        statusBannerMessage = "Re-rendered '${take.title}' with live studio sliders!"
                     )
                 }
             } else {

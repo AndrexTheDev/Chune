@@ -27,6 +27,7 @@ data class PersistedStudioSettings(
     val reverbMix: Float = 0.20f,
     val harmonyMix: Float = 0.0f,
     val formantSemitones: Float = 0.0f,
+    val inputTrimDb: Float = 0.0f,
     val a4ReferenceHz: Float = 440.0f,
     val denoiserEnabled: Boolean = true,
     val lyricsText: String = "",
@@ -51,6 +52,7 @@ class StudioPreferencesStore(private val context: Context) {
         val REVERB_MIX = floatPreferencesKey("reverb_mix")
         val HARMONY_MIX = floatPreferencesKey("harmony_mix")
         val FORMANT_ST = floatPreferencesKey("formant_semitones")
+        val INPUT_TRIM_DB = floatPreferencesKey("input_trim_db_v28")
         val A4_REF_HZ = floatPreferencesKey("a4_reference_hz")
         val DENOISER_ENABLED = booleanPreferencesKey("denoiser_enabled")
         val LYRICS_TEXT = stringPreferencesKey("lyrics_pad_text")
@@ -71,6 +73,7 @@ class StudioPreferencesStore(private val context: Context) {
             reverbMix = prefs[Keys.REVERB_MIX] ?: 0.20f,
             harmonyMix = prefs[Keys.HARMONY_MIX] ?: 0.0f,
             formantSemitones = prefs[Keys.FORMANT_ST] ?: defaultFormant,
+            inputTrimDb = (prefs[Keys.INPUT_TRIM_DB] ?: 0.0f).coerceIn(-12f, 18f),
             a4ReferenceHz = (prefs[Keys.A4_REF_HZ] ?: 440.0f).coerceIn(415f, 466f),
             denoiserEnabled = prefs[Keys.DENOISER_ENABLED] ?: true,
             lyricsText = prefs[Keys.LYRICS_TEXT] ?: "",
@@ -120,6 +123,12 @@ class StudioPreferencesStore(private val context: Context) {
             p[Keys.REVERB_MIX] = reverbMix
             p[Keys.HARMONY_MIX] = harmonyMix
             p[Keys.FORMANT_ST] = formantSemitones
+        }
+    }
+
+    suspend fun saveInputTrimDb(trimDb: Float) {
+        context.chuneDataStore.edit { p ->
+            p[Keys.INPUT_TRIM_DB] = trimDb.coerceIn(-12f, 18f)
         }
     }
 

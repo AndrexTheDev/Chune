@@ -83,6 +83,7 @@ fun TakesBottomSheet(
     processingTakeId: String?,
     onDismiss: () -> Unit,
     onTogglePlay: (RecordedTake) -> Unit,
+    onRetuneWithLiveChain: (RecordedTake, Boolean) -> Unit,
     onRetuneWithPreset: (RecordedTake, VocalPresetUi, Boolean) -> Unit,
     onRetuneWithCustomPreset: (RecordedTake, CustomUserPreset, Boolean) -> Unit,
     onToggleOverdubLayer: (RecordedTake) -> Unit,
@@ -364,6 +365,29 @@ fun TakesBottomSheet(
                                         }
                                     }
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        item(key = "live_studio_chain") {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(ChuneYellowGlow)
+                                                    .border(
+                                                        1.dp,
+                                                        ChuneCyberYellow,
+                                                        RoundedCornerShape(10.dp)
+                                                    )
+                                                    .clickable(enabled = !isProcessing) {
+                                                        onRetuneWithLiveChain(take, retuneUseStudioKey)
+                                                    }
+                                                    .padding(horizontal = 11.dp, vertical = 7.dp)
+                                            ) {
+                                                Text(
+                                                    text = "⚡ LIVE STUDIO SLIDERS",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = ChuneCyberYellow
+                                                )
+                                            }
+                                        }
                                         items(customPresets, key = { it.id }) { custom ->
                                             val curCustom = take.customPresetLabel == custom.name
                                             Box(

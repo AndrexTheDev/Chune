@@ -5,7 +5,6 @@ import android.content.Intent
 import android.media.MediaPlayer
 import androidx.core.content.FileProvider
 import com.chune.app.model.RecordedTake
-import org.json.JSONObject
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -47,21 +46,22 @@ class TakeRepository(private val context: Context) {
     ) {
         runCatching {
             val metaFile = File(masterWavFile.parentFile, "${masterWavFile.nameWithoutExtension}.meta.json")
-            val json = JSONObject().apply {
-                put("presetOrdinal", presetOrdinal)
-                put("backingStartFrame", backingStartFrame)
-                put("rootKeyPitchClass", ((rootKeyPitchClass % 12) + 12) % 12)
-                put("scaleOrdinal", scaleOrdinal)
-                put("customNoteMask", customNoteMask and 0x0FFF)
-                if (!customPresetLabel.isNullOrBlank()) {
-                    put("customPresetLabel", customPresetLabel)
-                }
-                if (retuneSpeedMs >= 0f) put("retuneSpeedMs", retuneSpeedMs.toDouble())
-                if (reverbMix >= 0f) put("reverbMix", reverbMix.toDouble())
-                if (harmonyMix >= 0f) put("harmonyMix", harmonyMix.toDouble())
-                if (formantSemitones > -50f) put("formantSemitones", formantSemitones.toDouble())
-            }
-            metaFile.writeText(json.toString())
+            metaFile.writeText(
+                TakeMetadataCodec.encodeJson(
+                    TakeMetadataSnapshot(
+                        presetOrdinal = presetOrdinal,
+                        backingStartFrame = backingStartFrame,
+                        rootKeyPitchClass = ((rootKeyPitchClass % 12) + 12) % 12,
+                        scaleOrdinal = scaleOrdinal,
+                        customNoteMask = customNoteMask and 0x0FFF,
+                        customPresetLabel = customPresetLabel?.takeIf { it.isNotBlank() },
+                        retuneSpeedMs = retuneSpeedMs,
+                        reverbMix = reverbMix,
+                        harmonyMix = harmonyMix,
+                        formantSemitones = formantSemitones
+                    )
+                )
+            )
         }
     }
 
@@ -78,31 +78,11 @@ class TakeRepository(private val context: Context) {
             .map { file ->
                 val dryCandidate = File(file.parentFile, "${file.nameWithoutExtension}.dry.wav")
                 val metaFile = File(file.parentFile, "${file.nameWithoutExtension}.meta.json")
-                var presetOrd = 1
-                var startFrame = 0.0
-                var rootKeyPc = 0
-                var scaleOrd = 2
-                var noteMask = 0
-                var customLabel: String? = null
-                var retuneMs = -1f
-                var revMix = -1f
-                var harmMix = -1f
-                var formantSt = -99f
-                if (metaFile.exists()) {
-                    runCatching {
-                        val j = JSONObject(metaFile.readText())
-                        presetOrd = j.optInt("presetOrdinal", 1)
-                        startFrame = j.optDouble("backingStartFrame", 0.0)
-                        rootKeyPc = j.optInt("rootKeyPitchClass", 0)
-                        scaleOrd = j.optInt("scaleOrdinal", 2)
-                        noteMask = j.optInt("customNoteMask", 0) and 0x0FFF
-                        customLabel = j.optString("customPresetLabel", "").takeIf { it.isNotBlank() }
-                        retuneMs = j.optDouble("retuneSpeedMs", -1.0).toFloat()
-                        revMix = j.optDouble("reverbMix", -1.0).toFloat()
-                        harmMix = j.optDouble("harmonyMix", -1.0).toFloat()
-                        formantSt = j.optDouble("formantSemitones", -99.0).toFloat()
-                    }
-                }
+                val meta = if (metaFile.exists()) {
+                    runCatching { TakeMetadataCodec.decodeJson(metaFile.readText()) }.getOrNull()
+                } else {
+                    null
+                } ?: TakeMetadataSnapshot()
 
                 RecordedTake(
                     id = file.name,
@@ -113,16 +93,16 @@ class TakeRepository(private val context: Context) {
                     } else {
                         null
                     },
-                    backingStartFrame = startFrame,
-                    presetOrdinal = presetOrd,
-                    customPresetLabel = customLabel,
-                    retuneSpeedMs = retuneMs,
-                    reverbMix = revMix,
-                    harmonyMix = harmMix,
-                    formantSemitones = formantSt,
-                    rootKeyPitchClass = rootKeyPc,
-                    scaleOrdinal = scaleOrd,
-                    customNoteMask = noteMask,
+                    backingStartFrame = meta.backingStartFrame,
+                    presetOrdinal = meta.presetOrdinal,
+                    customPresetLabel = meta.customPresetLabel,
+                    retuneSpeedMs = meta.retuneSpeedMs,
+                    reverbMix = meta.reverbMix,
+                    harmonyMix = meta.harmonyMix,
+                    formantSemitones = meta.formantSemitones,
+                    rootKeyPitchClass = meta.rootKeyPitchClass,
+                    scaleOrdinal = meta.scaleOrdinal,
+                    customNoteMask = meta.customNoteMask,
                     durationSec = readWavDurationSeconds(file),
                     createdAtEpochMs = file.lastModified(),
                     sizeBytes = file.length()
@@ -300,3 +280,114 @@ class TakeRepository(private val context: Context) {
         }.getOrDefault(0f)
     }
 }
+
+data class TakeMetadataSnapshot(
+    val presetOrdinal: Int = 1,
+    val backingStartFrame: Double = 0.0,
+    val rootKeyPitchClass: Int = 0,
+    val scaleOrdinal: Int = 2,
+    val customNoteMask: Int = 0,
+    val customPresetLabel: String? = null,
+    val retuneSpeedMs: Float = -1f,
+    val reverbMix: Float = -1f,
+    val harmonyMix: Float = -1f,
+    val formantSemitones: Float = -99f
+)
+
+/**
+ * Pure-Kotlin JSON serializer/parser for `.meta.json` sidecar files (v2.8).
+ * Avoids `org.json.JSONObject` Android stub pitfalls in JVM unit tests while remaining
+ * 100% backward-compatible with `.meta.json` files written by Chune v2.0 – v2.7!
+ */
+object TakeMetadataCodec {
+
+    private val numberFieldRegex = Regex(""""([a-zA-Z0-9_]+)"\s*:\s*(-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)""")
+    private val stringFieldRegex = Regex(""""([a-zA-Z0-9_]+)"\s*:\s*"((?:\\.|[^"\\])*)"""")
+
+    fun encodeJson(meta: TakeMetadataSnapshot): String {
+        val entries = mutableListOf<String>()
+        entries.add(""""presetOrdinal":${meta.presetOrdinal}""")
+        entries.add(String.format(Locale.US, """"backingStartFrame":%.4f""", meta.backingStartFrame))
+        entries.add(""""rootKeyPitchClass":${((meta.rootKeyPitchClass % 12) + 12) % 12}""")
+        entries.add(""""scaleOrdinal":${meta.scaleOrdinal}""")
+        entries.add(""""customNoteMask":${meta.customNoteMask and 0x0FFF}""")
+        if (!meta.customPresetLabel.isNullOrBlank()) {
+            entries.add(""""customPresetLabel":"${escapeJsonString(meta.customPresetLabel)}"""")
+        }
+        if (meta.retuneSpeedMs >= 0f) {
+            entries.add(String.format(Locale.US, """"retuneSpeedMs":%.4f""", meta.retuneSpeedMs))
+        }
+        if (meta.reverbMix >= 0f) {
+            entries.add(String.format(Locale.US, """"reverbMix":%.4f""", meta.reverbMix))
+        }
+        if (meta.harmonyMix >= 0f) {
+            entries.add(String.format(Locale.US, """"harmonyMix":%.4f""", meta.harmonyMix))
+        }
+        if (meta.formantSemitones > -50f) {
+            entries.add(String.format(Locale.US, """"formantSemitones":%.4f""", meta.formantSemitones))
+        }
+        return "{${entries.joinToString(",")}}"
+    }
+
+    fun decodeJson(rawJson: String): TakeMetadataSnapshot {
+        if (rawJson.isBlank()) return TakeMetadataSnapshot()
+        val numbers = mutableMapOf<String, Double>()
+        numberFieldRegex.findAll(rawJson).forEach { match ->
+            val key = match.groupValues[1]
+            val value = match.groupValues[2].toDoubleOrNull()
+            if (value != null) numbers[key] = value
+        }
+        val strings = mutableMapOf<String, String>()
+        stringFieldRegex.findAll(rawJson).forEach { match ->
+            strings[match.groupValues[1]] = unescapeJsonString(match.groupValues[2])
+        }
+
+        return TakeMetadataSnapshot(
+            presetOrdinal = numbers["presetOrdinal"]?.toInt() ?: 1,
+            backingStartFrame = numbers["backingStartFrame"] ?: 0.0,
+            rootKeyPitchClass = ((numbers["rootKeyPitchClass"]?.toInt() ?: 0) % 12 + 12) % 12,
+            scaleOrdinal = numbers["scaleOrdinal"]?.toInt() ?: 2,
+            customNoteMask = (numbers["customNoteMask"]?.toInt() ?: 0) and 0x0FFF,
+            customPresetLabel = strings["customPresetLabel"]?.takeIf { it.isNotBlank() },
+            retuneSpeedMs = numbers["retuneSpeedMs"]?.toFloat() ?: -1f,
+            reverbMix = numbers["reverbMix"]?.toFloat() ?: -1f,
+            harmonyMix = numbers["harmonyMix"]?.toFloat() ?: -1f,
+            formantSemitones = numbers["formantSemitones"]?.toFloat() ?: -99f
+        )
+    }
+
+    private fun escapeJsonString(input: String): String = buildString(input.length + 4) {
+        for (ch in input) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+    }
+
+    private fun unescapeJsonString(input: String): String = buildString(input.length) {
+        var i = 0
+        while (i < input.length) {
+            val ch = input[i]
+            if (ch == '\\' && i + 1 < input.length) {
+                when (val next = input[i + 1]) {
+                    '\\' -> append('\\')
+                    '"' -> append('"')
+                    'n' -> append('\n')
+                    'r' -> append('\r')
+                    't' -> append('\t')
+                    else -> append(next)
+                }
+                i += 2
+            } else {
+                append(ch)
+                i++
+            }
+        }
+    }
+}
+

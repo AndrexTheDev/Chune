@@ -58,6 +58,13 @@ void ChuneDspPipeline::prepare(float sampleRate, int32_t maxBlockFrames) {
 
     presetDirty_.store(true, std::memory_order_release);
     micProfileDirty_.store(true, std::memory_order_release);
+    inputTrimDirty_.store(true, std::memory_order_release);
+    a4Dirty_.store(true, std::memory_order_release);
+    bpmDirty_.store(true, std::memory_order_release);
+    noteMaskDirty_.store(true, std::memory_order_release);
+    if (!autoKeyEnabled_.load(std::memory_order_acquire)) {
+        keyScaleDirty_.store(true, std::memory_order_release);
+    }
     applyPendingParameterUpdates();
 }
 
@@ -717,13 +724,19 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     if (params.reverbMix >= 0.0f) offlineFx.setReverbMixOverride(params.reverbMix);
     if (params.harmonyMix >= 0.0f) offlineFx.setHarmonyMixOverride(params.harmonyMix);
 
-    // Prepare optional backing track snapshot synchronized to start frame
+    // Prepare optional backing track snapshot synchronized to start frame (including loop & A-B section loop!)
     BackingTrackPlayer offlineBacking;
     if (params.includeBackingTrack) {
         auto snap = backingPlayer_.getTrackSnapshot();
         if (snap && snap->numFrames > 1) {
             offlineBacking.setEngineSampleRate(fs);
             offlineBacking.loadTrack(snap->interleavedStereo.data(), snap->numFrames, 2, snap->sampleRate);
+            offlineBacking.setLooping(backingPlayer_.isLooping());
+            if (backingPlayer_.hasLoopRegion()) {
+                offlineBacking.setLoopRegionNormalized(
+                    backingPlayer_.getLoopStartNormalized(),
+                    backingPlayer_.getLoopEndNormalized());
+            }
             offlineBacking.seekToFrame(static_cast<int64_t>(params.backingStartFrame));
             offlineBacking.setVolume(params.backingVolume);
             offlineBacking.setPlaying(true);
