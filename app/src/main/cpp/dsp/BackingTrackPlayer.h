@@ -36,6 +36,16 @@ public:
 
     void setLooping(bool looping) { isLooping_.store(looping, std::memory_order_relaxed); }
     bool isLooping() const { return isLooping_.load(std::memory_order_relaxed); }
+
+    // v2.7: A-B Section Loop region in normalized [0..1] song coordinates
+    void setLoopRegionNormalized(float start01, float end01);
+    void clearLoopRegion();
+    bool hasLoopRegion() const { return loopRegionActive_.load(std::memory_order_relaxed); }
+    float getLoopStartNormalized() const { return loopStartNorm_.load(std::memory_order_relaxed); }
+    float getLoopEndNormalized() const { return loopEndNorm_.load(std::memory_order_relaxed); }
+
+    // Supports signed frame seek (< 0 holds silent pre-roll frames until pos reaches 0.0!)
+    void seekToSignedFrame(int64_t signedFrameIndex);
     void seekToFrame(int64_t frameIndex);
     void seekNormalized(float position01);
 
@@ -49,8 +59,9 @@ public:
     float getPositionSeconds() const;
     float getDurationSeconds() const;
 
-    // Called on real-time audio callback thread: adds stereo instrumental into mixLeft/mixRight
-    void mixIntoStereo(float* addLeft, float* addRight, int32_t numFrames);
+    // Called on real-time audio callback thread: adds stereo instrumental into mixLeft/mixRight.
+    // Sets `*outDidWrapLoop = true` whenever an A-B or end-of-song loop wrap occurs in this block.
+    void mixIntoStereo(float* addLeft, float* addRight, int32_t numFrames, bool* outDidWrapLoop = nullptr);
 
     // v2.0 Non-destructive offline remix helper: returns current playhead and immutable track snapshot
     double getPlayheadFrames() const { return playheadFrames_.load(std::memory_order_acquire); }
@@ -63,6 +74,9 @@ private:
     // Simple spinlock-free atomic pointer exchange using std::atomic_load / std::atomic_store on shared_ptr
     std::atomic<bool> isPlaying_{false};
     std::atomic<bool> isLooping_{false};
+    std::atomic<bool> loopRegionActive_{false};
+    std::atomic<float> loopStartNorm_{0.0f};
+    std::atomic<float> loopEndNorm_{1.0f};
     std::atomic<float> volume_{0.72f};
     std::atomic<float> engineSampleRate_{48000.0f};
     std::atomic<double> playheadFrames_{0.0};

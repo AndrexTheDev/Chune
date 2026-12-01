@@ -275,6 +275,22 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetInstrumentalLooping(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetInstrumentalLoopRegion(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat start01,
+    jfloat end01) {
+    getOrCreateEngine()->dsp().setInstrumentalLoopRegionNormalized(start01, end01);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeClearInstrumentalLoopRegion(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/) {
+    getOrCreateEngine()->dsp().clearInstrumentalLoopRegion();
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSeekInstrumental(
     JNIEnv* /*env*/,
     jobject /*thiz*/,

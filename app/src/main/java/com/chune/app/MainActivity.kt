@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onToggleInstrumentalPlay = studioViewModel::toggleInstrumentalPlayback,
                     onToggleInstrumentalLoop = studioViewModel::toggleInstrumentalLooping,
+                    onCycleAbLoop = studioViewModel::cycleAbSectionLoop,
                     onSeekInstrumental = studioViewModel::seekInstrumental,
                     onInstrumentalVolumeChange = studioViewModel::setInstrumentalVolume,
                     onClearInstrumental = studioViewModel::removeInstrumental,

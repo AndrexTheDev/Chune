@@ -50,9 +50,11 @@ import com.chune.app.ui.theme.ChuneCarbonSurface
 import com.chune.app.ui.theme.ChuneCyberYellow
 import com.chune.app.ui.theme.ChuneElevatedCard
 import com.chune.app.ui.theme.ChuneNeonGreen
+import com.chune.app.ui.theme.ChuneGreenGlow
 import com.chune.app.ui.theme.ChuneTextMuted
 import com.chune.app.ui.theme.ChuneTextPrimary
 import com.chune.app.ui.theme.ChuneTextSecondary
+import com.chune.app.ui.theme.ChuneYellowGlow
 import java.util.Locale
 
 @Composable
@@ -61,12 +63,15 @@ fun BackingTrackDeck(
     isDecoding: Boolean,
     isPlaying: Boolean,
     isLooping: Boolean,
+    loopStart01: Float? = null,
+    loopEnd01: Float? = null,
     progress: Float,
     positionSec: Float,
     volume: Float,
     onPickInstrumental: () -> Unit,
     onTogglePlay: () -> Unit,
     onToggleLoop: () -> Unit,
+    onCycleAbLoop: () -> Unit = {},
     onSeek: (Float) -> Unit,
     onVolumeChange: (Float) -> Unit,
     onClearTrack: () -> Unit,
@@ -195,6 +200,43 @@ fun BackingTrackDeck(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            val abActive = loopStart01 != null && loopEnd01 != null
+                            val abWaitingB = loopStart01 != null && loopEnd01 == null
+                            Text(
+                                text = when {
+                                    abWaitingB -> "SET B"
+                                    abActive -> "A–B ON"
+                                    else -> "A–B"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    abWaitingB -> ChuneCyberYellow
+                                    abActive -> ChuneNeonGreen
+                                    else -> ChuneTextSecondary
+                                },
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        when {
+                                            abWaitingB -> ChuneYellowGlow
+                                            abActive -> ChuneGreenGlow
+                                            else -> ChuneElevatedCard
+                                        }
+                                    )
+                                    .border(
+                                        1.dp,
+                                        when {
+                                            abWaitingB -> ChuneCyberYellow
+                                            abActive -> ChuneNeonGreen
+                                            else -> ChuneCardBorder
+                                        },
+                                        RoundedCornerShape(6.dp)
+                                    )
+                                    .clickable { onCycleAbLoop() }
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
                             IconButton(
                                 onClick = onToggleLoop,
                                 modifier = Modifier.size(28.dp)
@@ -263,13 +305,38 @@ fun BackingTrackDeck(
                                 val barH = (peak * size.height * 0.92f).coerceAtLeast(4f)
                                 val x = index * slotW + (slotW - barW) * 0.5f
                                 val y = (size.height - barH) * 0.5f
+                                val inAbSection = loopStart01 != null && loopEnd01 != null &&
+                                    barFrac >= loopStart01 && barFrac <= loopEnd01
                                 val played = barFrac <= progress
 
                                 drawRoundRect(
-                                    color = if (played) ChuneCyberYellow else ChuneTextMuted.copy(alpha = 0.45f),
+                                    color = when {
+                                        inAbSection && played -> ChuneNeonGreen
+                                        inAbSection -> ChuneNeonGreen.copy(alpha = 0.45f)
+                                        played -> ChuneCyberYellow
+                                        else -> ChuneTextMuted.copy(alpha = 0.45f)
+                                    },
                                     topLeft = Offset(x, y),
                                     size = Size(barW, barH),
                                     cornerRadius = CornerRadius(3f, 3f)
+                                )
+                            }
+                            if (loopStart01 != null) {
+                                val ax = (loopStart01 * size.width).coerceIn(0f, size.width)
+                                drawLine(
+                                    color = ChuneNeonGreen,
+                                    start = Offset(ax, 0f),
+                                    end = Offset(ax, size.height),
+                                    strokeWidth = 2.dp.toPx()
+                                )
+                            }
+                            if (loopEnd01 != null) {
+                                val bx = (loopEnd01 * size.width).coerceIn(0f, size.width)
+                                drawLine(
+                                    color = ChuneCyberYellow,
+                                    start = Offset(bx, 0f),
+                                    end = Offset(bx, size.height),
+                                    strokeWidth = 2.dp.toPx()
                                 )
                             }
                         }

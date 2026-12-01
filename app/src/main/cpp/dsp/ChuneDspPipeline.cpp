@@ -344,7 +344,14 @@ void ChuneDspPipeline::processFullDuplex(
 
         if (countRem <= 0) {
             overdubPlayer_.mixIntoStereo(accompLeftScratch_.data(), accompRightScratch_.data(), chunkFrames);
-            backingPlayer_.mixIntoStereo(accompLeftScratch_.data(), accompRightScratch_.data(), chunkFrames);
+            bool didWrap = false;
+            backingPlayer_.mixIntoStereo(accompLeftScratch_.data(), accompRightScratch_.data(), chunkFrames, &didWrap);
+            if (didWrap && overdubPlayer_.hasTrack()) {
+                syncOverdubPlayheadToBacking();
+                if (backingPlayer_.isPlaying()) {
+                    overdubPlayer_.setPlaying(true);
+                }
+            }
         }
 
         const float effLatencyMs = clampf(getEffectiveRoundTripLatencyMs(), 0.0f, 350.0f);
@@ -525,18 +532,16 @@ void ChuneDspPipeline::clearInstrumentalTrack() {
 void ChuneDspPipeline::syncOverdubPlayheadToBacking() {
     if (!overdubPlayer_.hasTrack()) return;
     if (!backingPlayer_.hasTrack()) {
-        overdubPlayer_.seekToFrame(0);
+        overdubPlayer_.seekToSignedFrame(0);
         return;
     }
     const auto backSnap = backingPlayer_.getTrackSnapshot();
     const double backSr = (backSnap && backSnap->sampleRate > 0) ? static_cast<double>(backSnap->sampleRate) : 48000.0;
     const double ovdSr = static_cast<double>(std::max(8000, overdubSampleRate_.load(std::memory_order_relaxed)));
     const double relSec = (backingPlayer_.getPlayheadFrames() - overdubBackingStartFrame_.load(std::memory_order_relaxed)) / backSr;
-    if (relSec < 0.0) {
-        overdubPlayer_.seekToFrame(0);
-    } else {
-        overdubPlayer_.seekToFrame(static_cast<int64_t>(std::round(relSec * ovdSr)));
-    }
+    // Signed frame seek: when relSec < 0 (e.g. song starts at 0:00 while chorus overdub starts at 0:30),
+    // overdubPlayer_ holds negative pre-roll frames silently and enters sample-accurately at 0:30!
+    overdubPlayer_.seekToSignedFrame(static_cast<int64_t>(std::llround(relSec * ovdSr)));
 }
 
 void ChuneDspPipeline::setInstrumentalPlaying(bool playing) {
@@ -594,7 +599,7 @@ bool ChuneDspPipeline::startRecordingTake(
         }
         if (overdubPlayer_.hasTrack()) {
             overdubPlayer_.setPlaying(false);
-            overdubPlayer_.seekNormalized(0.0f);
+            syncOverdubPlayheadToBacking();
         }
         const float bpm = clampf(detectedBpm_.load(std::memory_order_relaxed), 65.0f, 190.0f);
         const int32_t fpb = std::max(4000, static_cast<int32_t>(std::round((60.0f / bpm) * sampleRate_)));
@@ -614,11 +619,11 @@ bool ChuneDspPipeline::startRecordingTake(
                 backingPlayer_.setPlaying(true);
             }
             if (overdubPlayer_.hasTrack()) {
-                overdubPlayer_.seekNormalized(0.0f);
+                syncOverdubPlayheadToBacking();
                 overdubPlayer_.setPlaying(true);
             }
         } else if (overdubPlayer_.hasTrack()) {
-            overdubPlayer_.seekNormalized(0.0f);
+            syncOverdubPlayheadToBacking();
             overdubPlayer_.setPlaying(true);
         }
         lastRecordingBackingStartFrame_.store(backingPlayer_.getPlayheadFrames(), std::memory_order_release);

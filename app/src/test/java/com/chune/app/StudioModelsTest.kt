@@ -228,4 +228,40 @@ class StudioModelsTest {
         )
         assertEquals(69.0f, liveSnap.targetMidi, 0.001f)
     }
+
+    @Test
+    fun `5x7 neon video HUD rasterizer writes crisp luma and chroma into NV12 frame`() {
+        val w = 320
+        val h = 160
+        val nv12 = ByteArray(w * h * 3 / 2)
+        java.util.Arrays.fill(nv12, 0, w * h, 12.toByte())
+        java.util.Arrays.fill(nv12, w * h, nv12.size, 128.toByte())
+
+        com.chune.app.audio.TakeExporter.drawCenteredTextOnNv12(
+            raw = nv12,
+            width = w,
+            height = h,
+            topY = 40,
+            scale = 2,
+            text = "CHUNE F# MIN",
+            luma = 176,
+            cb = 74,
+            cr = 44
+        )
+
+        var brightLumaPixels = 0
+        for (i in 0 until w * h) {
+            if ((nv12[i].toInt() and 0xFF) == 176) brightLumaPixels++
+        }
+        var neonChromaPairs = 0
+        var idx = w * h
+        while (idx + 1 < nv12.size) {
+            if ((nv12[idx].toInt() and 0xFF) == 74 && (nv12[idx + 1].toInt() and 0xFF) == 44) {
+                neonChromaPairs++
+            }
+            idx += 2
+        }
+        assertTrue("Expected non-empty HUD text pixels", brightLumaPixels > 120)
+        assertTrue("Expected Neon Green UV chroma pairs", neonChromaPairs > 30)
+    }
 }
