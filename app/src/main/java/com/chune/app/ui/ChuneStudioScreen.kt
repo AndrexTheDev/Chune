@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chune.app.model.BuiltInPresets
 import com.chune.app.model.CustomUserPreset
+import com.chune.app.model.DelaySubdivisionUi
 import com.chune.app.model.ExportFormat
 import com.chune.app.model.HarmonyVoicingUi
 import com.chune.app.model.MusicalKey
@@ -140,7 +141,11 @@ fun ChuneStudioScreen(
     onSubOctaveMixChange: (Float) -> Unit,
     onDoublerMixChange: (Float) -> Unit,
     onDelayMixChange: (Float) -> Unit,
+    onDelaySubdivisionChange: (DelaySubdivisionUi) -> Unit = {},
     onDeEsserStrengthChange: (Float) -> Unit,
+    onPlosiveShieldStrengthChange: (Float) -> Unit = {},
+    onBeatDuckingAmountChange: (Float) -> Unit = {},
+    onResetVocalCoachStats: () -> Unit = {},
     onNoiseGateThresholdChange: (Float) -> Unit,
     onVocalVolumeChange: (Float) -> Unit,
     onToggleDenoiser: () -> Unit,
@@ -646,6 +651,59 @@ fun ChuneStudioScreen(
                 isProMode = isProMode
             )
 
+            // v4.5 Pro Live Vocal Coach Intonation Accuracy & Sung Vocal Range Bar
+            if (isProMode && state.sessionVoicedFrames >= 8) {
+                val lowNote = if (state.sessionLowestMidi > 0) {
+                    "${MusicalKey.fromPitchClass(state.sessionLowestMidi).label}${(state.sessionLowestMidi / 12) - 1}"
+                } else "—"
+                val highNote = if (state.sessionHighestMidi > 0) {
+                    "${MusicalKey.fromPitchClass(state.sessionHighestMidi).label}${(state.sessionHighestMidi / 12) - 1}"
+                } else "—"
+                val accColor = when {
+                    state.sessionPitchAccuracyPct >= 75 -> ChuneNeonGreen
+                    state.sessionPitchAccuracyPct >= 48 -> ChuneCyberYellow
+                    else -> ChuneTextPrimary
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ChuneCarbonSurface)
+                        .border(1.dp, ChuneCardBorder, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "IN-KEY: ${state.sessionPitchAccuracyPct}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = accColor
+                        )
+                        Text(
+                            text = "RANGE: $lowNote – $highNote",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextSecondary
+                        )
+                    }
+                    Text(
+                        text = "RESET",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ChuneCyberYellow,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(ChuneElevatedCard)
+                            .clickable { onResetVocalCoachStats() }
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
             // =========================================================================
             // 5 & 6. VIEW-SPECIFIC WORKFLOW: NORMAL (Layperson) vs PRO (Studio Console)
             // =========================================================================
@@ -694,7 +752,9 @@ fun ChuneStudioScreen(
                     onSubOctaveMixChange = onSubOctaveMixChange,
                     onDoublerMixChange = onDoublerMixChange,
                     onDelayMixChange = onDelayMixChange,
+                    onDelaySubdivisionChange = onDelaySubdivisionChange,
                     onDeEsserStrengthChange = onDeEsserStrengthChange,
+                    onPlosiveShieldStrengthChange = onPlosiveShieldStrengthChange,
                     onNoiseGateThresholdChange = onNoiseGateThresholdChange,
                     onVocalVolumeChange = onVocalVolumeChange
                 )
@@ -714,6 +774,8 @@ fun ChuneStudioScreen(
                 positionSec = state.telemetry.backingPositionSec,
                 volume = state.instrumentalVolume,
                 pitchSemitones = state.instrumentalPitchSemitones,
+                beatDuckingAmount = state.beatDuckingAmount,
+                beatDuckingDb = state.telemetry.beatDuckingDb,
                 isProMode = isProMode,
                 onPickInstrumental = onPickInstrumental,
                 onTogglePlay = onToggleInstrumentalPlay,
@@ -722,6 +784,7 @@ fun ChuneStudioScreen(
                 onSeek = onSeekInstrumental,
                 onVolumeChange = onInstrumentalVolumeChange,
                 onPitchSemitonesChange = onInstrumentalPitchSemitonesChange,
+                onBeatDuckingAmountChange = onBeatDuckingAmountChange,
                 onClearTrack = onClearInstrumental
             )
 
@@ -1443,7 +1506,9 @@ private fun ProEngineerStudioSection(
     onSubOctaveMixChange: (Float) -> Unit,
     onDoublerMixChange: (Float) -> Unit,
     onDelayMixChange: (Float) -> Unit,
+    onDelaySubdivisionChange: (DelaySubdivisionUi) -> Unit,
     onDeEsserStrengthChange: (Float) -> Unit,
+    onPlosiveShieldStrengthChange: (Float) -> Unit,
     onNoiseGateThresholdChange: (Float) -> Unit,
     onVocalVolumeChange: (Float) -> Unit
 ) {
@@ -1994,6 +2059,44 @@ private fun ProEngineerStudioSection(
                         onResetClick = { onDelayMixChange(0.08f) },
                         onValueChange = onDelayMixChange
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "ECHO SYNC",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ChuneTextSecondary,
+                            modifier = Modifier.width(62.dp)
+                        )
+                        DelaySubdivisionUi.entries.forEach { subdiv ->
+                            val selectedSubdiv = subdiv == state.delaySubdivision
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (selectedSubdiv) ChuneElevatedCard else ChuneBlack)
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (selectedSubdiv) ChuneCyberYellow else ChuneCardBorder,
+                                        shape = RoundedCornerShape(7.dp)
+                                    )
+                                    .clickable { onDelaySubdivisionChange(subdiv) }
+                                    .padding(vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = subdiv.shortLabel,
+                                    fontSize = 8.5.sp,
+                                    fontWeight = if (selectedSubdiv) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selectedSubdiv) ChuneCyberYellow else ChuneTextSecondary
+                                )
+                            }
+                        }
+                    }
                     StudioLabeledSliderRow(
                         label = "VOCAL VOL",
                         value = state.vocalVolume,
@@ -2044,6 +2147,20 @@ private fun ProEngineerStudioSection(
                         accentColor = ChuneCyberYellow,
                         onResetClick = { onDeEsserStrengthChange(0.75f) },
                         onValueChange = onDeEsserStrengthChange
+                    )
+
+                    StudioLabeledSliderRow(
+                        label = "POP FILTER",
+                        value = state.plosiveShieldStrength,
+                        valueRange = 0f..1f,
+                        valueText = if (state.telemetry.plosiveReductionDb >= 0.4f) {
+                            String.format(Locale.US, "-%.1fdB", state.telemetry.plosiveReductionDb)
+                        } else {
+                            "${(state.plosiveShieldStrength * 100f).toInt()}%"
+                        },
+                        accentColor = ChuneCyberYellow,
+                        onResetClick = { onPlosiveShieldStrengthChange(0.85f) },
+                        onValueChange = onPlosiveShieldStrengthChange
                     )
 
                     StudioLabeledSliderRow(

@@ -6,14 +6,14 @@ Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and 
 
 ---
 
-## Key Features (Chune v4.4 — Self-Contained Toolchain, TSan Concurrency Hardening, Beat Key-Capo & Dual-View Studio)
+## Key Features (Chune v4.5 — Plosive Pop-Filter, Sidechain Beat Pocket, Delay Subdivisions & Live Vocal Coach)
 
 ### 0. Clean Dual-View Split: **`NORMAL`** (Layperson) vs. **`PRO`** (Vocal Producer & Audio Engineer)
 - **`NORMAL` View (Default — Zero-Jargon 1-Tap Flow):** Built specifically for singers, creators, and laypeople who want studio-grade vocals in 3 seconds without confusing audio engineering numbers (`ms`, `Hz`, `dB`, `cents`). Features a simplified **"IN TUNE • LOCKED"** Pitch Ring, automatic **Smart Auto-Key**, plain-language **10-Style Carousel**, **3 coordinated perceptual macro sliders** (`TUNE EFFECT`: *Natural → Modern → Robotic*; `ECHO & SPACE`: lush Reverb + ducked Echo; `VOICE LEVEL`: `0..150%`), and streamlined 1-tap Video/Audio sharing.
-- **`PRO` View (Full Studio Console, Offline Render Parity & DAW Export):** Instant 1-tap toggle in the top header (`NORMAL | PRO`, persisted via `DataStore` alongside all 12 Pro console parameters, Custom User Presets, and per-take `.meta.json` sidecars!) unlocking **12-Note Custom Scale Surgery** across **12 Genre Scales** (*including Dorian, Mixolydian, Melodic Minor, and Hijaz / Phrygian Dominant*), **1-Tap Root Reference Tone Pad (`TONE C4..B4`)**, **Live BPM Metronome Click (`CLICK`, Headphone Monitor Only)**, **Beat Key-Capo Sync (`-6..+6 st` synced with Auto-Tune Root Key)**, **1-Tap Take Chain Recall (`LOAD CHAIN`)**, **3-Trace Transposed Pitch Contour Ribbon** (*Quantized Staircase + Smoothed Output Trajectory + Transposed Sung Pitch*), **Hardware Input/Trim/Chirp Sync Strip**, and a **3-Tab Precision DSP Rack**:
+- **`PRO` View (Full Studio Console, Offline Render Parity & DAW Export):** Instant 1-tap toggle in the top header (`NORMAL | PRO`, persisted via `DataStore` alongside all Pro console parameters, Custom User Presets, and per-take `.meta.json` sidecars!) unlocking **12-Note Custom Scale Surgery** across **12 Genre Scales** (*including Dorian, Mixolydian, Melodic Minor, and Hijaz / Phrygian Dominant*), **Live Vocal Coach Intonation & Range Bar (`IN-KEY %` + `RANGE` + 1-Tap `RESET`)**, **1-Tap Root Reference Tone Pad (`TONE C4..B4`)**, **Live BPM Metronome Click (`CLICK`, Headphone Monitor Only)**, **Beat Key-Capo Sync (`-6..+6 st` synced with Auto-Tune Root Key)**, **Sidechain Beat Pocket Ducking (`VOCAL POCKET`, up to `-4.5 dB` automatic beat carve when singing live & in offline mixes)**, **1-Tap Take Chain Recall (`LOAD CHAIN`)**, **3-Trace Transposed Pitch Contour Ribbon** (*Quantized Staircase + Smoothed Output Trajectory + Transposed Sung Pitch*), **Hardware Input/Trim/Chirp Sync Strip**, and a **3-Tab Precision DSP Rack**:
   1. **`PITCH SURGERY`:** `RETUNE` (`0–120 ms`), Antares-style `FLEX-TUNE` (`0–100%` expressive bend window), `HUMANIZE` (`0–100%`), Slate-style `STABILIZE` (`0–120 ms` anti-flutter note hold), Waves-style `GLIDE` (`0–200 ms` inter-note portamento transition speed), `VIBRATO` (`0–35 ct`), 14-pole LPC `THROAT` formant (`-4..+4 st`), and `TRANSPOSE` (`-12..+12 st`) — honored 1:1 across live singing, offline Post-Take Re-Tuning, 24-bit DAW Stems, Overdubs, and Vocal-to-MIDI!
-  2. **`SPATIAL & FX`:** Dedicated wet/send faders for `REVERB`, `HARMONY` with **4 Selectable Stereo Voicing Modes** (`+3rd/-4th`, `+3rd/+5th`, `+5th/-4th`, `+Oct/-Oct`), `-12 st SUB-OCTAVE`, `STEREO DOUBLER`, `BPM PING-PONG DELAY`, and `VOCAL VOL`.
-  3. **`MIC & DYNAMICS`:** 24-Band Bark AI Denoiser toggle, Split-Band `DE-ESSER` with live `-X.X dB` gain-reduction telemetry, and Hysteresis `NOISE GATE` (`-65..-28 dB`).
+  2. **`SPATIAL & FX`:** Dedicated wet/send faders for `REVERB`, `HARMONY` with **4 Selectable Stereo Voicing Modes** (`+3rd/-4th`, `+3rd/+5th`, `+5th/-4th`, `+Oct/-Oct`), `-12 st SUB-OCTAVE`, `STEREO DOUBLER`, `BPM PING-PONG DELAY` with **5 Selectable Tempo Subdivisions** (`AUTO`, `1/8`, `1/8D`, `1/4`, `1/4T`), and `VOCAL VOL`.
+  3. **`MIC & DYNAMICS`:** 24-Band Bark AI Denoiser toggle, Split-Band `DE-ESSER` with live `-X.X dB` gain-reduction telemetry, **Dynamic Plosive `POP FILTER`** (`< 130 Hz` transient *"P/B"* air-blast clamp with live `-X.X dB` telemetry), and Hysteresis `NOISE GATE` (`-65..-28 dB`).
   - Plus **Vocal-to-MIDI (`.mid`) Export** (Standard MIDI File Format 0, `480 PPQ`, BPM tempo meta-event) alongside **24-bit DAW Vocal Stems**, **DAW `.zip` Stem Bundles**, **Non-Destructive Post-Take Re-Tuning**, **Dry/Wet A/B Audition**, and **Sample-Accurate Ad-Lib Overdubbing**.
 
 ### 1. Instant Zero-Friction & Non-Destructive Studio Flow
@@ -67,9 +67,9 @@ Chune/
 │   ├── setup_android_toolchain.sh     # Self-contained Temurin JDK 17 + Android SDK 35 + NDK 27.2 + CMake 3.22 bootstrapper
 │   └── verify_apk_alignment.py        # Verifies arm64-v8a/x86_64 JNI packaging, ZIP_STORED mmap & 16-KB PT_LOAD ELF alignment
 ├── third_party/oboe/                  # Vendored Google Oboe v1.11.2 low-latency C++ audio library (in-tree)
-├── tests/cpp/test_chune_dsp.cpp       # 28 deterministic C++17 DSP, User-Journey, Chaos-Fuzz & TSan Concurrency suites
+├── tests/cpp/test_chune_dsp.cpp       # 29 deterministic C++17 DSP, User-Journey, Chaos-Fuzz & TSan Concurrency suites
 └── app/
-    ├── build.gradle.kts               # Android app module (API 29–35, Compose, NDK CMake, v4.4.0)
+    ├── build.gradle.kts               # Android app module (API 29–35, Compose, NDK CMake, v4.5.0)
     └── src/
         ├── main/cpp/                  # OboeAudioEngine, JNI bridge, and portable C++17 DSP core (dsp/)
         ├── main/java/com/chune/app/   # Kotlin Compose UI, ViewModel, AudioRoutingMonitor, InstrumentalDecoder

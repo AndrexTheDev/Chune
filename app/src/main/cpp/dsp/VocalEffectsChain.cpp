@@ -123,11 +123,39 @@ void VocalEffectsChain::setDelayMixOverride(float delayMix01) {
 }
 
 void VocalEffectsChain::setDelayBpm(float bpm) {
-    const float safeBpm = clampf(bpm, 65.0f, 190.0f);
-    // Sync to 1/2 beat (eighth note) or dotted eighth if very fast BPM
-    float delaySec = 60.0f / safeBpm * 0.5f;
-    if (delaySec < 0.21f) delaySec *= 1.5f;
-    delaySamples_ = clampf(delaySec * sampleRate_, sampleRate_ * 0.14f, static_cast<float>(pingMask_ - 64));
+    delayBpm_ = clampf(bpm, 65.0f, 190.0f);
+    updateDelayTiming();
+}
+
+void VocalEffectsChain::setDelaySubdivision(DelaySubdivision subdiv) {
+    delaySubdivision_ = subdiv;
+    updateDelayTiming();
+}
+
+void VocalEffectsChain::updateDelayTiming() {
+    const float beatSec = 60.0f / clampf(delayBpm_, 65.0f, 190.0f);
+    float delaySec = beatSec * 0.5f;
+    switch (delaySubdivision_) {
+        case DelaySubdivision::AutoAdaptive:
+            delaySec = beatSec * 0.5f;
+            if (delaySec < 0.21f) delaySec *= 1.5f;
+            break;
+        case DelaySubdivision::Eighth:
+            delaySec = beatSec * 0.50f;
+            break;
+        case DelaySubdivision::DottedEighth:
+            delaySec = beatSec * 0.75f;
+            break;
+        case DelaySubdivision::Quarter:
+            delaySec = beatSec * 1.00f;
+            break;
+        case DelaySubdivision::Triplet:
+            delaySec = beatSec * (2.0f / 3.0f);
+            break;
+    }
+    const float maxSamples = static_cast<float>(std::max(1024, pingMask_ - 64));
+    delaySamples_ = static_cast<int32_t>(
+        clampf(delaySec * sampleRate_, sampleRate_ * 0.11f, maxSamples));
 }
 
 float VocalEffectsChain::computeDiatonicIntervalRatio(

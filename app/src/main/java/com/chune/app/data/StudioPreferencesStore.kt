@@ -38,8 +38,11 @@ data class PersistedStudioSettings(
     val subOctaveMix: Float = 0.0f,
     val doublerMix: Float = 0.14f,
     val delayMix: Float = 0.08f,
+    val delaySubdivision: Int = 0,
     val formantSemitones: Float = 0.0f,
     val deEsserStrength: Float = 0.75f,
+    val plosiveShieldStrength: Float = 0.85f,
+    val beatDuckingAmount: Float = 0.25f,
     val noiseGateThresholdDb: Float = -50.0f,
     val vocalVolume: Float = 1.0f,
     val inputTrimDb: Float = 0.0f,
@@ -77,8 +80,11 @@ class StudioPreferencesStore(private val context: Context) {
         val SUB_OCTAVE_MIX = floatPreferencesKey("pro_sub_octave_mix_v41")
         val DOUBLER_MIX = floatPreferencesKey("pro_doubler_mix_v41")
         val DELAY_MIX = floatPreferencesKey("pro_delay_mix_v41")
+        val DELAY_SUBDIV = intPreferencesKey("pro_delay_subdiv_v45")
         val FORMANT_ST = floatPreferencesKey("formant_semitones")
         val DE_ESSER_STRENGTH = floatPreferencesKey("pro_de_esser_strength_v41")
+        val PLOSIVE_STRENGTH = floatPreferencesKey("pro_plosive_strength_v45")
+        val BEAT_DUCKING = floatPreferencesKey("pro_beat_ducking_v45")
         val NOISE_GATE_DB = floatPreferencesKey("pro_noise_gate_db_v41")
         val VOCAL_VOLUME = floatPreferencesKey("vocal_volume_v29")
         val INPUT_TRIM_DB = floatPreferencesKey("input_trim_db_v28")
@@ -114,8 +120,11 @@ class StudioPreferencesStore(private val context: Context) {
             subOctaveMix = (prefs[Keys.SUB_OCTAVE_MIX] ?: if (presetOrd == 8) 0.42f else 0.0f).coerceIn(0f, 0.60f),
             doublerMix = (prefs[Keys.DOUBLER_MIX] ?: if (presetOrd == 4) 0.35f else 0.14f).coerceIn(0f, 0.65f),
             delayMix = (prefs[Keys.DELAY_MIX] ?: if (presetOrd == 7) 0.34f else 0.08f).coerceIn(0f, 0.50f),
+            delaySubdivision = (prefs[Keys.DELAY_SUBDIV] ?: 0).coerceIn(0, 4),
             formantSemitones = prefs[Keys.FORMANT_ST] ?: defaultFormant,
             deEsserStrength = (prefs[Keys.DE_ESSER_STRENGTH] ?: 0.75f).coerceIn(0f, 1f),
+            plosiveShieldStrength = (prefs[Keys.PLOSIVE_STRENGTH] ?: 0.85f).coerceIn(0f, 1f),
+            beatDuckingAmount = (prefs[Keys.BEAT_DUCKING] ?: 0.25f).coerceIn(0f, 1f),
             noiseGateThresholdDb = (prefs[Keys.NOISE_GATE_DB] ?: -50.0f).coerceIn(-65f, -28f),
             vocalVolume = (prefs[Keys.VOCAL_VOLUME] ?: 1.0f).coerceIn(0.0f, 1.5f),
             inputTrimDb = (prefs[Keys.INPUT_TRIM_DB] ?: 0.0f).coerceIn(-12f, 18f),
@@ -150,6 +159,7 @@ class StudioPreferencesStore(private val context: Context) {
             p[Keys.SUB_OCTAVE_MIX] = if (presetOrdinal == 8) 0.42f else 0.0f
             p[Keys.DOUBLER_MIX] = if (presetOrdinal == 4) 0.35f else 0.14f
             p[Keys.DELAY_MIX] = if (presetOrdinal == 7) 0.34f else 0.08f
+            p[Keys.DELAY_SUBDIV] = 0
             p[Keys.FORMANT_ST] = formantSemitones
         }
     }
@@ -165,7 +175,10 @@ class StudioPreferencesStore(private val context: Context) {
         subOctaveMix: Float,
         doublerMix: Float,
         delayMix: Float,
+        delaySubdivision: Int = 0,
         deEsserStrength: Float,
+        plosiveShieldStrength: Float = 0.85f,
+        beatDuckingAmount: Float = 0.25f,
         noiseGateThresholdDb: Float
     ) {
         context.chuneDataStore.edit { p ->
@@ -179,7 +192,10 @@ class StudioPreferencesStore(private val context: Context) {
             p[Keys.SUB_OCTAVE_MIX] = subOctaveMix.coerceIn(0f, 0.60f)
             p[Keys.DOUBLER_MIX] = doublerMix.coerceIn(0f, 0.65f)
             p[Keys.DELAY_MIX] = delayMix.coerceIn(0f, 0.50f)
+            p[Keys.DELAY_SUBDIV] = delaySubdivision.coerceIn(0, 4)
             p[Keys.DE_ESSER_STRENGTH] = deEsserStrength.coerceIn(0f, 1f)
+            p[Keys.PLOSIVE_STRENGTH] = plosiveShieldStrength.coerceIn(0f, 1f)
+            p[Keys.BEAT_DUCKING] = beatDuckingAmount.coerceIn(0f, 1f)
             p[Keys.NOISE_GATE_DB] = noiseGateThresholdDb.coerceIn(-65f, -28f)
         }
     }
@@ -276,7 +292,7 @@ class StudioPreferencesStore(private val context: Context) {
                 val safeName = cp.name.replace('\t', ' ').replace('\n', ' ')
                 String.format(
                     Locale.US,
-                    "%s\t%s\t%d\t%.3f\t%.4f\t%.4f\t%.3f\t%.4f\t%.4f\t%.3f\t%.3f\t%.3f\t%.4f\t%.4f\t%.4f\t%.3f\t%d",
+                    "%s\t%s\t%d\t%.3f\t%.4f\t%.4f\t%.3f\t%.4f\t%.4f\t%.3f\t%.3f\t%.3f\t%.4f\t%.4f\t%.4f\t%.3f\t%d\t%d",
                     cp.id,
                     safeName,
                     cp.basePresetOrdinal,
@@ -293,7 +309,8 @@ class StudioPreferencesStore(private val context: Context) {
                     cp.doublerMix,
                     cp.delayMix,
                     cp.noteTransitionMs,
-                    cp.harmonyVoicingMode.coerceIn(0, 3)
+                    cp.harmonyVoicingMode.coerceIn(0, 3),
+                    cp.delaySubdivision.coerceIn(0, 4)
                 )
             }
 
@@ -318,6 +335,7 @@ class StudioPreferencesStore(private val context: Context) {
                         val delay = if (parts.size >= 15) parts[14].toFloat() else (if (baseOrd == 7) 0.34f else 0.08f)
                         val transitionMs = if (parts.size >= 16) parts[15].toFloat() else 0.0f
                         val voicingMode = if (parts.size >= 17) parts[16].toInt().coerceIn(0, 3) else 0
+                        val delaySubdiv = if (parts.size >= 18) parts[17].toInt().coerceIn(0, 4) else 0
                         CustomUserPreset(
                             id = parts[0],
                             name = parts[1],
@@ -335,7 +353,8 @@ class StudioPreferencesStore(private val context: Context) {
                             harmonyVoicingMode = voicingMode,
                             subOctaveMix = subOct,
                             doublerMix = doubler,
-                            delayMix = delay
+                            delayMix = delay,
+                            delaySubdivision = delaySubdiv
                         )
                     }.getOrNull()
                 }

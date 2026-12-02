@@ -69,6 +69,8 @@ fun BackingTrackDeck(
     positionSec: Float,
     volume: Float,
     pitchSemitones: Int = 0,
+    beatDuckingAmount: Float = 0f,
+    beatDuckingDb: Float = 0f,
     isProMode: Boolean = true,
     onPickInstrumental: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -77,6 +79,7 @@ fun BackingTrackDeck(
     onSeek: (Float) -> Unit,
     onVolumeChange: (Float) -> Unit,
     onPitchSemitonesChange: (Int) -> Unit = {},
+    onBeatDuckingAmountChange: (Float) -> Unit = {},
     onClearTrack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -453,6 +456,44 @@ fun BackingTrackDeck(
                                         .padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
+                        }
+
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "VOCAL POCKET",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ChuneTextSecondary,
+                                modifier = Modifier
+                                    .width(86.dp)
+                                    .clickable { onBeatDuckingAmountChange(0.25f) }
+                            )
+                            Slider(
+                                value = beatDuckingAmount.coerceIn(0f, 1f),
+                                onValueChange = onBeatDuckingAmountChange,
+                                valueRange = 0f..1f,
+                                modifier = Modifier.weight(1f),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = ChuneCyberYellow,
+                                    activeTrackColor = ChuneCyberYellow,
+                                    inactiveTrackColor = ChuneCardBorder
+                                )
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (beatDuckingDb >= 0.25f) {
+                                    String.format(Locale.US, "-%.1fdB", beatDuckingDb)
+                                } else {
+                                    "${(beatDuckingAmount * 100f).toInt()}%"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (beatDuckingDb >= 0.25f) ChuneCyberYellow else ChuneTextPrimary,
+                                modifier = Modifier.width(44.dp)
+                            )
                         }
                     }
                 }

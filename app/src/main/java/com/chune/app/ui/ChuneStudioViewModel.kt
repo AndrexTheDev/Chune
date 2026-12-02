@@ -15,6 +15,7 @@ import com.chune.app.data.StudioPreferencesStore
 import com.chune.app.model.AudioRouteState
 import com.chune.app.model.BuiltInPresets
 import com.chune.app.model.CustomUserPreset
+import com.chune.app.model.DelaySubdivisionUi
 import com.chune.app.model.ExportFormat
 import com.chune.app.model.HarmonyVoicingUi
 import com.chune.app.model.InstrumentalTrackInfo
@@ -62,7 +63,10 @@ data class StudioUiState(
     val subOctaveMix: Float = 0.0f,
     val doublerMix: Float = 0.14f,
     val delayMix: Float = 0.08f,
+    val delaySubdivision: DelaySubdivisionUi = DelaySubdivisionUi.AUTO_ADAPTIVE,
     val deEsserStrength: Float = 0.75f,
+    val plosiveShieldStrength: Float = 0.85f,
+    val beatDuckingAmount: Float = 0.25f,
     val noiseGateThresholdDb: Float = -50.0f,
     val a4ReferenceHz: Float = 440.0f,
     val denoiserEnabled: Boolean = true,
@@ -91,6 +95,11 @@ data class StudioUiState(
     val pitchHistoryMidi: List<Float> = List(60) { 0f },
     val targetHistoryMidi: List<Float> = List(60) { 0f },
     val smoothedHistoryMidi: List<Float> = List(60) { 0f },
+    // v4.5 Live Vocal Coach Intonation & Range Stats
+    val sessionPitchAccuracyPct: Int = 0,
+    val sessionLowestMidi: Int = 0,
+    val sessionHighestMidi: Int = 0,
+    val sessionVoicedFrames: Int = 0,
     val savedTakes: List<RecordedTake> = emptyList(),
     val playingTakeId: String? = null,
     val playingDryStem: Boolean = false,
@@ -117,6 +126,7 @@ class ChuneStudioViewModel(
     private var calibratedLatencyMap: MutableMap<String, Float> = mutableMapOf()
     private var wasCalibratingInTelemetry: Boolean = false
     private var focusPausedMonitor: Boolean = false
+    @Volatile private var resetCoachStatsRequested: Boolean = false
 
     init {
         engine.init()
@@ -148,8 +158,11 @@ class ChuneStudioViewModel(
                 engine.setSubOctaveMix(saved.subOctaveMix)
                 engine.setDoublerMix(saved.doublerMix)
                 engine.setDelayMix(saved.delayMix)
+                engine.setDelaySubdivision(saved.delaySubdivision)
                 engine.setFormantSemitones(saved.formantSemitones)
                 engine.setDeEsserStrength(saved.deEsserStrength)
+                engine.setPlosiveShieldStrength(saved.plosiveShieldStrength)
+                engine.setBeatDuckingAmount(saved.beatDuckingAmount)
                 engine.setNoiseGateThresholdDb(saved.noiseGateThresholdDb)
                 engine.setVocalVolume(saved.vocalVolume)
                 engine.setInputTrimDb(saved.inputTrimDb)
@@ -186,8 +199,11 @@ class ChuneStudioViewModel(
                         subOctaveMix = saved.subOctaveMix,
                         doublerMix = saved.doublerMix,
                         delayMix = saved.delayMix,
+                        delaySubdivision = DelaySubdivisionUi.fromOrdinal(saved.delaySubdivision),
                         formantSemitones = saved.formantSemitones,
                         deEsserStrength = saved.deEsserStrength,
+                        plosiveShieldStrength = saved.plosiveShieldStrength,
+                        beatDuckingAmount = saved.beatDuckingAmount,
                         noiseGateThresholdDb = saved.noiseGateThresholdDb,
                         vocalVolume = saved.vocalVolume,
                         inputTrimDb = saved.inputTrimDb,
@@ -450,7 +466,8 @@ class ChuneStudioViewModel(
             harmonyVoicingMode = s.harmonyVoicingMode.nativeOrdinal,
             subOctaveMix = s.subOctaveMix,
             doublerMix = s.doublerMix,
-            delayMix = s.delayMix
+            delayMix = s.delayMix,
+            delaySubdivision = s.delaySubdivision.nativeOrdinal
         )
         val updated = (s.customPresets + newPreset).takeLast(12)
         _uiState.update {
@@ -482,6 +499,7 @@ class ChuneStudioViewModel(
         engine.setSubOctaveMix(custom.subOctaveMix)
         engine.setDoublerMix(custom.doublerMix)
         engine.setDelayMix(custom.delayMix)
+        engine.setDelaySubdivision(custom.delaySubdivision)
         engine.setFormantSemitones(custom.formantSemitones)
         engine.setBypassAutoTune(false)
         _uiState.update {
@@ -501,6 +519,7 @@ class ChuneStudioViewModel(
                 subOctaveMix = custom.subOctaveMix,
                 doublerMix = custom.doublerMix,
                 delayMix = custom.delayMix,
+                delaySubdivision = DelaySubdivisionUi.fromOrdinal(custom.delaySubdivision),
                 formantSemitones = custom.formantSemitones,
                 bypassAutoTune = false
             )
@@ -524,7 +543,10 @@ class ChuneStudioViewModel(
                 subOctaveMix = custom.subOctaveMix,
                 doublerMix = custom.doublerMix,
                 delayMix = custom.delayMix,
+                delaySubdivision = custom.delaySubdivision,
                 deEsserStrength = _uiState.value.deEsserStrength,
+                plosiveShieldStrength = _uiState.value.plosiveShieldStrength,
+                beatDuckingAmount = _uiState.value.beatDuckingAmount,
                 noiseGateThresholdDb = _uiState.value.noiseGateThresholdDb
             )
         }
@@ -568,6 +590,7 @@ class ChuneStudioViewModel(
                 subOctaveMix = if (preset.nativeOrdinal == 8) 0.42f else 0.0f,
                 doublerMix = if (preset.nativeOrdinal == 4) 0.35f else 0.14f,
                 delayMix = if (preset.nativeOrdinal == 7) 0.34f else 0.08f,
+                delaySubdivision = DelaySubdivisionUi.AUTO_ADAPTIVE,
                 bypassAutoTune = false
             )
         }
@@ -795,11 +818,43 @@ class ChuneStudioViewModel(
         persistProChain()
     }
 
+    fun setDelaySubdivision(subdiv: DelaySubdivisionUi) {
+        engine.setDelaySubdivision(subdiv.nativeOrdinal)
+        _uiState.update { it.copy(delaySubdivision = subdiv) }
+        persistProChain()
+    }
+
     fun setDeEsserStrength(strength01: Float) {
         val clamped = strength01.coerceIn(0f, 1f)
         engine.setDeEsserStrength(clamped)
         _uiState.update { it.copy(deEsserStrength = clamped) }
         persistProChain()
+    }
+
+    fun setPlosiveShieldStrength(strength01: Float) {
+        val clamped = strength01.coerceIn(0f, 1f)
+        engine.setPlosiveShieldStrength(clamped)
+        _uiState.update { it.copy(plosiveShieldStrength = clamped) }
+        persistProChain()
+    }
+
+    fun setBeatDuckingAmount(amount01: Float) {
+        val clamped = amount01.coerceIn(0f, 1f)
+        engine.setBeatDuckingAmount(clamped)
+        _uiState.update { it.copy(beatDuckingAmount = clamped) }
+        persistProChain()
+    }
+
+    fun resetVocalCoachStats() {
+        resetCoachStatsRequested = true
+        _uiState.update {
+            it.copy(
+                sessionPitchAccuracyPct = 0,
+                sessionLowestMidi = 0,
+                sessionHighestMidi = 0,
+                sessionVoicedFrames = 0
+            )
+        }
     }
 
     fun setNoiseGateThresholdDb(thresholdDb: Float) {
@@ -823,7 +878,10 @@ class ChuneStudioViewModel(
                 subOctaveMix = s.subOctaveMix,
                 doublerMix = s.doublerMix,
                 delayMix = s.delayMix,
+                delaySubdivision = s.delaySubdivision.nativeOrdinal,
                 deEsserStrength = s.deEsserStrength,
+                plosiveShieldStrength = s.plosiveShieldStrength,
+                beatDuckingAmount = s.beatDuckingAmount,
                 noiseGateThresholdDb = s.noiseGateThresholdDb
             )
         }
@@ -1122,6 +1180,8 @@ class ChuneStudioViewModel(
         val subOct = if (take.subOctaveMix >= 0f) take.subOctaveMix else (if (basePreset.nativeOrdinal == 8) 0.42f else 0f)
         val dbl = if (take.doublerMix >= 0f) take.doublerMix else (if (basePreset.nativeOrdinal == 4) 0.35f else 0.14f)
         val dly = if (take.delayMix >= 0f) take.delayMix else (if (basePreset.nativeOrdinal == 7) 0.34f else 0.08f)
+        val dlySubdiv = DelaySubdivisionUi.fromOrdinal(take.delaySubdivision)
+        val beatDuck = take.beatDuckingAmount.coerceIn(0f, 1f)
         val beatCapo = kotlin.math.round(take.backingPitchSemitones).toInt().coerceIn(-6, 6)
 
         engine.setPreset(basePreset.nativeOrdinal)
@@ -1148,6 +1208,8 @@ class ChuneStudioViewModel(
         engine.setSubOctaveMix(subOct)
         engine.setDoublerMix(dbl)
         engine.setDelayMix(dly)
+        engine.setDelaySubdivision(dlySubdiv.nativeOrdinal)
+        engine.setBeatDuckingAmount(beatDuck)
         engine.setBypassAutoTune(false)
 
         _uiState.update {
@@ -1173,6 +1235,8 @@ class ChuneStudioViewModel(
                 subOctaveMix = subOct,
                 doublerMix = dbl,
                 delayMix = dly,
+                delaySubdivision = dlySubdiv,
+                beatDuckingAmount = beatDuck,
                 bypassAutoTune = false,
                 showTakesSheet = false,
                 statusBannerMessage = "Loaded '${take.title}' vocal chain (${key.label} ${scale.shortLabel} • ${take.effectivePresetLabel})!"
@@ -1322,8 +1386,10 @@ class ChuneStudioViewModel(
                         subOctaveMix = take.subOctaveMix,
                         doublerMix = take.doublerMix,
                         delayMix = take.delayMix,
+                        delaySubdivision = take.delaySubdivision,
                         vocalVolume = 1.0f,
                         backingVolume = 0f,
+                        beatDuckingAmount = 0f,
                         backingStartFrame = 0.0,
                         includeBackingTrack = false,
                         enableDenoiser = take.offlineCleanDenoise,
@@ -1449,8 +1515,10 @@ class ChuneStudioViewModel(
             subOctaveMix = s.subOctaveMix,
             doublerMix = s.doublerMix,
             delayMix = s.delayMix,
+            delaySubdivision = s.delaySubdivision.nativeOrdinal,
             formantSemitones = s.formantSemitones,
-            backingPitchSemitones = s.instrumentalPitchSemitones.toFloat()
+            backingPitchSemitones = s.instrumentalPitchSemitones.toFloat(),
+            beatDuckingAmount = s.beatDuckingAmount
         )
 
         if (_uiState.value.instrumentalTrack != null) {
@@ -1510,6 +1578,7 @@ class ChuneStudioViewModel(
                     vocalVolume = s.vocalVolume,
                     backingVolume = s.instrumentalVolume,
                     backingPitchSemitones = targetBeatPitch,
+                    beatDuckingAmount = s.beatDuckingAmount,
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
@@ -1531,6 +1600,7 @@ class ChuneStudioViewModel(
                     harmonyMix = newPreset.defaultHarmonyMix,
                     formantSemitones = newPreset.defaultFormantSemitones,
                     backingPitchSemitones = targetBeatPitch,
+                    beatDuckingAmount = s.beatDuckingAmount,
                     offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()
@@ -1610,9 +1680,11 @@ class ChuneStudioViewModel(
                     subOctaveMix = custom.subOctaveMix,
                     doublerMix = custom.doublerMix,
                     delayMix = custom.delayMix,
+                    delaySubdivision = custom.delaySubdivision,
                     vocalVolume = s.vocalVolume,
                     backingVolume = s.instrumentalVolume,
                     backingPitchSemitones = targetBeatPitch,
+                    beatDuckingAmount = s.beatDuckingAmount,
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
@@ -1642,8 +1714,10 @@ class ChuneStudioViewModel(
                     subOctaveMix = custom.subOctaveMix,
                     doublerMix = custom.doublerMix,
                     delayMix = custom.delayMix,
+                    delaySubdivision = custom.delaySubdivision,
                     formantSemitones = custom.formantSemitones,
                     backingPitchSemitones = targetBeatPitch,
+                    beatDuckingAmount = s.beatDuckingAmount,
                     offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()
@@ -1729,9 +1803,11 @@ class ChuneStudioViewModel(
                     subOctaveMix = s.subOctaveMix,
                     doublerMix = s.doublerMix,
                     delayMix = s.delayMix,
+                    delaySubdivision = s.delaySubdivision.nativeOrdinal,
                     vocalVolume = s.vocalVolume,
                     backingVolume = s.instrumentalVolume,
                     backingPitchSemitones = targetBeatPitch,
+                    beatDuckingAmount = s.beatDuckingAmount,
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
@@ -1761,8 +1837,10 @@ class ChuneStudioViewModel(
                     subOctaveMix = s.subOctaveMix,
                     doublerMix = s.doublerMix,
                     delayMix = s.delayMix,
+                    delaySubdivision = s.delaySubdivision.nativeOrdinal,
                     formantSemitones = s.formantSemitones,
                     backingPitchSemitones = targetBeatPitch,
+                    beatDuckingAmount = s.beatDuckingAmount,
                     offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()
@@ -1828,8 +1906,10 @@ class ChuneStudioViewModel(
                             subOctaveMix = take.subOctaveMix,
                             doublerMix = take.doublerMix,
                             delayMix = take.delayMix,
+                            delaySubdivision = take.delaySubdivision,
                             vocalVolume = s.vocalVolume,
                             backingVolume = 0f,
+                            beatDuckingAmount = 0f,
                             backingStartFrame = 0.0,
                             includeBackingTrack = false, // Pure 24-bit studio vocal stem for DAWs!
                             enableDenoiser = take.offlineCleanDenoise,
@@ -1880,8 +1960,10 @@ class ChuneStudioViewModel(
                             subOctaveMix = take.subOctaveMix,
                             doublerMix = take.doublerMix,
                             delayMix = take.delayMix,
+                            delaySubdivision = take.delaySubdivision,
                             vocalVolume = s.vocalVolume,
                             backingVolume = 0f,
+                            beatDuckingAmount = 0f,
                             backingStartFrame = 0.0,
                             includeBackingTrack = false,
                             enableDenoiser = take.offlineCleanDenoise,
@@ -2103,6 +2185,10 @@ class ChuneStudioViewModel(
             val historyRing = ArrayDeque<Float>(60)
             val targetRing = ArrayDeque<Float>(60)
             val smoothedRing = ArrayDeque<Float>(60)
+            var coachVoicedFrames = 0
+            var coachInTuneFrames = 0
+            var coachMinMidi = 0
+            var coachMaxMidi = 0
             repeat(60) {
                 historyRing.addLast(0f)
                 targetRing.addLast(0f)
@@ -2110,6 +2196,13 @@ class ChuneStudioViewModel(
             }
 
             while (isActive) {
+                if (resetCoachStatsRequested) {
+                    resetCoachStatsRequested = false
+                    coachVoicedFrames = 0
+                    coachInTuneFrames = 0
+                    coachMinMidi = 0
+                    coachMaxMidi = 0
+                }
                 val snap = engine.pollTelemetry()
                 if (wasCalibratingInTelemetry && !snap.isCalibratingLatency) {
                     wasCalibratingInTelemetry = false
@@ -2169,6 +2262,21 @@ class ChuneStudioViewModel(
                 targetRing.addLast(snappedTargetPoint)
                 smoothedRing.addLast(smoothedOutputPoint)
 
+                if (snap.isVoiced && snap.confidence >= 0.45f && snap.targetMidi in 28f..96f) {
+                    coachVoicedFrames++
+                    if (kotlin.math.abs(snap.centsError) <= 22f) {
+                        coachInTuneFrames++
+                    }
+                    val midiInt = kotlin.math.round(snap.targetMidi).toInt()
+                    if (coachMinMidi == 0 || midiInt < coachMinMidi) coachMinMidi = midiInt
+                    if (coachMaxMidi == 0 || midiInt > coachMaxMidi) coachMaxMidi = midiInt
+                }
+                val accuracyPct = if (coachVoicedFrames > 0) {
+                    ((coachInTuneFrames * 100f) / coachVoicedFrames.toFloat()).toInt().coerceIn(0, 100)
+                } else {
+                    0
+                }
+
                 _uiState.update { prev ->
                     prev.copy(
                         telemetry = snap,
@@ -2176,7 +2284,11 @@ class ChuneStudioViewModel(
                         selectedScale = if (prev.autoKeyEnabled) snap.activeScale else prev.selectedScale,
                         pitchHistoryMidi = historyRing.toList(),
                         targetHistoryMidi = targetRing.toList(),
-                        smoothedHistoryMidi = smoothedRing.toList()
+                        smoothedHistoryMidi = smoothedRing.toList(),
+                        sessionPitchAccuracyPct = accuracyPct,
+                        sessionLowestMidi = coachMinMidi,
+                        sessionHighestMidi = coachMaxMidi,
+                        sessionVoicedFrames = coachVoicedFrames
                     )
                 }
                 delay(24L)

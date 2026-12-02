@@ -56,6 +56,11 @@ void ChuneDspPipeline::prepare(float sampleRate, int32_t maxBlockFrames) {
     beatSyncMask_ = delayCap - 1;
     beatSyncWritePos_ = 0;
 
+    // v4.5 Sidechain Vocal Pocket Beat Ducking (14 ms fast vocal catch, 185 ms musical release)
+    beatDuckAttackCoeff_ = calcOnePoleCoeff(14.0f, sampleRate_);
+    beatDuckReleaseCoeff_ = calcOnePoleCoeff(185.0f, sampleRate_);
+    beatDuckEnv_ = 0.0f;
+
     presetDirty_.store(true, std::memory_order_release);
     micProfileDirty_.store(true, std::memory_order_release);
     inputTrimDirty_.store(true, std::memory_order_release);
@@ -86,6 +91,7 @@ void ChuneDspPipeline::reset() {
     refTonePhaseFund_ = 0.0f;
     refTonePhaseOct_ = 0.0f;
     refToneEnv_ = 0.0f;
+    beatDuckEnv_ = 0.0f;
 }
 
 void ChuneDspPipeline::setPreset(PresetId presetId) {
@@ -106,6 +112,7 @@ void ChuneDspPipeline::setPreset(PresetId presetId) {
     customSubOctave_.store(-1.0f, std::memory_order_relaxed);
     customDoubler_.store(-1.0f, std::memory_order_relaxed);
     customDelay_.store(-1.0f, std::memory_order_relaxed);
+    customDelaySubdiv_.store(0, std::memory_order_relaxed);
     presetDirty_.store(true, std::memory_order_release);
 }
 
@@ -190,8 +197,17 @@ void ChuneDspPipeline::setDelayMix(float delay01) {
     customDelay_.store(clampf(delay01, 0.0f, 0.55f), std::memory_order_release);
 }
 
+void ChuneDspPipeline::setDelaySubdivision(int32_t subdivOrdinal) {
+    customDelaySubdiv_.store(std::clamp(subdivOrdinal, 0, 4), std::memory_order_release);
+}
+
 void ChuneDspPipeline::setDeEsserStrength(float strength01) {
     customDeEsser_.store(clampf(strength01, 0.0f, 1.0f), std::memory_order_relaxed);
+    micProDirty_.store(true, std::memory_order_release);
+}
+
+void ChuneDspPipeline::setPlosiveShieldStrength(float strength01) {
+    customPlosive_.store(clampf(strength01, 0.0f, 1.0f), std::memory_order_relaxed);
     micProDirty_.store(true, std::memory_order_release);
 }
 
@@ -217,6 +233,8 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
     if (micProDirty_.exchange(false, std::memory_order_acq_rel)) {
         const float deEss = customDeEsser_.load(std::memory_order_relaxed);
         if (deEss >= 0.0f) micConditioner_.setDeEsserStrength(deEss);
+        const float plosive = customPlosive_.load(std::memory_order_relaxed);
+        if (plosive >= 0.0f) micConditioner_.setPlosiveShieldStrength(plosive);
         const float gateDb = customGateDb_.load(std::memory_order_relaxed);
         if (gateDb <= 0.0f) micConditioner_.setNoiseGateThresholdDb(gateDb);
     }
@@ -308,6 +326,8 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
 
     const float dly = customDelay_.load(std::memory_order_relaxed);
     if (dly >= 0.0f) vocalFx_.setDelayMixOverride(dly);
+    vocalFx_.setDelaySubdivision(
+        static_cast<DelaySubdivision>(std::clamp(customDelaySubdiv_.load(std::memory_order_relaxed), 0, 4)));
 }
 
 void ChuneDspPipeline::processFullDuplex(
@@ -503,6 +523,8 @@ void ChuneDspPipeline::processFullDuplex(
         const float refRootMidi = 60.0f + static_cast<float>(scaleQuantizer_.getRootKey());
         const float refFundHz = midiToHz(refRootMidi, scaleQuantizer_.getA4ReferenceHz());
         const float refEnvCoeff = calcOnePoleCoeff(18.0f, sampleRate_);
+        const float beatDuckAmt = clampf(beatDuckingAmount_.load(std::memory_order_acquire), 0.0f, 1.0f);
+        float minBeatDuckGain = 1.0f;
 
         for (int32_t i = 0; i < chunkFrames; ++i) {
             const float vocL = vocalLeftScratch_[i] * vocGain;
@@ -619,25 +641,46 @@ void ChuneDspPipeline::processFullDuplex(
             const float delayedAccR = beatSyncDelayR_[delayedIdx];
             beatSyncWritePos_++;
 
+            // v4.5 Sidechain Vocal Pocket Beat Ducking:
+            // Smoothly carves up to -4.5 dB out of the instrumental beat when the lead vocal is active
+            // (both in live ear monitoring AND at the latency-compensated master recording point!),
+            // blooming back cleanly over 185 ms between vocal phrases!
+            float beatDuckGain = 1.0f;
+            const float vocAbs = 0.5f * (std::fabs(vocL) + std::fabs(vocR));
+            beatDuckEnv_ = (vocAbs > beatDuckEnv_)
+                ? (beatDuckAttackCoeff_ * beatDuckEnv_ + (1.0f - beatDuckAttackCoeff_) * vocAbs)
+                : (beatDuckReleaseCoeff_ * beatDuckEnv_ + (1.0f - beatDuckReleaseCoeff_) * vocAbs);
+            if (beatDuckAmt > 0.005f && beatDuckEnv_ > 0.025f) {
+                const float drive = clampf((beatDuckEnv_ - 0.025f) / 0.24f, 0.0f, 1.0f);
+                // Up to 0.5956x (-4.5 dB) smooth sidechain pocket at 100% ducking
+                beatDuckGain = 1.0f - (0.4044f * beatDuckAmt * drive);
+            }
+            minBeatDuckGain = std::min(minBeatDuckGain, beatDuckGain);
+
+            const float duckedAccL = accL * beatDuckGain;
+            const float duckedAccR = accR * beatDuckGain;
+            const float duckedDelayedAccL = delayedAccL * beatDuckGain;
+            const float duckedDelayedAccR = delayedAccR * beatDuckGain;
+
             // Live Headphone Monitor Mix:
             // In Hardware Direct Monitor mode (`directMonitorVocalMute`), omit software vocal loop from
             // headphones while keeping Beat + Overdub + Count-In/Metronome Click + Ref Tone + Pitch + Recording 100% live!
             const float earVocL = directMonitorVocalMute ? 0.0f : vocL;
             const float earVocR = directMonitorVocalMute ? 0.0f : vocR;
-            const float liveMonL = softClip(earVocL + accL + clickSample + refToneSample, 0.966f);
-            const float liveMonR = softClip(earVocR + accR + clickSample + refToneSample, 0.966f);
+            const float liveMonL = softClip(earVocL + duckedAccL + clickSample + refToneSample, 0.966f);
+            const float liveMonR = softClip(earVocR + duckedAccR + clickSample + refToneSample, 0.966f);
             mixLeftScratch_[i] = liveMonL;
             mixRightScratch_[i] = liveMonR;
 
             // Recorded Stereo Master Mix & Dry Stem: start on the EXACT same frame (`!isCountingThisFrame`)!
             if (!isCountingThisFrame) {
                 if (firstRecSampleIdx < 0) firstRecSampleIdx = i;
-                recLeftScratch_[recValidCount]  = softClip(vocL + delayedAccL, 0.966f);
-                recRightScratch_[recValidCount] = softClip(vocR + delayedAccR, 0.966f);
+                recLeftScratch_[recValidCount]  = softClip(vocL + duckedDelayedAccL, 0.966f);
+                recRightScratch_[recValidCount] = softClip(vocR + duckedDelayedAccR, 0.966f);
                 recValidCount++;
             }
 
-            peakOut = std::max(peakOut, std::max(std::fabs(vocL + accL), std::fabs(vocR + accR)));
+            peakOut = std::max(peakOut, std::max(std::fabs(vocL + duckedAccL), std::fabs(vocR + duckedAccR)));
 
             const int32_t outFrameIdx = (processedOffset + i) * outputChannels;
             if (muted) {
@@ -680,6 +723,7 @@ void ChuneDspPipeline::processFullDuplex(
         telActiveRoot_.store(scaleQuantizer_.getRootKey(), std::memory_order_relaxed);
         telActiveScale_.store(static_cast<int32_t>(scaleQuantizer_.getScaleType()), std::memory_order_relaxed);
         telEffectiveMask_.store(scaleQuantizer_.getEffectivePitchClassMask(), std::memory_order_relaxed);
+        telBeatDuckDb_.store(std::max(0.0f, -linearToDb(minBeatDuckGain)), std::memory_order_relaxed);
 
         processedOffset += chunkFrames;
     }
@@ -688,6 +732,7 @@ void ChuneDspPipeline::processFullDuplex(
     telOutputDb_.store(linearToDb(peakOut), std::memory_order_relaxed);
     telAutoGainDb_.store(micConditioner_.getCurrentAutoGainDb(), std::memory_order_relaxed);
     telDeEsserDb_.store(micConditioner_.getDeEsserReductionDb(), std::memory_order_relaxed);
+    telPlosiveDb_.store(micConditioner_.getPlosiveReductionDb(), std::memory_order_relaxed);
 }
 
 AutoKeyDetector::DetectedKey ChuneDspPipeline::loadInstrumentalTrack(
@@ -925,6 +970,8 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     if (params.subOctaveMix >= 0.0f) offlineFx.setSubOctaveMixOverride(params.subOctaveMix);
     if (params.doublerMix >= 0.0f) offlineFx.setDoublerMixOverride(params.doublerMix);
     if (params.delayMix >= 0.0f) offlineFx.setDelayMixOverride(params.delayMix);
+    offlineFx.setDelaySubdivision(
+        static_cast<DelaySubdivision>(std::clamp(params.delaySubdivision, 0, 4)));
 
     // Prepare optional backing track snapshot synchronized to start frame (including loop & A-B section loop!)
     BackingTrackPlayer offlineBacking;
@@ -951,6 +998,13 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     std::vector<float> tunedChunk(kChunk, 0.0f);
     std::vector<float> leftChunk(kChunk, 0.0f);
     std::vector<float> rightChunk(kChunk, 0.0f);
+    std::vector<float> backLeftChunk(kChunk, 0.0f);
+    std::vector<float> backRightChunk(kChunk, 0.0f);
+
+    const float offBeatDuckAmt = clampf(params.beatDuckingAmount, 0.0f, 1.0f);
+    const float offDuckAtk = calcOnePoleCoeff(14.0f, fs);
+    const float offDuckRel = calcOnePoleCoeff(185.0f, fs);
+    float offBeatDuckEnv = 0.0f;
 
     int32_t offset = 0;
     bool prevOfflineVoiced = false;
@@ -994,7 +1048,22 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
         }
 
         if (params.includeBackingTrack && offlineBacking.hasTrack()) {
-            offlineBacking.mixIntoStereo(leftChunk.data(), rightChunk.data(), n);
+            std::fill(backLeftChunk.begin(), backLeftChunk.begin() + n, 0.0f);
+            std::fill(backRightChunk.begin(), backRightChunk.begin() + n, 0.0f);
+            offlineBacking.mixIntoStereo(backLeftChunk.data(), backRightChunk.data(), n);
+            for (int32_t i = 0; i < n; ++i) {
+                float duckGain = 1.0f;
+                const float vocAbs = 0.5f * (std::fabs(leftChunk[i]) + std::fabs(rightChunk[i]));
+                offBeatDuckEnv = (vocAbs > offBeatDuckEnv)
+                    ? (offDuckAtk * offBeatDuckEnv + (1.0f - offDuckAtk) * vocAbs)
+                    : (offDuckRel * offBeatDuckEnv + (1.0f - offDuckRel) * vocAbs);
+                if (offBeatDuckAmt > 0.005f && offBeatDuckEnv > 0.025f) {
+                    const float drive = clampf((offBeatDuckEnv - 0.025f) / 0.24f, 0.0f, 1.0f);
+                    duckGain = 1.0f - (0.4044f * offBeatDuckAmt * drive);
+                }
+                leftChunk[i] += backLeftChunk[i] * duckGain;
+                rightChunk[i] += backRightChunk[i] * duckGain;
+            }
         }
 
         for (int32_t i = 0; i < n; ++i) {
@@ -1143,6 +1212,8 @@ LiveTelemetrySnapshot ChuneDspPipeline::getTelemetry() const {
     snap.outputLevelDb = telOutputDb_.load(std::memory_order_relaxed);
     snap.autoGainBoostDb = telAutoGainDb_.load(std::memory_order_relaxed);
     snap.deEsserReductionDb = telDeEsserDb_.load(std::memory_order_relaxed);
+    snap.plosiveReductionDb = telPlosiveDb_.load(std::memory_order_relaxed);
+    snap.beatDuckingDb = telBeatDuckDb_.load(std::memory_order_relaxed);
 
     snap.backingTrackLoaded = backingPlayer_.hasTrack();
     snap.backingTrackPlaying = backingPlayer_.isPlaying();

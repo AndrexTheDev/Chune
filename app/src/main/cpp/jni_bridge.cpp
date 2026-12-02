@@ -254,11 +254,35 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetDelayMix(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetDelaySubdivision(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jint subdivOrdinal) {
+    getOrCreateEngine()->dsp().setDelaySubdivision(subdivOrdinal);
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSetDeEsserStrength(
     JNIEnv* /*env*/,
     jobject /*thiz*/,
     jfloat strength01) {
     getOrCreateEngine()->dsp().setDeEsserStrength(strength01);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetPlosiveShieldStrength(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat strength01) {
+    getOrCreateEngine()->dsp().setPlosiveShieldStrength(strength01);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetBeatDuckingAmount(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat amount01) {
+    getOrCreateEngine()->dsp().setBeatDuckingAmount(amount01);
 }
 
 JNIEXPORT void JNICALL
@@ -503,9 +527,11 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     jfloat subOctaveMix,
     jfloat doublerMix,
     jfloat delayMix,
+    jint delaySubdivision,
     jfloat vocalVolume,
     jfloat backingVolume,
     jfloat backingPitchSemitones,
+    jfloat beatDuckingAmount,
     jdouble backingStartFrame,
     jboolean includeBackingTrack,
     jboolean enableDenoiser,
@@ -545,11 +571,15 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     params.subOctaveMix = subOctaveMix;
     params.doublerMix = doublerMix;
     params.delayMix = delayMix;
+    params.delaySubdivision = static_cast<int32_t>(delaySubdivision);
     params.vocalVolume = vocalVolume;
     params.backingVolume = backingVolume;
     params.backingPitchSemitones = (backingPitchSemitones < -50.0f)
         ? engine->dsp().getInstrumentalPitchSemitones()
         : backingPitchSemitones;
+    params.beatDuckingAmount = (beatDuckingAmount < 0.0f)
+        ? engine->dsp().getBeatDuckingAmount()
+        : beatDuckingAmount;
     params.a4ReferenceHz = engine->dsp().getA4ReferenceHz();
     params.bpm = engine->dsp().getDetectedBpm();
     params.latencyCompensationMs = engine->dsp().getRoundTripLatencyMs();
@@ -637,13 +667,13 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     jobject /*thiz*/,
     jfloatArray outArray) {
 
-    if (outArray == nullptr || env->GetArrayLength(outArray) < 33) return;
+    if (outArray == nullptr || env->GetArrayLength(outArray) < 35) return;
 
     auto* engine = getOrCreateEngine();
     engine->pollHardwareDiagnostics();
     const auto snap = engine->dsp().getTelemetry();
 
-    jfloat packed[33];
+    jfloat packed[35];
     packed[0] = snap.detectedHz;
     packed[1] = snap.targetMidi;
     packed[2] = snap.centsError;
@@ -677,8 +707,10 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     packed[30] = static_cast<jfloat>(engine->dsp().getEffectivePitchClassMask());
     packed[31] = engine->dsp().hasValidCalibrationResult() ? 1.0f : 0.0f;
     packed[32] = snap.smoothedTargetMidi;
+    packed[33] = snap.plosiveReductionDb;
+    packed[34] = snap.beatDuckingDb;
 
-    env->SetFloatArrayRegion(outArray, 0, 33, packed);
+    env->SetFloatArrayRegion(outArray, 0, 35, packed);
 }
 
 } // extern "C"

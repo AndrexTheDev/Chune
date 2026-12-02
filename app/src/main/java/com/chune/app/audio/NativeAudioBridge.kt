@@ -34,7 +34,10 @@ interface AudioEngineController {
     fun setSubOctaveMix(sub01: Float)
     fun setDoublerMix(doubler01: Float)
     fun setDelayMix(delay01: Float)
+    fun setDelaySubdivision(subdivOrdinal: Int)
     fun setDeEsserStrength(strength01: Float)
+    fun setPlosiveShieldStrength(strength01: Float)
+    fun setBeatDuckingAmount(amount01: Float)
     fun setNoiseGateThresholdDb(thresholdDb: Float)
     fun setVocalVolume(gain01: Float)
     fun setInputTrimDb(trimDb: Float)
@@ -85,9 +88,11 @@ interface AudioEngineController {
         subOctaveMix: Float = -1f,
         doublerMix: Float = -1f,
         delayMix: Float = -1f,
+        delaySubdivision: Int = 0,
         vocalVolume: Float,
         backingVolume: Float,
         backingPitchSemitones: Float = -99f,
+        beatDuckingAmount: Float = -1f,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean = false,
@@ -110,7 +115,7 @@ object NativeAudioBridge : AudioEngineController {
         System.loadLibrary("chune_audio")
     }
 
-    private val telemetryBuffer = FloatArray(33)
+    private val telemetryBuffer = FloatArray(35)
 
     external fun nativeInit()
     external fun nativeStartEngine(): Boolean
@@ -141,7 +146,10 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetSubOctaveMix(sub01: Float)
     external fun nativeSetDoublerMix(doubler01: Float)
     external fun nativeSetDelayMix(delay01: Float)
+    external fun nativeSetDelaySubdivision(subdivOrdinal: Int)
     external fun nativeSetDeEsserStrength(strength01: Float)
+    external fun nativeSetPlosiveShieldStrength(strength01: Float)
+    external fun nativeSetBeatDuckingAmount(amount01: Float)
     external fun nativeSetNoiseGateThresholdDb(thresholdDb: Float)
     external fun nativeSetVocalVolume(gain01: Float)
     external fun nativeSetInputTrimDb(trimDb: Float)
@@ -192,9 +200,11 @@ object NativeAudioBridge : AudioEngineController {
         subOctaveMix: Float,
         doublerMix: Float,
         delayMix: Float,
+        delaySubdivision: Int,
         vocalVolume: Float,
         backingVolume: Float,
         backingPitchSemitones: Float,
+        beatDuckingAmount: Float,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean,
@@ -243,7 +253,10 @@ object NativeAudioBridge : AudioEngineController {
     override fun setSubOctaveMix(sub01: Float) = nativeSetSubOctaveMix(sub01)
     override fun setDoublerMix(doubler01: Float) = nativeSetDoublerMix(doubler01)
     override fun setDelayMix(delay01: Float) = nativeSetDelayMix(delay01)
+    override fun setDelaySubdivision(subdivOrdinal: Int) = nativeSetDelaySubdivision(subdivOrdinal)
     override fun setDeEsserStrength(strength01: Float) = nativeSetDeEsserStrength(strength01)
+    override fun setPlosiveShieldStrength(strength01: Float) = nativeSetPlosiveShieldStrength(strength01)
+    override fun setBeatDuckingAmount(amount01: Float) = nativeSetBeatDuckingAmount(amount01)
     override fun setNoiseGateThresholdDb(thresholdDb: Float) = nativeSetNoiseGateThresholdDb(thresholdDb)
     override fun setVocalVolume(gain01: Float) = nativeSetVocalVolume(gain01)
     override fun setInputTrimDb(trimDb: Float) = nativeSetInputTrimDb(trimDb)
@@ -306,9 +319,11 @@ object NativeAudioBridge : AudioEngineController {
         subOctaveMix: Float,
         doublerMix: Float,
         delayMix: Float,
+        delaySubdivision: Int,
         vocalVolume: Float,
         backingVolume: Float,
         backingPitchSemitones: Float,
+        beatDuckingAmount: Float,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean,
@@ -335,9 +350,11 @@ object NativeAudioBridge : AudioEngineController {
         subOctaveMix,
         doublerMix,
         delayMix,
+        delaySubdivision,
         vocalVolume,
         backingVolume,
         backingPitchSemitones,
+        beatDuckingAmount,
         backingStartFrame,
         includeBackingTrack,
         enableDenoiser,
@@ -386,6 +403,8 @@ object NativeAudioBridge : AudioEngineController {
             outputLevelDb = telemetryBuffer[11],
             autoGainBoostDb = telemetryBuffer[12],
             deEsserReductionDb = telemetryBuffer[23],
+            plosiveReductionDb = telemetryBuffer[33],
+            beatDuckingDb = telemetryBuffer[34],
             backingPlaying = telemetryBuffer[14] > 0.5f,
             backingProgress = telemetryBuffer[15],
             backingPositionSec = telemetryBuffer[16],

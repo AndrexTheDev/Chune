@@ -2106,6 +2106,9 @@ void testConcurrentMultiThreadUiControlVsAudioCallbackAndLargeBlockFx() {
             sharedPipe.setHarmonyVoicingMode(k % 4);
             sharedPipe.setHarmonyMix(0.30f);
             sharedPipe.setReverbMix(0.25f);
+            sharedPipe.setDelaySubdivision(k % 5);
+            sharedPipe.setPlosiveShieldStrength(static_cast<float>(k % 10) * 0.1f);
+            sharedPipe.setBeatDuckingAmount(static_cast<float>(k % 10) * 0.1f);
             sharedPipe.setInstrumentalPitchSemitones(static_cast<float>((k % 13) - 6));
             sharedPipe.setMetronomeEnabled((k & 1) != 0);
             sharedPipe.setReferenceToneEnabled((k & 2) != 0);
@@ -2136,11 +2139,220 @@ void testConcurrentMultiThreadUiControlVsAudioCallbackAndLargeBlockFx() {
                 "Concurrent UI controller + RT audio callback threads must run with zero data races and finite audio!");
 }
 
+// ============================================================================
+// Suite 29: v4.5 Dynamic Plosive Pop-Filter, Delay Subdivisions & Beat Pocket Ducking
+// ============================================================================
+void testV45PlosivePopFilterDelaySubdivisionsAndBeatPocketDucking() {
+    std::cout << "\n--- Suite 29: v4.5 Plosive Pop-Filter, Delay Subdivisions & Beat Pocket Ducking ---" << std::endl;
+
+    // 1. Dynamic Plosive Pop-Filter: verify a 95 Hz "P/B" plosive air blast (minimal upper harmonics)
+    // triggers strong transient pop clamping (> 4.5 dB reduction), while a sung 110 Hz baritone A2 vowel
+    // carrying rich 2nd/3rd/4th harmonics stays untouched (< 0.5 dB reduction)!
+    {
+        constexpr int32_t kSr = 48000;
+        constexpr int32_t kFrames = 2400; // 50 ms burst
+
+        UniversalMicConditioner popCond;
+        popCond.prepare(static_cast<float>(kSr));
+        popCond.setMicProfile(MicProfile::BuiltInPhoneMic);
+        popCond.setAutoLevelEnabled(false);
+        popCond.setPlosiveShieldStrength(1.0f);
+
+        std::vector<float> popBurst(kFrames, 0.0f);
+        for (int32_t i = 0; i < kFrames; ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(kSr);
+            popBurst[i] = 0.65f * std::sin(kTwoPi * 95.0f * t); // Pure < 130 Hz handheld plosive thump
+        }
+        popCond.process(popBurst.data(), kFrames);
+        const float popGrDb = popCond.getPlosiveReductionDb();
+        EXPECT_TRUE(popGrDb > 4.5f,
+                    "Dynamic Plosive Pop-Filter must clamp a 95 Hz handheld 'P/B' air blast by > 4.5 dB");
+
+        // Now feed a rich 110 Hz (A2) baritone vowel with strong 220/330/440 Hz harmonics
+        popCond.reset();
+        popCond.setAutoLevelEnabled(false);
+        popCond.setPlosiveShieldStrength(1.0f);
+        std::vector<float> richVowel(kFrames, 0.0f);
+        for (int32_t i = 0; i < kFrames; ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(kSr);
+            richVowel[i] = 0.22f * std::sin(kTwoPi * 110.0f * t)
+                         + 0.24f * std::sin(kTwoPi * 220.0f * t)
+                         + 0.18f * std::sin(kTwoPi * 330.0f * t)
+                         + 0.12f * std::sin(kTwoPi * 440.0f * t);
+        }
+        popCond.process(richVowel.data(), kFrames);
+        const float vowelPopGrDb = popCond.getPlosiveReductionDb();
+        EXPECT_TRUE(vowelPopGrDb < 0.5f,
+                    "Dynamic Plosive Pop-Filter must preserve warm baritone vowels with upper harmonics (< 0.5 dB)");
+    }
+
+    // 2. Tempo-Synced Delay Subdivisions (`Auto`, `1/8`, `1/8D`, `1/4`, `1/4T`) @ 120 BPM / 48 kHz
+    // At 120 BPM, 1 beat = 0.500s = 24,000 samples @ 48 kHz:
+    //   1/8   -> 12,000 samples (250 ms)
+    //   1/4T  -> 16,000 samples (333.3 ms)
+    //   1/8D  -> 18,000 samples (375 ms)
+    //   1/4   -> 24,000 samples (500 ms)
+    {
+        VocalEffectsChain fx;
+        fx.prepare(48000.0f, 512);
+        fx.setDelayBpm(120.0f);
+
+        fx.setDelaySubdivision(DelaySubdivision::Eighth);
+        EXPECT_NEAR(static_cast<float>(fx.getDelaySamples()), 12000.0f, 2.0f,
+                    "1/8 Delay Subdivision @ 120 BPM / 48kHz must equal 12,000 samples (250 ms)");
+
+        fx.setDelaySubdivision(DelaySubdivision::Triplet);
+        EXPECT_NEAR(static_cast<float>(fx.getDelaySamples()), 16000.0f, 2.0f,
+                    "1/4T Triplet Delay Subdivision @ 120 BPM / 48kHz must equal 16,000 samples (333.3 ms)");
+
+        fx.setDelaySubdivision(DelaySubdivision::DottedEighth);
+        EXPECT_NEAR(static_cast<float>(fx.getDelaySamples()), 18000.0f, 2.0f,
+                    "1/8D Dotted-Eighth Delay Subdivision @ 120 BPM / 48kHz must equal 18,000 samples (375 ms)");
+
+        fx.setDelaySubdivision(DelaySubdivision::Quarter);
+        EXPECT_NEAR(static_cast<float>(fx.getDelaySamples()), 24000.0f, 2.0f,
+                    "1/4 Quarter-Note Delay Subdivision @ 120 BPM / 48kHz must equal 24,000 samples (500 ms)");
+    }
+
+    // 3. Sidechain Vocal Pocket Beat Ducking (Live Full-Duplex & Offline Non-Destructive Render)
+    {
+        constexpr int32_t kSr = 48000;
+        constexpr int32_t kBlk = 128;
+
+        ChuneDspPipeline pipe;
+        pipe.prepare(static_cast<float>(kSr), 1024);
+        pipe.setMicProfile(MicProfile::ExternalUsbMic);
+        pipe.setMonitoringMuted(false);
+        // Mute vocal ear-monitor so headphone output contains ONLY the instrumental beat — allowing
+        // exact measurement of Sidechain Vocal Pocket Beat Ducking!
+        pipe.setVocalEarMonitorMuted(true);
+
+        const int32_t beatFrames = kSr;
+        std::vector<float> steadyBeat(static_cast<size_t>(beatFrames) * 2U, 0.40f);
+        pipe.loadInstrumentalTrack(steadyBeat.data(), beatFrames, 2, kSr, false);
+        pipe.setInstrumentalVolume(1.0f);
+        pipe.setInstrumentalLooping(true);
+        pipe.setInstrumentalPlaying(true);
+
+        std::vector<float> micIn(kBlk, 0.0f);
+        std::vector<float> monOut(kBlk * 2, 0.0f);
+
+        // Baseline: 0% Beat Ducking while singing loud A3 (220 Hz)
+        pipe.setBeatDuckingAmount(0.0f);
+        float rmsUnducked = 0.0f;
+        int32_t countSamples = 0;
+        for (int b = 0; b < 80; ++b) {
+            for (int32_t i = 0; i < kBlk; ++i) {
+                const float t = static_cast<float>(b * kBlk + i) / static_cast<float>(kSr);
+                micIn[i] = 0.45f * std::sin(kTwoPi * 220.0f * t);
+            }
+            pipe.processFullDuplex(micIn.data(), 1, kBlk, monOut.data(), 2, kBlk);
+            if (b >= 40) {
+                for (int32_t i = 0; i < kBlk; ++i) {
+                    rmsUnducked += monOut[i * 2] * monOut[i * 2];
+                    countSamples++;
+                }
+            }
+        }
+        rmsUnducked = std::sqrt(rmsUnducked / static_cast<float>(countSamples));
+
+        // Active Pocket: 100% Beat Ducking while singing loud A3 -> beat smoothly carves ~3..4.5 dB!
+        pipe.setBeatDuckingAmount(1.0f);
+        float rmsDucked = 0.0f;
+        countSamples = 0;
+        for (int b = 0; b < 80; ++b) {
+            for (int32_t i = 0; i < kBlk; ++i) {
+                const float t = static_cast<float>(b * kBlk + i) / static_cast<float>(kSr);
+                micIn[i] = 0.45f * std::sin(kTwoPi * 220.0f * t);
+            }
+            pipe.processFullDuplex(micIn.data(), 1, kBlk, monOut.data(), 2, kBlk);
+            if (b >= 40) {
+                for (int32_t i = 0; i < kBlk; ++i) {
+                    rmsDucked += monOut[i * 2] * monOut[i * 2];
+                    countSamples++;
+                }
+            }
+        }
+        rmsDucked = std::sqrt(rmsDucked / static_cast<float>(countSamples));
+        const float liveDuckDb = linearToDb(rmsUnducked / std::max(rmsDucked, 1e-6f));
+        const auto tel = pipe.getTelemetry();
+
+        EXPECT_TRUE(liveDuckDb > 2.2f && liveDuckDb < 5.2f,
+                    "Live Sidechain Vocal Pocket must smoothly duck beat by ~2.5..4.5 dB during active singing");
+        EXPECT_TRUE(tel.beatDuckingDb > 2.0f,
+                    "Live telemetry beatDuckingDb must report active sidechain attenuation in dB");
+
+        // Verify beat blooms back to full volume within ~300 ms when vocalist stops singing!
+        std::fill(micIn.begin(), micIn.end(), 0.0f);
+        float rmsRecovered = 0.0f;
+        countSamples = 0;
+        for (int b = 0; b < 140; ++b) {
+            pipe.processFullDuplex(micIn.data(), 1, kBlk, monOut.data(), 2, kBlk);
+            if (b >= 110) {
+                for (int32_t i = 0; i < kBlk; ++i) {
+                    rmsRecovered += monOut[i * 2] * monOut[i * 2];
+                    countSamples++;
+                }
+            }
+        }
+        rmsRecovered = std::sqrt(rmsRecovered / static_cast<float>(countSamples));
+        EXPECT_NEAR(rmsRecovered, rmsUnducked, 0.025f,
+                    "Beat Pocket Ducking must bloom cleanly back to 100% full beat level between vocal phrases");
+
+        // Verify Offline Non-Destructive Render also honors `beatDuckingAmount` + `delaySubdivision`!
+        const std::string dryPath = "/tmp/chune_v45_pocket_dry.wav";
+        const std::string outNoDuck = "/tmp/chune_v45_out_noduck.wav";
+        const std::string outWithDuck = "/tmp/chune_v45_out_duck.wav";
+        std::vector<float> dryStem(kSr / 2, 0.0f);
+        for (size_t i = 0; i < dryStem.size(); ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(kSr);
+            dryStem[i] = 0.42f * std::sin(kTwoPi * 220.0f * t);
+        }
+        EXPECT_TRUE(WavRecorder::writeOfflineWav(dryPath, dryStem.data(), static_cast<int32_t>(dryStem.size()), kSr, 1, 16),
+                    "Write synthetic dry vocal stem for v4.5 offline beat-ducking verification");
+
+        NonDestructiveRemixParams p0{};
+        p0.presetId = PresetId::StudioRaw;
+        p0.vocalVolume = 0.0f; // Isolate rendered backing track energy in offline output!
+        p0.backingVolume = 1.0f;
+        p0.beatDuckingAmount = 0.0f;
+        p0.delaySubdivision = 2; // 1/8D
+        p0.includeBackingTrack = true;
+
+        // Re-run with vocalVolume = 1.0f vs beatDuckingAmount = 0 vs 1 on a silent-vocal-out trick?
+        // Note: sidechain envelope tracks `leftChunk` after `vocalVolume`, so use `vocalVolume = 0.8f` and compare total mix energy against beat-heavy phase-cancelled difference, OR compare two renders with identical vocal!
+        p0.vocalVolume = 0.65f;
+        EXPECT_TRUE(pipe.renderNonDestructiveTake(dryPath, outNoDuck, p0),
+                    "Offline render without beat ducking succeeds");
+        NonDestructiveRemixParams p1 = p0;
+        p1.beatDuckingAmount = 1.0f;
+        EXPECT_TRUE(pipe.renderNonDestructiveTake(dryPath, outWithDuck, p1),
+                    "Offline render with 100% beat ducking + 1/8D delay subdivision succeeds");
+
+        std::vector<float> pcm0, pcm1;
+        int32_t rSr = 0, rCh = 0;
+        WavRecorder::readMonoOrStereoWav(outNoDuck, pcm0, rSr, rCh);
+        WavRecorder::readMonoOrStereoWav(outWithDuck, pcm1, rSr, rCh);
+        double diffEnergy = 0.0;
+        for (size_t i = 0; i < std::min(pcm0.size(), pcm1.size()); ++i) {
+            const double d = static_cast<double>(pcm0[i]) - static_cast<double>(pcm1[i]);
+            diffEnergy += d * d;
+        }
+        const double diffRms = std::sqrt(diffEnergy / static_cast<double>(std::max<size_t>(1, pcm0.size())));
+        EXPECT_TRUE(diffRms > 0.04,
+                    "Offline Non-Destructive Render must apply Beat Pocket Ducking cleanly to the instrumental stem");
+
+        std::remove(dryPath.c_str());
+        std::remove(outNoDuck.c_str());
+        std::remove(outWithDuck.c_str());
+    }
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v4.4.0 Native C++17 DSP + Concurrency Test Suite" << std::endl;
+    std::cout << " Chune v4.5.0 Native C++17 DSP + Concurrency Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -2171,6 +2383,7 @@ int main() {
     testUserJourneyNormalBeginnerAndProProducerWorkflows();
     testBetaChaosFuzzingRapidSwitchingHotUnplugAndExtremeSignals();
     testConcurrentMultiThreadUiControlVsAudioCallbackAndLargeBlockFx();
+    testV45PlosivePopFilterDelaySubdivisionsAndBeatPocketDucking();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;
