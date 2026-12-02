@@ -34,7 +34,7 @@ void UniversalMicConditioner::prepare(float sampleRate) {
     plosiveBodyHpf_.setHighPass(sampleRate_, 280.0f, 0.707f);
     breathLowLpf_.setLowPass(sampleRate_, 450.0f, 0.707f);
     breathHighHpf_.setHighPass(sampleRate_, 1100.0f, 0.707f);
-    sibilanceCrossoverHpf_.setHighPass(sampleRate_, 4800.0f, 0.707f);
+    setDeEsserCrossoverHz(deEsserCrossoverHz_);
     setNoiseGateThresholdDb(-52.0f);
     updateFilters();
     reset();
@@ -73,6 +73,12 @@ void UniversalMicConditioner::setMicProfile(MicProfile profile) {
         profile_ = profile;
         updateFilters();
     }
+}
+
+void UniversalMicConditioner::setDeEsserCrossoverHz(float frequencyHz) {
+    const float maxUsableHz = std::max(3000.0f, std::min(9000.0f, sampleRate_ * 0.45f));
+    deEsserCrossoverHz_ = clampf(frequencyHz, 3000.0f, maxUsableHz);
+    sibilanceCrossoverHpf_.setHighPass(sampleRate_, deEsserCrossoverHz_, 0.707f);
 }
 
 void UniversalMicConditioner::setNoiseGateThresholdDb(float thresholdDb) {

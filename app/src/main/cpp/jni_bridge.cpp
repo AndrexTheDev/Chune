@@ -284,6 +284,12 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetPlosiveShieldStrength(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetDeEsserCrossoverHz(
+    JNIEnv* /*env*/, jobject /*thiz*/, jfloat frequencyHz) {
+    getOrCreateEngine()->dsp().setDeEsserCrossoverHz(frequencyHz);
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSetTubeDrive(JNIEnv*, jobject, jfloat value) {
     getOrCreateEngine()->dsp().setTubeDrive(value);
 }

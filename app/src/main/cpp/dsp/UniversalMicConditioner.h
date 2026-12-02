@@ -35,6 +35,8 @@ public:
     void setAutoLevelEnabled(bool enabled) { autoLevelEnabled_ = enabled; }
     void setNoiseGateThresholdDb(float thresholdDb);
     void setDeEsserStrength(float strength01) { deEsserStrength_ = clampf(strength01, 0.0f, 1.0f); }
+    void setDeEsserCrossoverHz(float frequencyHz);
+    float getDeEsserCrossoverHz() const { return deEsserCrossoverHz_; }
     void setPlosiveShieldStrength(float strength01) { plosiveStrength_ = clampf(strength01, 0.0f, 1.0f); }
     void setBreathControlStrength(float strength01) { breathStrength_ = clampf(strength01, 0.0f, 1.0f); }
 
@@ -83,6 +85,7 @@ private:
     float breathGain_ = 1.0f;
 
     float deEsserStrength_ = 0.75f;
+    float deEsserCrossoverHz_ = 4800.0f;
     float sibilantEnv_ = 0.0f;
     float vocalBroadEnv_ = 0.0f;
     float deEssAttackCoeff_ = 0.0f;

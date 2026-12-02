@@ -41,6 +41,7 @@ data class PersistedStudioSettings(
     val delaySubdivision: Int = 0,
     val formantSemitones: Float = 0.0f,
     val deEsserStrength: Float = 0.75f,
+    val deEsserCrossoverHz: Float = 4800f,
     val plosiveShieldStrength: Float = 0.85f,
     val tubeDrive: Float = 0f,
     val breathControlStrength: Float = 0.45f,
@@ -87,6 +88,7 @@ class StudioPreferencesStore(private val context: Context) {
         val DELAY_SUBDIV = intPreferencesKey("pro_delay_subdiv_v45")
         val FORMANT_ST = floatPreferencesKey("formant_semitones")
         val DE_ESSER_STRENGTH = floatPreferencesKey("pro_de_esser_strength_v41")
+        val DE_ESSER_CROSSOVER_HZ = floatPreferencesKey("pro_de_esser_crossover_hz_v410")
         val PLOSIVE_STRENGTH = floatPreferencesKey("pro_plosive_strength_v45")
         val TUBE_DRIVE = floatPreferencesKey("pro_tube_drive_v46")
         val BREATH_CONTROL = floatPreferencesKey("pro_breath_control_v46")
@@ -131,6 +133,7 @@ class StudioPreferencesStore(private val context: Context) {
             delaySubdivision = (prefs[Keys.DELAY_SUBDIV] ?: 0).coerceIn(0, 4),
             formantSemitones = prefs[Keys.FORMANT_ST] ?: defaultFormant,
             deEsserStrength = (prefs[Keys.DE_ESSER_STRENGTH] ?: 0.75f).coerceIn(0f, 1f),
+            deEsserCrossoverHz = (prefs[Keys.DE_ESSER_CROSSOVER_HZ] ?: 4800f).coerceIn(3000f, 9000f),
             plosiveShieldStrength = (prefs[Keys.PLOSIVE_STRENGTH] ?: 0.85f).coerceIn(0f, 1f),
             tubeDrive = (prefs[Keys.TUBE_DRIVE] ?: 0f).coerceIn(0f, 1f),
             breathControlStrength = (prefs[Keys.BREATH_CONTROL] ?: 0.45f).coerceIn(0f, 1f),
@@ -267,6 +270,12 @@ class StudioPreferencesStore(private val context: Context) {
     suspend fun saveDenoiserEnabled(enabled: Boolean) {
         context.chuneDataStore.edit { p ->
             p[Keys.DENOISER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun saveDeEsserCrossoverHz(frequencyHz: Float) {
+        context.chuneDataStore.edit { p ->
+            p[Keys.DE_ESSER_CROSSOVER_HZ] = frequencyHz.coerceIn(3000f, 9000f)
         }
     }
 

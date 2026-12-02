@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
                     onStereoWidthChange = studioViewModel::onStereoWidthChange,
                     onDelaySubdivisionChange = studioViewModel::setDelaySubdivision,
                     onDeEsserStrengthChange = studioViewModel::setDeEsserStrength,
+                    onDeEsserCrossoverChange = studioViewModel::onDeEsserCrossoverChange,
                     onPlosiveShieldStrengthChange = studioViewModel::setPlosiveShieldStrength,
                     onTubeDriveChange = studioViewModel::onTubeDriveChange,
                     onBreathControlChange = studioViewModel::onBreathControlChange,

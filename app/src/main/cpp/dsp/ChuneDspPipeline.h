@@ -168,6 +168,7 @@ public:
     void setStereoWidth(float width01);
     void setBreathControlStrength(float strength01);
     void setDeEsserStrength(float strength01);
+    void setDeEsserCrossoverHz(float frequencyHz);
     void setPlosiveShieldStrength(float strength01);
     void setNoiseGateThresholdDb(float thresholdDb);
     void setVocalVolume(float gain01) { vocalVolume_.store(clampf(gain01, 0.0f, 1.8f), std::memory_order_relaxed); }
@@ -396,6 +397,7 @@ private:
     std::atomic<float> customDelay_{-1.0f};
     std::atomic<int32_t> customDelaySubdiv_{0};
     std::atomic<float> customDeEsser_{-1.0f};
+    std::atomic<float> customDeEsserCrossoverHz_{-1.0f};
     std::atomic<float> customPlosive_{-1.0f};
     std::atomic<float> customTubeDrive_{-1.0f};
     std::atomic<float> customStereoWidth_{-1.0f};

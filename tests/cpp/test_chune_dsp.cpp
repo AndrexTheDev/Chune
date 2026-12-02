@@ -396,6 +396,9 @@ void testMicProfileSampleRateAndHotSignalMatrix() {
             UniversalMicConditioner conditioner;
             conditioner.prepare(rate);
             conditioner.setMicProfile(profile);
+            conditioner.setDeEsserCrossoverHz(9000.0f);
+            EXPECT_TRUE(conditioner.getDeEsserCrossoverHz() <= rate * 0.45f + 0.01f,
+                "De-esser crossover must stay below Nyquist-safe range for every supported sample rate");
             const int32_t total = static_cast<int32_t>(rate * 0.12f);
             std::vector<float> signal(static_cast<size_t>(total));
             for (int32_t n = 0; n < total; ++n) {
@@ -435,6 +438,29 @@ void testDynamicDeEsserAndBarkDenoiser() {
     cond.process(sibilant.data(), len);
     EXPECT_TRUE(cond.getDeEsserReductionDb() > 2.5f,
                 "Split-band Dynamic De-Esser must clamp harsh 7.5 kHz sibilant burst (>2.5 dB reduction)");
+
+    UniversalMicConditioner lowCrossover;
+    UniversalMicConditioner highCrossover;
+    lowCrossover.prepare(kSr);
+    highCrossover.prepare(kSr);
+    lowCrossover.setMicProfile(MicProfile::ExternalUsbMic);
+    highCrossover.setMicProfile(MicProfile::ExternalUsbMic);
+    lowCrossover.setAutoLevelEnabled(false);
+    highCrossover.setAutoLevelEnabled(false);
+    lowCrossover.setDeEsserStrength(1.0f);
+    highCrossover.setDeEsserStrength(1.0f);
+    lowCrossover.setDeEsserCrossoverHz(4000.0f);
+    highCrossover.setDeEsserCrossoverHz(8500.0f);
+    std::vector<float> sixKLow(static_cast<size_t>(kSr * 0.15f), 0.0f);
+    std::vector<float> sixKHigh = sixKLow;
+    for (size_t i = 0; i < sixKLow.size(); ++i) {
+        const float sample = 0.40f * std::sin(kTwoPi * 6000.0f * static_cast<float>(i) / kSr);
+        sixKLow[i] = sixKHigh[i] = sample;
+    }
+    lowCrossover.process(sixKLow.data(), static_cast<int32_t>(sixKLow.size()));
+    highCrossover.process(sixKHigh.data(), static_cast<int32_t>(sixKHigh.size()));
+    EXPECT_TRUE(lowCrossover.getDeEsserReductionDb() > highCrossover.getDeEsserReductionDb() + 1.0f,
+                "Lower de-esser crossover should catch 6 kHz sibilance more strongly than a higher crossover");
 
     // Gate hold should preserve phrase endings before smoothly returning to the floor.
     UniversalMicConditioner gateCond;
@@ -2646,7 +2672,7 @@ void testV46BreathControlVoicedTransparency() {
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v4.9.0 Native C++17 DSP + Concurrency Test Suite" << std::endl;
+    std::cout << " Chune v4.10.0 Native C++17 DSP + Concurrency Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
