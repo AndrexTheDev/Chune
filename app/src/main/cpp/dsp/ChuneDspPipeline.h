@@ -78,6 +78,7 @@ struct NonDestructiveRemixParams {
     float beatDuckingAmount = 0.0f;
     float tubeDrive = 0.0f;  // v4.6: asymmetric tube saturation + parallel air exciter (0..1)
     float stereoWidth = 1.0f; // v4.7: Mid/Side width (0=mono, 1=neutral, 1.5=wide)
+    float denoiserSuppressionAmount = 0.65f; // v4.9: 24-Bark suppression strength (0..1)
     float bpm = 120.0f;
     float latencyCompensationMs = 0.0f;
     double backingStartFrame = 0.0;
@@ -131,6 +132,7 @@ public:
     bool isAutoKeyEnabled() const { return autoKeyEnabled_.load(std::memory_order_acquire); }
 
     void setDenoiserEnabled(bool enabled) { denoiserEnabled_.store(enabled, std::memory_order_release); }
+    void setDenoiserSuppressionAmount(float amount01);
     bool isDenoiserEnabled() const { return denoiserEnabled_.load(std::memory_order_acquire); }
 
     void setKeyAndScale(int32_t rootKey, ScaleType scale);
@@ -350,6 +352,8 @@ private:
     std::atomic<bool> bypassTune_{false};
     std::atomic<bool> autoKeyEnabled_{true};
     std::atomic<bool> denoiserEnabled_{true};
+    std::atomic<float> customDenoiserSuppression_{-1.0f};
+    float denoiserProfileBaseAmount_ = 0.65f;
 
     std::atomic<int32_t> manualRootKey_{0};
     std::atomic<int32_t> manualScaleType_{static_cast<int32_t>(ScaleType::NaturalMinor)};

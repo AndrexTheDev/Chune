@@ -1,9 +1,9 @@
 # ==============================================================================
-# Chune Studio — Pinned Toolchain & Build Manifest (v4.8.1)
+# Chune Studio — Pinned Toolchain & Build Manifest (v4.9.0)
 # Single source of truth for reproducible local, container & CI/CD builds.
 # ==============================================================================
-CHUNE_VERSION_NAME=4.8.1
-CHUNE_VERSION_CODE=24
+CHUNE_VERSION_NAME=4.9.0
+CHUNE_VERSION_CODE=25
 
 # Java / Kotlin / Gradle Toolchain
 JAVA_MAJOR_VERSION=17

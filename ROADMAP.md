@@ -100,6 +100,11 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **13.1** Reset partial STFT and overlap-add state on enable/disable transitions so toggling cannot emit stale buffered audio.
 - [x] **13.2** Bump to v4.8.1 (`versionCode=24`), document, pass signal-integrity regressions and green C++/Android CI; merge via PR #25.
 
-## Phase 14: Microphone Profile Compatibility Matrix (in progress)
-- [ ] **14.1** Exercise built-in phone, USB, and wired-headset conditioning at 16, 44.1, and 48 kHz with hot/DC-offset signals and irregular callback chunks.
-- [ ] **14.2** Require finite, bounded output with ASan/UBSan and TSan coverage; retain the established release CPU budget.
+## Phase 14: Microphone Profile Compatibility Matrix
+- [x] **14.1** Exercise built-in phone, USB, and wired-headset conditioning at 16, 44.1, and 48 kHz with hot/DC-offset signals and irregular callback chunks.
+- [x] **14.2** Verify finite, bounded output; ASan/UBSan, TSan, release benchmark, and Android CI passed in PR #26.
+
+## Phase 15: Chune v4.9.0 Adjustable Bark Denoiser (in progress)
+- [ ] **15.1** Add a Pro `NOISE REDUCTION` slider scaled against the selected microphone profile's default suppression.
+- [ ] **15.2** Persist the user strength scale and pass the corresponding actual suppression amount to every offline render.
+- [ ] **15.3** Verify profile default compatibility, 0% bypass strength, maximum suppression, and offline/live parameter parity; bump to v4.9.0 (`versionCode=25`) and pass C++/Android CI.
