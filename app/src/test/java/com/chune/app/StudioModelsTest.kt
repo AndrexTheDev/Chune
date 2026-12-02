@@ -575,7 +575,8 @@ class StudioModelsTest {
             delayMix = 0.34f,
             delaySubdivision = DelaySubdivisionUi.TRIPLET.nativeOrdinal,
             tubeDrive = 0.68f,
-            breathControlStrength = 0.37f
+            breathControlStrength = 0.37f,
+            stereoWidth = 1.32f
         )
         val encoded = com.chune.app.data.StudioPreferencesStore.encodeCustomPresets(listOf(presetV45))
         val parsed = com.chune.app.data.StudioPreferencesStore.parseCustomPresets(encoded)
@@ -583,6 +584,7 @@ class StudioModelsTest {
         assertEquals(DelaySubdivisionUi.TRIPLET.nativeOrdinal, parsed[0].delaySubdivision)
         assertEquals(0.68f, parsed[0].tubeDrive, 0.001f)
         assertEquals(0.37f, parsed[0].breathControlStrength, 0.001f)
+        assertEquals(1.32f, parsed[0].stereoWidth, 0.001f)
         assertEquals(1, parsed[0].harmonyVoicingMode)
 
         // 3. Verify TakeMetadataCodec round-trips `delaySubdivision` & `beatDuckingAmount` while keeping v4.3/v4.4 JSON backward-compatible
@@ -596,6 +598,7 @@ class StudioModelsTest {
             beatDuckingAmount = 0.62f,
             tubeDrive = 0.73f,
             breathControlStrength = 0.41f,
+            stereoWidth = 0.74f,
             offlineCleanDenoise = true
         )
         val rt = TakeMetadataCodec.decodeJson(TakeMetadataCodec.encodeJson(snapV45))
@@ -603,6 +606,7 @@ class StudioModelsTest {
         assertEquals(0.62f, rt.beatDuckingAmount, 0.005f)
         assertEquals(0.73f, rt.tubeDrive, 0.005f)
         assertEquals(0.41f, rt.breathControlStrength, 0.005f)
+        assertEquals(0.74f, rt.stereoWidth, 0.005f)
         assertTrue(rt.offlineCleanDenoise)
 
         // Legacy v4.3 JSON without v4.5 fields defaults cleanly to delaySubdivision=0 and beatDuckingAmount=0f

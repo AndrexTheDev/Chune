@@ -44,6 +44,7 @@ data class PersistedStudioSettings(
     val plosiveShieldStrength: Float = 0.85f,
     val tubeDrive: Float = 0f,
     val breathControlStrength: Float = 0.45f,
+    val stereoWidth: Float = 1.0f,
     val beatDuckingAmount: Float = 0.25f,
     val noiseGateThresholdDb: Float = -50.0f,
     val vocalVolume: Float = 1.0f,
@@ -88,6 +89,7 @@ class StudioPreferencesStore(private val context: Context) {
         val PLOSIVE_STRENGTH = floatPreferencesKey("pro_plosive_strength_v45")
         val TUBE_DRIVE = floatPreferencesKey("pro_tube_drive_v46")
         val BREATH_CONTROL = floatPreferencesKey("pro_breath_control_v46")
+        val STEREO_WIDTH = floatPreferencesKey("pro_stereo_width_v47")
         val BEAT_DUCKING = floatPreferencesKey("pro_beat_ducking_v45")
         val NOISE_GATE_DB = floatPreferencesKey("pro_noise_gate_db_v41")
         val VOCAL_VOLUME = floatPreferencesKey("vocal_volume_v29")
@@ -130,6 +132,7 @@ class StudioPreferencesStore(private val context: Context) {
             plosiveShieldStrength = (prefs[Keys.PLOSIVE_STRENGTH] ?: 0.85f).coerceIn(0f, 1f),
             tubeDrive = (prefs[Keys.TUBE_DRIVE] ?: 0f).coerceIn(0f, 1f),
             breathControlStrength = (prefs[Keys.BREATH_CONTROL] ?: 0.45f).coerceIn(0f, 1f),
+            stereoWidth = (prefs[Keys.STEREO_WIDTH] ?: 1.0f).coerceIn(0f, 1.5f),
             beatDuckingAmount = (prefs[Keys.BEAT_DUCKING] ?: 0.25f).coerceIn(0f, 1f),
             noiseGateThresholdDb = (prefs[Keys.NOISE_GATE_DB] ?: -50.0f).coerceIn(-65f, -28f),
             vocalVolume = (prefs[Keys.VOCAL_VOLUME] ?: 1.0f).coerceIn(0.0f, 1.5f),
@@ -186,6 +189,7 @@ class StudioPreferencesStore(private val context: Context) {
         plosiveShieldStrength: Float = 0.85f,
         tubeDrive: Float = 0f,
         breathControlStrength: Float = 0.45f,
+        stereoWidth: Float = 1.0f,
         beatDuckingAmount: Float = 0.25f,
         noiseGateThresholdDb: Float
     ) {
@@ -205,6 +209,7 @@ class StudioPreferencesStore(private val context: Context) {
             p[Keys.PLOSIVE_STRENGTH] = plosiveShieldStrength.coerceIn(0f, 1f)
             p[Keys.TUBE_DRIVE] = tubeDrive.coerceIn(0f, 1f)
             p[Keys.BREATH_CONTROL] = breathControlStrength.coerceIn(0f, 1f)
+            p[Keys.STEREO_WIDTH] = stereoWidth.coerceIn(0f, 1.5f)
             p[Keys.BEAT_DUCKING] = beatDuckingAmount.coerceIn(0f, 1f)
             p[Keys.NOISE_GATE_DB] = noiseGateThresholdDb.coerceIn(-65f, -28f)
         }
@@ -302,7 +307,7 @@ class StudioPreferencesStore(private val context: Context) {
                 val safeName = cp.name.replace('\t', ' ').replace('\n', ' ')
                 String.format(
                     Locale.US,
-                    "%s\t%s\t%d\t%.3f\t%.4f\t%.4f\t%.3f\t%.4f\t%.4f\t%.3f\t%.3f\t%.3f\t%.4f\t%.4f\t%.4f\t%.3f\t%d\t%d\t%.3f\t%.3f",
+                    "%s\t%s\t%d\t%.3f\t%.4f\t%.4f\t%.3f\t%.4f\t%.4f\t%.3f\t%.3f\t%.3f\t%.4f\t%.4f\t%.4f\t%.3f\t%d\t%d\t%.3f\t%.3f\t%.3f",
                     cp.id,
                     safeName,
                     cp.basePresetOrdinal,
@@ -322,7 +327,8 @@ class StudioPreferencesStore(private val context: Context) {
                     cp.harmonyVoicingMode.coerceIn(0, 3),
                     cp.delaySubdivision.coerceIn(0, 4),
                     cp.tubeDrive.coerceIn(0f, 1f),
-                    cp.breathControlStrength.coerceIn(0f, 1f)
+                    cp.breathControlStrength.coerceIn(0f, 1f),
+                    cp.stereoWidth.coerceIn(0f, 1.5f)
                 )
             }
 
@@ -350,6 +356,7 @@ class StudioPreferencesStore(private val context: Context) {
                         val delaySubdiv = if (parts.size >= 18) parts[17].toInt().coerceIn(0, 4) else 0
                         val tubeDrive = if (parts.size >= 19) parts[18].toFloat().coerceIn(0f, 1f) else 0f
                         val breathControl = if (parts.size >= 20) parts[19].toFloat().coerceIn(0f, 1f) else 0.45f
+                        val stereoWidth = if (parts.size >= 21) parts[20].toFloat().coerceIn(0f, 1.5f) else 1.0f
                         CustomUserPreset(
                             id = parts[0],
                             name = parts[1],
@@ -370,7 +377,8 @@ class StudioPreferencesStore(private val context: Context) {
                             delayMix = delay,
                             delaySubdivision = delaySubdiv,
                             tubeDrive = tubeDrive,
-                            breathControlStrength = breathControl
+                            breathControlStrength = breathControl,
+                            stereoWidth = stereoWidth
                         )
                     }.getOrNull()
                 }

@@ -55,6 +55,8 @@ public:
     int32_t getDelaySamples() const { return delaySamples_; }
     void setTubeDriveOverride(float drive01) { tubeDrive_ = clampf(drive01, 0.0f, 1.0f); }
     float getTubeDrive() const { return tubeDrive_; }
+    void setStereoWidth(float width01) { stereoWidth_ = clampf(width01, 0.0f, 1.5f); }
+    float getStereoWidth() const { return stereoWidth_; }
     float getCompressorReductionDb() const { return compReductionDb_; }
 
     float getReverbMix() const { return reverbMix_; }
@@ -141,6 +143,7 @@ private:
     BiquadFilter delayFeedbackLpf_;
     float telephoneBandpass_ = 0.0f;
     float tubeDrive_ = 0.0f;
+    float stereoWidth_ = 1.0f;
     float tubeDcX1_ = 0.0f;
     float tubeDcY1_ = 0.0f;
     float tubeDcR_ = 0.997f;

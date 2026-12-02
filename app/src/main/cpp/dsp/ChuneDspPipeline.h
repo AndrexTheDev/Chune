@@ -77,6 +77,7 @@ struct NonDestructiveRemixParams {
     float backingPitchSemitones = 0.0f; // v4.3: Beat Key-Capo / Varispeed shift (-6..+6 st)
     float beatDuckingAmount = 0.0f;
     float tubeDrive = 0.0f;  // v4.6: asymmetric tube saturation + parallel air exciter (0..1)
+    float stereoWidth = 1.0f; // v4.7: Mid/Side width (0=mono, 1=neutral, 1.5=wide)
     float bpm = 120.0f;
     float latencyCompensationMs = 0.0f;
     double backingStartFrame = 0.0;
@@ -162,6 +163,7 @@ public:
     void setDelaySubdivision(int32_t subdivOrdinal);
     int32_t getDelaySubdivision() const { return customDelaySubdiv_.load(std::memory_order_acquire); }
     void setTubeDrive(float drive01);
+    void setStereoWidth(float width01);
     void setBreathControlStrength(float strength01);
     void setDeEsserStrength(float strength01);
     void setPlosiveShieldStrength(float strength01);
@@ -392,6 +394,7 @@ private:
     std::atomic<float> customDeEsser_{-1.0f};
     std::atomic<float> customPlosive_{-1.0f};
     std::atomic<float> customTubeDrive_{-1.0f};
+    std::atomic<float> customStereoWidth_{-1.0f};
     std::atomic<float> customBreathControl_{-1.0f};
     std::atomic<float> customGateDb_{99.0f};
     std::atomic<bool> micProDirty_{false};

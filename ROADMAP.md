@@ -78,4 +78,10 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **9.1** Asymmetric Class-A Tube Drive with parallel vocal-air exciter and DC blocking; live optical-compressor gain-reduction readout.
 - [x] **9.2** Modal Auto-Key refinement for Trap Phrygian, Dorian, Mixolydian, and Phrygian Dominant; preserve diatonic Major/Natural Minor detection.
 - [x] **9.3** Singing-safe breath control, exposed in the Pro mic/dynamics rack and saved/restored with studio/take chains.
-- [ ] **9.4** C++/Kotlin regression coverage and Android CI are green; complete v4.6.0 (`versionCode=21`) rollout by merging PR #21.
+- [x] **9.4** C++/Kotlin regression coverage, Android lint/build verification, APK alignment checks, green CI, and v4.6.0 (`versionCode=21`) merged via PR #21.
+
+## Phase 10: Chune v4.7.0 Spatial Width & Mono Compatibility (in progress)
+- [ ] **10.1** Real-time Mid/Side width control with mono-safe center and bounded side expansion.
+- [ ] **10.2** Persist and restore width across Pro settings, custom presets, take sidecars, overdub, and offline exports.
+- [ ] **10.3** Pro `SPATIAL & FX` control plus regression tests for mono collapse, width expansion, render parity, and realtime CPU.
+- [ ] **10.4** Bump to v4.7.0 (`versionCode=22`), document, verify green C++ sanitizers/bench + Kotlin/Lint/Android APK CI, and squash-merge.
