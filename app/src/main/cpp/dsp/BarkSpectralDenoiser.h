@@ -72,6 +72,11 @@ private:
     std::array<float, kNumBarkBands> smoothedGainBark_{};
     float gainAttackCoeff_ = 0.25f;
     float gainReleaseCoeff_ = 0.72f;
+    float noiseFloorFastUpCoeff_ = 0.992f;
+    float noiseFloorSlowUpCoeff_ = 0.96f;
+    float noiseFloorDownCoeff_ = 0.75f;
+    float noiseFloorSingingDownCoeff_ = 0.85f;
+    int32_t ambientAdaptFramesBeforeFastUp_ = 6;
     std::vector<float> binGains_;
 };
 
