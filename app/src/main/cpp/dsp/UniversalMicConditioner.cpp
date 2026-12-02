@@ -15,6 +15,10 @@ void UniversalMicConditioner::prepare(float sampleRate) {
     plosiveAttackCoeff_ = calcOnePoleCoeff(1.1f, sampleRate_);
     plosiveReleaseCoeff_ = calcOnePoleCoeff(42.0f, sampleRate_);
 
+    // Singing-Safe Breath Control: 18 ms gentle inhale catch (preserves short consonants!), 70 ms smooth release
+    breathAttackCoeff_ = calcOnePoleCoeff(18.0f, sampleRate_);
+    breathReleaseCoeff_ = calcOnePoleCoeff(70.0f, sampleRate_);
+
     // Dynamic De-Esser: 0.9 ms ultra-fast fricative catch, 35 ms transparent vowel recovery
     deEssAttackCoeff_ = calcOnePoleCoeff(0.9f, sampleRate_);
     deEssReleaseCoeff_ = calcOnePoleCoeff(35.0f, sampleRate_);
@@ -25,6 +29,8 @@ void UniversalMicConditioner::prepare(float sampleRate) {
 
     plosiveLowLpf_.setLowPass(sampleRate_, 130.0f, 0.707f);
     plosiveBodyHpf_.setHighPass(sampleRate_, 280.0f, 0.707f);
+    breathLowLpf_.setLowPass(sampleRate_, 450.0f, 0.707f);
+    breathHighHpf_.setHighPass(sampleRate_, 1100.0f, 0.707f);
     sibilanceCrossoverHpf_.setHighPass(sampleRate_, 4800.0f, 0.707f);
     setNoiseGateThresholdDb(-52.0f);
     updateFilters();
@@ -37,12 +43,17 @@ void UniversalMicConditioner::reset() {
     rumbleHpf_.reset();
     plosiveLowLpf_.reset();
     plosiveBodyHpf_.reset();
+    breathLowLpf_.reset();
+    breathHighHpf_.reset();
     memsGentleTrim_.reset();
     ultrasonicLpf_.reset();
     sibilanceCrossoverHpf_.reset();
     plosiveLowEnv_ = 0.0f;
     plosiveMidHighEnv_ = 0.0f;
     plosiveGain_ = 1.0f;
+    breathLowEnv_ = 0.0f;
+    breathHighEnv_ = 0.0f;
+    breathGain_ = 1.0f;
     sibilantEnv_ = 0.0f;
     vocalBroadEnv_ = 0.0f;
     deEssGain_ = 1.0f;
@@ -97,7 +108,7 @@ void UniversalMicConditioner::updateFilters() {
     }
 }
 
-void UniversalMicConditioner::process(float* samples, int32_t numFrames) {
+void UniversalMicConditioner::process(float* samples, int32_t numFrames, bool isVoiced) {
     if (!samples || numFrames <= 0) return;
 
     const float maxAutoGain = (profile_ == MicProfile::BuiltInPhoneMic)
@@ -174,6 +185,31 @@ void UniversalMicConditioner::process(float* samples, int32_t numFrames) {
         }
         deEssGain_ = 0.85f * deEssGain_ + 0.15f * targetDeEssGain;
         x = lowMidBand + highBand * deEssGain_;
+
+        // 2b. Singing-Safe Breath Control (Unvoiced Aspiration / Inhale Attenuator)
+        // Detects sustained unvoiced mid-high aspiration (> 1.1 kHz) lacking < 450 Hz voiced
+        // fundamental energy (`!isVoiced && breathHighEnv_ > breathLowEnv_ * 2.1`). Uses an 18 ms
+        // smooth attack so fast unvoiced consonants stay crisp while loud breath gasps between
+        // lines are gently attenuated by up to -11 dB!
+        const float breathLow = std::fabs(breathLowLpf_.process(x));
+        const float breathHigh = std::fabs(breathHighHpf_.process(x));
+        breathLowEnv_ = (breathLow > breathLowEnv_)
+            ? (envAttackCoeff_ * breathLowEnv_ + (1.0f - envAttackCoeff_) * breathLow)
+            : (envReleaseCoeff_ * breathLowEnv_ + (1.0f - envReleaseCoeff_) * breathLow);
+        breathHighEnv_ = (breathHigh > breathHighEnv_)
+            ? (envAttackCoeff_ * breathHighEnv_ + (1.0f - envAttackCoeff_) * breathHigh)
+            : (envReleaseCoeff_ * breathHighEnv_ + (1.0f - envReleaseCoeff_) * breathHigh);
+
+        float targetBreathGain = 1.0f;
+        const float breathRefThreshold = breathLowEnv_ * 2.10f + 0.0040f;
+        if (!isVoiced && breathStrength_ > 0.01f && breathHighEnv_ > breathRefThreshold) {
+            const float breathRatio = breathRefThreshold / std::max(breathHighEnv_, 1e-6f);
+            const float maxBreathCut = 0.28f; // Up to -11 dB smooth breath reduction
+            targetBreathGain = std::max(maxBreathCut, std::pow(breathRatio, breathStrength_ * 1.15f));
+        }
+        const float bCoeff = (targetBreathGain < breathGain_) ? breathAttackCoeff_ : breathReleaseCoeff_;
+        breathGain_ = bCoeff * breathGain_ + (1.0f - bCoeff) * targetBreathGain;
+        x *= breathGain_;
 
         // 3. Adaptive Hysteresis Noise Gate / Downward Expander
         const float absX = std::fabs(x);

@@ -66,6 +66,8 @@ data class StudioUiState(
     val delaySubdivision: DelaySubdivisionUi = DelaySubdivisionUi.AUTO_ADAPTIVE,
     val deEsserStrength: Float = 0.75f,
     val plosiveShieldStrength: Float = 0.85f,
+    val tubeDrive: Float = 0f,
+    val breathControlStrength: Float = 0.45f,
     val beatDuckingAmount: Float = 0.25f,
     val noiseGateThresholdDb: Float = -50.0f,
     val a4ReferenceHz: Float = 440.0f,
@@ -162,6 +164,8 @@ class ChuneStudioViewModel(
                 engine.setFormantSemitones(saved.formantSemitones)
                 engine.setDeEsserStrength(saved.deEsserStrength)
                 engine.setPlosiveShieldStrength(saved.plosiveShieldStrength)
+                engine.setTubeDrive(saved.tubeDrive)
+                engine.setBreathControlStrength(saved.breathControlStrength)
                 engine.setBeatDuckingAmount(saved.beatDuckingAmount)
                 engine.setNoiseGateThresholdDb(saved.noiseGateThresholdDb)
                 engine.setVocalVolume(saved.vocalVolume)
@@ -203,6 +207,8 @@ class ChuneStudioViewModel(
                         formantSemitones = saved.formantSemitones,
                         deEsserStrength = saved.deEsserStrength,
                         plosiveShieldStrength = saved.plosiveShieldStrength,
+                        tubeDrive = saved.tubeDrive,
+                        breathControlStrength = saved.breathControlStrength,
                         beatDuckingAmount = saved.beatDuckingAmount,
                         noiseGateThresholdDb = saved.noiseGateThresholdDb,
                         vocalVolume = saved.vocalVolume,
@@ -467,7 +473,9 @@ class ChuneStudioViewModel(
             subOctaveMix = s.subOctaveMix,
             doublerMix = s.doublerMix,
             delayMix = s.delayMix,
-            delaySubdivision = s.delaySubdivision.nativeOrdinal
+            delaySubdivision = s.delaySubdivision.nativeOrdinal,
+            tubeDrive = s.tubeDrive,
+            breathControlStrength = s.breathControlStrength
         )
         val updated = (s.customPresets + newPreset).takeLast(12)
         _uiState.update {
@@ -500,6 +508,8 @@ class ChuneStudioViewModel(
         engine.setDoublerMix(custom.doublerMix)
         engine.setDelayMix(custom.delayMix)
         engine.setDelaySubdivision(custom.delaySubdivision)
+        engine.setTubeDrive(custom.tubeDrive)
+        engine.setBreathControlStrength(custom.breathControlStrength)
         engine.setFormantSemitones(custom.formantSemitones)
         engine.setBypassAutoTune(false)
         _uiState.update {
@@ -520,6 +530,8 @@ class ChuneStudioViewModel(
                 doublerMix = custom.doublerMix,
                 delayMix = custom.delayMix,
                 delaySubdivision = DelaySubdivisionUi.fromOrdinal(custom.delaySubdivision),
+                tubeDrive = custom.tubeDrive,
+                breathControlStrength = custom.breathControlStrength,
                 formantSemitones = custom.formantSemitones,
                 bypassAutoTune = false
             )
@@ -831,6 +843,20 @@ class ChuneStudioViewModel(
         persistProChain()
     }
 
+    fun onTubeDriveChange(value: Float) {
+        val v = value.coerceIn(0f, 1f)
+        engine.setTubeDrive(v)
+        _uiState.update { it.copy(tubeDrive = v) }
+        persistProChain()
+    }
+
+    fun onBreathControlChange(value: Float) {
+        val v = value.coerceIn(0f, 1f)
+        engine.setBreathControlStrength(v)
+        _uiState.update { it.copy(breathControlStrength = v) }
+        persistProChain()
+    }
+
     fun setPlosiveShieldStrength(strength01: Float) {
         val clamped = strength01.coerceIn(0f, 1f)
         engine.setPlosiveShieldStrength(clamped)
@@ -881,6 +907,8 @@ class ChuneStudioViewModel(
                 delaySubdivision = s.delaySubdivision.nativeOrdinal,
                 deEsserStrength = s.deEsserStrength,
                 plosiveShieldStrength = s.plosiveShieldStrength,
+                tubeDrive = s.tubeDrive,
+                breathControlStrength = s.breathControlStrength,
                 beatDuckingAmount = s.beatDuckingAmount,
                 noiseGateThresholdDb = s.noiseGateThresholdDb
             )
@@ -1182,6 +1210,8 @@ class ChuneStudioViewModel(
         val dly = if (take.delayMix >= 0f) take.delayMix else (if (basePreset.nativeOrdinal == 7) 0.34f else 0.08f)
         val dlySubdiv = DelaySubdivisionUi.fromOrdinal(take.delaySubdivision)
         val beatDuck = take.beatDuckingAmount.coerceIn(0f, 1f)
+        val tube = take.tubeDrive.coerceIn(0f, 1f)
+        val breath = take.breathControlStrength.coerceIn(0f, 1f)
         val beatCapo = kotlin.math.round(take.backingPitchSemitones).toInt().coerceIn(-6, 6)
 
         engine.setPreset(basePreset.nativeOrdinal)
@@ -1210,6 +1240,8 @@ class ChuneStudioViewModel(
         engine.setDelayMix(dly)
         engine.setDelaySubdivision(dlySubdiv.nativeOrdinal)
         engine.setBeatDuckingAmount(beatDuck)
+        engine.setTubeDrive(tube)
+        engine.setBreathControlStrength(breath)
         engine.setBypassAutoTune(false)
 
         _uiState.update {
@@ -1237,6 +1269,8 @@ class ChuneStudioViewModel(
                 delayMix = dly,
                 delaySubdivision = dlySubdiv,
                 beatDuckingAmount = beatDuck,
+                tubeDrive = tube,
+                breathControlStrength = breath,
                 bypassAutoTune = false,
                 showTakesSheet = false,
                 statusBannerMessage = "Loaded '${take.title}' vocal chain (${key.label} ${scale.shortLabel} • ${take.effectivePresetLabel})!"
@@ -1390,6 +1424,7 @@ class ChuneStudioViewModel(
                         vocalVolume = 1.0f,
                         backingVolume = 0f,
                         beatDuckingAmount = 0f,
+                        tubeDrive = take.tubeDrive,
                         backingStartFrame = 0.0,
                         includeBackingTrack = false,
                         enableDenoiser = take.offlineCleanDenoise,
@@ -1518,7 +1553,9 @@ class ChuneStudioViewModel(
             delaySubdivision = s.delaySubdivision.nativeOrdinal,
             formantSemitones = s.formantSemitones,
             backingPitchSemitones = s.instrumentalPitchSemitones.toFloat(),
-            beatDuckingAmount = s.beatDuckingAmount
+            beatDuckingAmount = s.beatDuckingAmount,
+            tubeDrive = s.tubeDrive,
+            breathControlStrength = s.breathControlStrength
         )
 
         if (_uiState.value.instrumentalTrack != null) {
@@ -1579,6 +1616,7 @@ class ChuneStudioViewModel(
                     backingVolume = s.instrumentalVolume,
                     backingPitchSemitones = targetBeatPitch,
                     beatDuckingAmount = s.beatDuckingAmount,
+                    tubeDrive = s.tubeDrive,
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
@@ -1601,6 +1639,8 @@ class ChuneStudioViewModel(
                     formantSemitones = newPreset.defaultFormantSemitones,
                     backingPitchSemitones = targetBeatPitch,
                     beatDuckingAmount = s.beatDuckingAmount,
+                    tubeDrive = s.tubeDrive,
+                    breathControlStrength = s.breathControlStrength,
                     offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()
@@ -1685,6 +1725,7 @@ class ChuneStudioViewModel(
                     backingVolume = s.instrumentalVolume,
                     backingPitchSemitones = targetBeatPitch,
                     beatDuckingAmount = s.beatDuckingAmount,
+                    tubeDrive = custom.tubeDrive,
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
@@ -1718,6 +1759,8 @@ class ChuneStudioViewModel(
                     formantSemitones = custom.formantSemitones,
                     backingPitchSemitones = targetBeatPitch,
                     beatDuckingAmount = s.beatDuckingAmount,
+                    tubeDrive = custom.tubeDrive,
+                    breathControlStrength = custom.breathControlStrength,
                     offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()
@@ -1808,6 +1851,7 @@ class ChuneStudioViewModel(
                     backingVolume = s.instrumentalVolume,
                     backingPitchSemitones = targetBeatPitch,
                     beatDuckingAmount = s.beatDuckingAmount,
+                    tubeDrive = s.tubeDrive,
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
@@ -1841,6 +1885,8 @@ class ChuneStudioViewModel(
                     formantSemitones = s.formantSemitones,
                     backingPitchSemitones = targetBeatPitch,
                     beatDuckingAmount = s.beatDuckingAmount,
+                    tubeDrive = s.tubeDrive,
+                    breathControlStrength = s.breathControlStrength,
                     offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()
@@ -1910,6 +1956,7 @@ class ChuneStudioViewModel(
                             vocalVolume = s.vocalVolume,
                             backingVolume = 0f,
                             beatDuckingAmount = 0f,
+                            tubeDrive = take.tubeDrive,
                             backingStartFrame = 0.0,
                             includeBackingTrack = false, // Pure 24-bit studio vocal stem for DAWs!
                             enableDenoiser = take.offlineCleanDenoise,
@@ -1964,6 +2011,7 @@ class ChuneStudioViewModel(
                             vocalVolume = s.vocalVolume,
                             backingVolume = 0f,
                             beatDuckingAmount = 0f,
+                            tubeDrive = take.tubeDrive,
                             backingStartFrame = 0.0,
                             includeBackingTrack = false,
                             enableDenoiser = take.offlineCleanDenoise,

@@ -104,6 +104,8 @@ class MainActivity : ComponentActivity() {
                     onDelaySubdivisionChange = studioViewModel::setDelaySubdivision,
                     onDeEsserStrengthChange = studioViewModel::setDeEsserStrength,
                     onPlosiveShieldStrengthChange = studioViewModel::setPlosiveShieldStrength,
+                    onTubeDriveChange = studioViewModel::onTubeDriveChange,
+                    onBreathControlChange = studioViewModel::onBreathControlChange,
                     onBeatDuckingAmountChange = studioViewModel::setBeatDuckingAmount,
                     onResetVocalCoachStats = studioViewModel::resetVocalCoachStats,
                     onNoiseGateThresholdChange = studioViewModel::setNoiseGateThresholdDb,

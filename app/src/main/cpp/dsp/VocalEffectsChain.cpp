@@ -23,6 +23,8 @@ void VocalEffectsChain::prepare(float sampleRate, int32_t maxBlockFrames) {
 
     telHpf_.setHighPass(sampleRate_, 380.0f, 0.90f);
     telLpf_.setLowPass(sampleRate_, 3300.0f, 0.90f);
+    exciterHpf_.setHighPass(sampleRate_, 2600.0f, 0.707f);
+    tubeDcR_ = clampf(1.0f - (kTwoPi * 18.0f / sampleRate_), 0.985f, 0.9995f);
 
     int32_t dCap = 1;
     while (dCap < static_cast<int32_t>(sampleRate_ * 0.055f)) {
@@ -70,9 +72,13 @@ void VocalEffectsChain::reset() {
     airEq_.reset();
     telHpf_.reset();
     telLpf_.reset();
+    exciterHpf_.reset();
     reverbPreHpf_.reset();
     delayFeedbackLpf_.reset();
+    tubeDcX1_ = 0.0f;
+    tubeDcY1_ = 0.0f;
     compEnv_ = 0.0f;
+    compReductionDb_ = 0.0f;
     harmonyHighShifter_.reset();
     harmonyLowShifter_.reset();
     subOctaveShifter_.reset();
@@ -253,15 +259,29 @@ void VocalEffectsChain::processMonoToStereo(
     const float baseDelayL = sampleRate_ * 0.014f;
     const float baseDelayR = sampleRate_ * 0.021f;
     const float modDepth = sampleRate_ * 0.0018f;
+    float maxReductionDb = 0.0f;
 
     for (int32_t i = 0; i < numFrames; ++i) {
-        // 1. Tone EQ + Optional Vintage Lo-Fi Telephone Bandpass + Warm Tube Drive
+        // 1. Tone EQ + Optional Vintage Lo-Fi Telephone Bandpass + Warm Asymmetric Tube Saturation & Air Exciter
         float v = warmthEq_.process(monoIn[i]);
         v = airEq_.process(v);
         if (telephoneBandpass_ > 0.01f) {
             const float band = telLpf_.process(telHpf_.process(v));
             const float grit = std::tanh(band * 2.35f) * 0.86f;
             v = v * (1.0f - telephoneBandpass_) + grit * telephoneBandpass_;
+        }
+        if (tubeDrive_ > 0.005f) {
+            // Asymmetric Class-A triode saturation (2nd + 3rd harmonics) + parallel >2.6 kHz vocal air exciter
+            const float driveGain = 1.0f + tubeDrive_ * 3.2f;
+            const float bias = 0.14f * tubeDrive_;
+            const float satRaw = (std::tanh(v * driveGain + bias) - std::tanh(bias)) / std::tanh(driveGain);
+            const float satClean = satRaw - tubeDcX1_ + tubeDcR_ * tubeDcY1_;
+            tubeDcX1_ = satRaw;
+            tubeDcY1_ = satClean;
+
+            const float highAir = exciterHpf_.process(v);
+            const float airSparkle = std::tanh(highAir * (1.6f + tubeDrive_ * 3.8f)) * (0.28f * tubeDrive_);
+            v = v * (1.0f - 0.58f * tubeDrive_) + satClean * (0.58f * tubeDrive_) + airSparkle;
         }
 
         // 2. Optical Vocal Compressor
@@ -274,6 +294,8 @@ void VocalEffectsChain::processMonoToStereo(
             const float overRatio = compEnv_ / compThreshold;
             const float fullGain = std::pow(overRatio, -0.71f);
             compGain = 1.0f - compAmount_ * (1.0f - fullGain);
+            const float redDb = -20.0f * std::log10(std::max(compGain, 0.05f));
+            if (redDb > maxReductionDb) maxReductionDb = redDb;
         }
         v *= compGain * makeupGain;
 
@@ -354,6 +376,9 @@ void VocalEffectsChain::processMonoToStereo(
         outLeft[i] = sigL;
         outRight[i] = sigR;
     }
+    compReductionDb_ = (maxReductionDb > compReductionDb_)
+        ? maxReductionDb
+        : (compReductionDb_ * 0.86f + maxReductionDb * 0.14f);
 }
 
 } // namespace chune::dsp

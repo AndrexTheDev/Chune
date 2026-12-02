@@ -74,3 +74,8 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **8.2** **v4.4.0 In-Repo Toolchain & Concurrency Hardening:** Tracked `toolchain.versions`, `Makefile`, `.devcontainer/devcontainer.json`, self-bootstrapping `scripts/setup_android_toolchain.sh` (Temurin JDK 17 + SDK 35 + NDK 27.2.12479018 + CMake 3.22.1), `scripts/verify_apk_alignment.py` (16-KB ELF `PT_LOAD` + `ZIP_STORED` verification), and 3-stage `scripts/run_dsp_tests.sh` (ASan+UBSan, ThreadSanitizer concurrency Suite 28, `-O3` Release benchmark).
 - [x] **8.3** **v4.5.0 Plosive Pop-Filter, Sidechain Beat Pocket, Delay Subdivisions & Live Vocal Coach:** Phase-immune Dynamic Plosive Pop-Filter (`< 130 Hz` transient `"P/B"` burst suppressor vs. `> 280 Hz` harmonic body detector), 5-Mode Tempo-Synced Ping-Pong Delay Subdivisions (`AUTO`, `1/8`, `1/8D`, `1/4`, `1/4T`), Sidechain Vocal Pocket Beat Ducking (`0..100%` up to `-4.5 dB` live & offline render), and Pro Live Vocal Coach Intonation & Sung Range bar (`IN-KEY %` + `RANGE` + 1-tap `RESET`).
 
+## Phase 9: Chune v4.6.0 Studio Tone & Modal Intelligence (in progress)
+- [ ] **9.1** Asymmetric Class-A Tube Drive with parallel vocal-air exciter and DC blocking; live optical-compressor gain-reduction readout.
+- [ ] **9.2** Modal Auto-Key refinement for Trap Phrygian, Dorian, Mixolydian, and Phrygian Dominant; preserve diatonic Major/Natural Minor detection.
+- [ ] **9.3** Singing-safe breath control, exposed in the Pro mic/dynamics rack and saved/restored with studio/take chains.
+- [ ] **9.4** Complete C++ and Kotlin regression coverage, Android lint/build verification, release notes and v4.6.0 (`versionCode=21`) rollout after green CI.
