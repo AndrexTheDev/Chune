@@ -36,6 +36,31 @@ enum class MusicalScale(val nativeOrdinal: Int, val label: String, val shortLabe
     MELODIC_MINOR(10, "Melodic Minor (Soul/Jazz)", "Mel Min"),
     PHRYGIAN_DOMINANT(11, "Hijaz / Phrygian Dom", "Hijaz");
 
+    fun defaultPitchClassMask(root: MusicalKey): Int {
+        val relMask = when (this) {
+            CHROMATIC -> 0x0FFF
+            MAJOR -> (1 shl 0) or (1 shl 2) or (1 shl 4) or (1 shl 5) or (1 shl 7) or (1 shl 9) or (1 shl 11)
+            NATURAL_MINOR -> (1 shl 0) or (1 shl 2) or (1 shl 3) or (1 shl 5) or (1 shl 7) or (1 shl 8) or (1 shl 10)
+            HARMONIC_MINOR -> (1 shl 0) or (1 shl 2) or (1 shl 3) or (1 shl 5) or (1 shl 7) or (1 shl 8) or (1 shl 11)
+            MAJOR_PENTATONIC -> (1 shl 0) or (1 shl 2) or (1 shl 4) or (1 shl 7) or (1 shl 9)
+            MINOR_PENTATONIC -> (1 shl 0) or (1 shl 3) or (1 shl 5) or (1 shl 7) or (1 shl 10)
+            BLUES -> (1 shl 0) or (1 shl 3) or (1 shl 5) or (1 shl 6) or (1 shl 7) or (1 shl 10)
+            TRAP_PHRYGIAN -> (1 shl 0) or (1 shl 1) or (1 shl 3) or (1 shl 5) or (1 shl 7) or (1 shl 8) or (1 shl 10)
+            DORIAN -> (1 shl 0) or (1 shl 2) or (1 shl 3) or (1 shl 5) or (1 shl 7) or (1 shl 9) or (1 shl 10)
+            MIXOLYDIAN -> (1 shl 0) or (1 shl 2) or (1 shl 4) or (1 shl 5) or (1 shl 7) or (1 shl 9) or (1 shl 10)
+            MELODIC_MINOR -> (1 shl 0) or (1 shl 2) or (1 shl 3) or (1 shl 5) or (1 shl 7) or (1 shl 9) or (1 shl 11)
+            PHRYGIAN_DOMINANT -> (1 shl 0) or (1 shl 1) or (1 shl 4) or (1 shl 5) or (1 shl 7) or (1 shl 8) or (1 shl 10)
+        }
+        var absMask = 0
+        for (rel in 0 until 12) {
+            if (((relMask shr rel) and 1) != 0) {
+                val pc = (root.pitchClass + rel) % 12
+                absMask = absMask or (1 shl pc)
+            }
+        }
+        return absMask and 0x0FFF
+    }
+
     companion object {
         fun fromOrdinal(ord: Int): MusicalScale =
             entries.firstOrNull { it.nativeOrdinal == ord } ?: NATURAL_MINOR
@@ -281,6 +306,7 @@ data class RecordedTake(
     val doublerMix: Float = -1f,
     val delayMix: Float = -1f,
     val formantSemitones: Float = -99f,
+    val backingPitchSemitones: Float = 0f,
     val rootKeyPitchClass: Int = 0,
     val scaleOrdinal: Int = 2,
     val customNoteMask: Int = 0,

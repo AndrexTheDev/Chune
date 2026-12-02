@@ -620,8 +620,11 @@ class ChuneStudioViewModel(
      * in or out of the active Auto-Tune scale target mask (never allows all 12 notes to turn off).
      */
     fun toggleScaleNoteBypass(noteKey: MusicalKey) {
-        val currentMask = _uiState.value.telemetry.effectivePitchClassMask.let {
-            if (it in 1..0x0FFF) it else 0x0FFF
+        val s = _uiState.value
+        val currentMask = when {
+            s.customNoteMask in 1..0x0FFF -> s.customNoteMask
+            s.engineRunning && s.telemetry.effectivePitchClassMask in 1..0x0FFF -> s.telemetry.effectivePitchClassMask
+            else -> s.selectedScale.defaultPitchClassMask(s.selectedKey)
         }
         val bit = 1 shl noteKey.pitchClass
         val nextMask = (currentMask xor bit) and 0x0FFF
@@ -629,12 +632,12 @@ class ChuneStudioViewModel(
 
         engine.setAutoKeyEnabled(false)
         engine.setCustomNoteMask(nextMask)
-        val s = _uiState.value
         val enabledNow = (nextMask and bit) != 0
         _uiState.update {
             it.copy(
                 autoKeyEnabled = false,
                 customNoteMask = nextMask,
+                telemetry = it.telemetry.copy(effectivePitchClassMask = nextMask),
                 statusBannerMessage = if (enabledNow) {
                     "Note ${noteKey.label} enabled in custom scale"
                 } else {
@@ -1119,11 +1122,18 @@ class ChuneStudioViewModel(
         val subOct = if (take.subOctaveMix >= 0f) take.subOctaveMix else (if (basePreset.nativeOrdinal == 8) 0.42f else 0f)
         val dbl = if (take.doublerMix >= 0f) take.doublerMix else (if (basePreset.nativeOrdinal == 4) 0.35f else 0.14f)
         val dly = if (take.delayMix >= 0f) take.delayMix else (if (basePreset.nativeOrdinal == 7) 0.34f else 0.08f)
+        val beatCapo = kotlin.math.round(take.backingPitchSemitones).toInt().coerceIn(-6, 6)
 
         engine.setPreset(basePreset.nativeOrdinal)
         engine.setAutoKeyEnabled(false)
         engine.setKeyAndScale(key.pitchClass, scale.nativeOrdinal)
         engine.setCustomNoteMask(take.customNoteMask)
+        if (_uiState.value.instrumentalTrack != null) {
+            engine.setInstrumentalPitchSemitones(beatCapo.toFloat())
+            val scaledBpm = (_uiState.value.instrumentalTrack!!.detectedBpm.toFloat() *
+                Math.pow(2.0, beatCapo / 12.0).toFloat()).coerceIn(65f, 190f)
+            engine.setManualBpm(scaledBpm)
+        }
         engine.setRetuneSpeedMs(retune)
         engine.setHumanize(hum)
         engine.setFlexTune(flex)
@@ -1148,6 +1158,7 @@ class ChuneStudioViewModel(
                 selectedKey = key,
                 selectedScale = scale,
                 customNoteMask = take.customNoteMask,
+                instrumentalPitchSemitones = if (it.instrumentalTrack != null) beatCapo else it.instrumentalPitchSemitones,
                 retuneSpeedMs = retune,
                 humanize = hum,
                 flexTune = flex,
@@ -1413,7 +1424,8 @@ class ChuneStudioViewModel(
                 subOctaveMix = s.subOctaveMix,
                 doublerMix = s.doublerMix,
                 delayMix = s.delayMix,
-                formantSemitones = s.formantSemitones
+                formantSemitones = s.formantSemitones,
+                backingPitchSemitones = s.instrumentalPitchSemitones.toFloat()
             )
             currentRecordingFile = null
         }
@@ -1450,6 +1462,7 @@ class ChuneStudioViewModel(
                 take.scaleOrdinal
             }
             val targetMask = if (useStudioKey) s.customNoteMask else take.customNoteMask
+            val targetBeatPitch = if (useStudioKey) s.instrumentalPitchSemitones.toFloat() else take.backingPitchSemitones
             val withBeat = includeBeatMix && (s.instrumentalTrack != null)
             _uiState.update {
                 it.copy(
@@ -1473,6 +1486,7 @@ class ChuneStudioViewModel(
                     reverbMix = newPreset.defaultReverbMix,
                     vocalVolume = s.vocalVolume,
                     backingVolume = s.instrumentalVolume,
+                    backingPitchSemitones = targetBeatPitch,
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
@@ -1493,6 +1507,7 @@ class ChuneStudioViewModel(
                     reverbMix = newPreset.defaultReverbMix,
                     harmonyMix = newPreset.defaultHarmonyMix,
                     formantSemitones = newPreset.defaultFormantSemitones,
+                    backingPitchSemitones = targetBeatPitch,
                     offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()
@@ -1540,6 +1555,7 @@ class ChuneStudioViewModel(
                 take.scaleOrdinal
             }
             val targetMask = if (useStudioKey) s.customNoteMask else take.customNoteMask
+            val targetBeatPitch = if (useStudioKey) s.instrumentalPitchSemitones.toFloat() else take.backingPitchSemitones
             val withBeat = includeBeatMix && (s.instrumentalTrack != null)
             _uiState.update {
                 it.copy(
@@ -1573,6 +1589,7 @@ class ChuneStudioViewModel(
                     delayMix = custom.delayMix,
                     vocalVolume = s.vocalVolume,
                     backingVolume = s.instrumentalVolume,
+                    backingPitchSemitones = targetBeatPitch,
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
@@ -1603,6 +1620,7 @@ class ChuneStudioViewModel(
                     doublerMix = custom.doublerMix,
                     delayMix = custom.delayMix,
                     formantSemitones = custom.formantSemitones,
+                    backingPitchSemitones = targetBeatPitch,
                     offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()
@@ -1654,6 +1672,7 @@ class ChuneStudioViewModel(
                 take.scaleOrdinal
             }
             val targetMask = if (useStudioKey) s.customNoteMask else take.customNoteMask
+            val targetBeatPitch = if (useStudioKey) s.instrumentalPitchSemitones.toFloat() else take.backingPitchSemitones
             val withBeat = includeBeatMix && (s.instrumentalTrack != null)
             val activeCustom = s.customPresets.firstOrNull { it.id == s.activeCustomPresetId }
             val chainLabel = activeCustom?.name ?: "${s.selectedPreset.title} (Live)"
@@ -1689,6 +1708,7 @@ class ChuneStudioViewModel(
                     delayMix = s.delayMix,
                     vocalVolume = s.vocalVolume,
                     backingVolume = s.instrumentalVolume,
+                    backingPitchSemitones = targetBeatPitch,
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
@@ -1719,6 +1739,7 @@ class ChuneStudioViewModel(
                     doublerMix = s.doublerMix,
                     delayMix = s.delayMix,
                     formantSemitones = s.formantSemitones,
+                    backingPitchSemitones = targetBeatPitch,
                     offlineCleanDenoise = offlineCleanDenoise
                 )
                 refreshSavedTakes()

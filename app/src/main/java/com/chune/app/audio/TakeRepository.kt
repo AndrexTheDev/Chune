@@ -407,6 +407,9 @@ object TakeMetadataCodec {
         if (meta.formantSemitones > -50f) {
             entries.add(String.format(Locale.US, """"formantSemitones":%.4f""", meta.formantSemitones))
         }
+        if (kotlin.math.abs(meta.backingPitchSemitones) >= 0.01f) {
+            entries.add(String.format(Locale.US, """"backingPitchSemitones":%.4f""", meta.backingPitchSemitones))
+        }
         if (meta.offlineCleanDenoise) {
             entries.add(""""offlineCleanDenoise":true""")
         }

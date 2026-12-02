@@ -115,9 +115,17 @@ void ChuneDspPipeline::setMicProfile(MicProfile profile) {
 }
 
 void ChuneDspPipeline::setKeyAndScale(int32_t rootKey, ScaleType scale) {
-    manualRootKey_.store(((rootKey % 12) + 12) % 12, std::memory_order_relaxed);
+    const int32_t normRoot = ((rootKey % 12) + 12) % 12;
+    manualRootKey_.store(normRoot, std::memory_order_relaxed);
     manualScaleType_.store(static_cast<int32_t>(scale), std::memory_order_relaxed);
     customNoteMask_.store(0U, std::memory_order_relaxed); // Reset note bypasses when picking new key/scale
+    uint16_t mask = 0U;
+    for (int32_t pc = 0; pc < 12; ++pc) {
+        if (ScaleQuantizer::isNoteInScale(pc, normRoot, scale)) {
+            mask |= static_cast<uint16_t>(1U << pc);
+        }
+    }
+    telEffectiveMask_.store(mask != 0U ? mask : 0x0FFFU, std::memory_order_relaxed);
     keyScaleDirty_.store(true, std::memory_order_release);
     noteMaskDirty_.store(true, std::memory_order_release);
 }
@@ -549,10 +557,18 @@ void ChuneDspPipeline::processFullDuplex(
                             accompLeftScratch_.data() + (i + 1),
                             accompRightScratch_.data() + (i + 1),
                             remAfterCountIn);
+                        bool didWrapAfterCountIn = false;
                         backingPlayer_.mixIntoStereo(
                             accompLeftScratch_.data() + (i + 1),
                             accompRightScratch_.data() + (i + 1),
-                            remAfterCountIn);
+                            remAfterCountIn,
+                            &didWrapAfterCountIn);
+                        if (didWrapAfterCountIn && overdubPlayer_.hasTrack()) {
+                            syncOverdubPlayheadToBacking();
+                            if (backingPlayer_.isPlaying()) {
+                                overdubPlayer_.setPlaying(true);
+                            }
+                        }
                     }
                 }
             } else if (metroOn) {
