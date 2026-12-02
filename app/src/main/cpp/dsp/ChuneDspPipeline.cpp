@@ -113,6 +113,8 @@ void ChuneDspPipeline::setPreset(PresetId presetId) {
     customDoubler_.store(-1.0f, std::memory_order_relaxed);
     customDelay_.store(-1.0f, std::memory_order_relaxed);
     customDelaySubdiv_.store(0, std::memory_order_relaxed);
+    customTubeDrive_.store(-1.0f, std::memory_order_relaxed);
+    customBreathControl_.store(-1.0f, std::memory_order_relaxed);
     presetDirty_.store(true, std::memory_order_release);
 }
 
@@ -201,6 +203,15 @@ void ChuneDspPipeline::setDelaySubdivision(int32_t subdivOrdinal) {
     customDelaySubdiv_.store(std::clamp(subdivOrdinal, 0, 4), std::memory_order_release);
 }
 
+void ChuneDspPipeline::setTubeDrive(float drive01) {
+    customTubeDrive_.store(clampf(drive01, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+void ChuneDspPipeline::setBreathControlStrength(float strength01) {
+    customBreathControl_.store(clampf(strength01, 0.0f, 1.0f), std::memory_order_relaxed);
+    micProDirty_.store(true, std::memory_order_release);
+}
+
 void ChuneDspPipeline::setDeEsserStrength(float strength01) {
     customDeEsser_.store(clampf(strength01, 0.0f, 1.0f), std::memory_order_relaxed);
     micProDirty_.store(true, std::memory_order_release);
@@ -235,6 +246,8 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
         if (deEss >= 0.0f) micConditioner_.setDeEsserStrength(deEss);
         const float plosive = customPlosive_.load(std::memory_order_relaxed);
         if (plosive >= 0.0f) micConditioner_.setPlosiveShieldStrength(plosive);
+        const float breath = customBreathControl_.load(std::memory_order_relaxed);
+        if (breath >= 0.0f) micConditioner_.setBreathControlStrength(breath);
         const float gateDb = customGateDb_.load(std::memory_order_relaxed);
         if (gateDb <= 0.0f) micConditioner_.setNoiseGateThresholdDb(gateDb);
     }
@@ -328,6 +341,8 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
     if (dly >= 0.0f) vocalFx_.setDelayMixOverride(dly);
     vocalFx_.setDelaySubdivision(
         static_cast<DelaySubdivision>(std::clamp(customDelaySubdiv_.load(std::memory_order_relaxed), 0, 4)));
+    const float tubeDrive = customTubeDrive_.load(std::memory_order_relaxed);
+    if (tubeDrive >= 0.0f) vocalFx_.setTubeDriveOverride(tubeDrive);
 }
 
 void ChuneDspPipeline::processFullDuplex(
@@ -417,7 +432,7 @@ void ChuneDspPipeline::processFullDuplex(
         }
 
         // 2. Universal Phone Mic / USB Mic Conditioning + Split-Band Dynamic De-Esser
-        micConditioner_.process(monoMicScratch_.data(), chunkFrames);
+        micConditioner_.process(monoMicScratch_.data(), chunkFrames, telVoiced_.load(std::memory_order_relaxed));
 
         // 2b. Singing-Safe 24-Bark Spectral Denoiser (freezes noise floor during voiced singing)
         spectralDenoiser_.process(
@@ -733,6 +748,8 @@ void ChuneDspPipeline::processFullDuplex(
     telAutoGainDb_.store(micConditioner_.getCurrentAutoGainDb(), std::memory_order_relaxed);
     telDeEsserDb_.store(micConditioner_.getDeEsserReductionDb(), std::memory_order_relaxed);
     telPlosiveDb_.store(micConditioner_.getPlosiveReductionDb(), std::memory_order_relaxed);
+    telBreathReductionDb_.store(micConditioner_.getBreathReductionDb(), std::memory_order_relaxed);
+    telCompReductionDb_.store(vocalFx_.getCompressorReductionDb(), std::memory_order_relaxed);
 }
 
 AutoKeyDetector::DetectedKey ChuneDspPipeline::loadInstrumentalTrack(
@@ -939,6 +956,7 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     offlineQuantizer.prepare(fs / 64.0f);
     offlinePsola.prepare(fs);
     offlineFx.prepare(fs);
+    offlineFx.setTubeDriveOverride(params.tubeDrive);
 
     const VocalPreset preset = getBuiltInPreset(params.presetId);
     offlineQuantizer.setA4ReferenceHz(params.a4ReferenceHz);
@@ -1213,6 +1231,8 @@ LiveTelemetrySnapshot ChuneDspPipeline::getTelemetry() const {
     snap.autoGainBoostDb = telAutoGainDb_.load(std::memory_order_relaxed);
     snap.deEsserReductionDb = telDeEsserDb_.load(std::memory_order_relaxed);
     snap.plosiveReductionDb = telPlosiveDb_.load(std::memory_order_relaxed);
+    snap.compReductionDb = telCompReductionDb_.load(std::memory_order_relaxed);
+    snap.breathReductionDb = telBreathReductionDb_.load(std::memory_order_relaxed);
     snap.beatDuckingDb = telBeatDuckDb_.load(std::memory_order_relaxed);
 
     snap.backingTrackLoaded = backingPlayer_.hasTrack();

@@ -278,6 +278,15 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetPlosiveShieldStrength(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetTubeDrive(JNIEnv*, jobject, jfloat value) {
+    getOrCreateEngine()->dsp().setTubeDrive(value);
+}
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetBreathControlStrength(JNIEnv*, jobject, jfloat value) {
+    getOrCreateEngine()->dsp().setBreathControlStrength(value);
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSetBeatDuckingAmount(
     JNIEnv* /*env*/,
     jobject /*thiz*/,
@@ -532,6 +541,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     jfloat backingVolume,
     jfloat backingPitchSemitones,
     jfloat beatDuckingAmount,
+    jfloat tubeDrive,
     jdouble backingStartFrame,
     jboolean includeBackingTrack,
     jboolean enableDenoiser,
@@ -580,6 +590,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     params.beatDuckingAmount = (beatDuckingAmount < 0.0f)
         ? engine->dsp().getBeatDuckingAmount()
         : beatDuckingAmount;
+    params.tubeDrive = tubeDrive;
     params.a4ReferenceHz = engine->dsp().getA4ReferenceHz();
     params.bpm = engine->dsp().getDetectedBpm();
     params.latencyCompensationMs = engine->dsp().getRoundTripLatencyMs();
@@ -667,13 +678,13 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     jobject /*thiz*/,
     jfloatArray outArray) {
 
-    if (outArray == nullptr || env->GetArrayLength(outArray) < 35) return;
+    if (outArray == nullptr || env->GetArrayLength(outArray) < 37) return;
 
     auto* engine = getOrCreateEngine();
     engine->pollHardwareDiagnostics();
     const auto snap = engine->dsp().getTelemetry();
 
-    jfloat packed[35];
+    jfloat packed[37];
     packed[0] = snap.detectedHz;
     packed[1] = snap.targetMidi;
     packed[2] = snap.centsError;
@@ -709,8 +720,10 @@ Java_com_chune_app_audio_NativeAudioBridge_nativePollTelemetry(
     packed[32] = snap.smoothedTargetMidi;
     packed[33] = snap.plosiveReductionDb;
     packed[34] = snap.beatDuckingDb;
+    packed[35] = snap.compReductionDb;
+    packed[36] = snap.breathReductionDb;
 
-    env->SetFloatArrayRegion(outArray, 0, 35, packed);
+    env->SetFloatArrayRegion(outArray, 0, 37, packed);
 }
 
 } // extern "C"

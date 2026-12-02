@@ -59,6 +59,86 @@ constexpr std::array<float, 12> kMinorProfile = {
     2.54f, 4.75f, 3.98f, 2.69f, 3.34f, 3.17f
 };
 
+// v4.6 Modal Genre Profiles (Trap Phrygian b2, R&B Dorian nat6, Afrobeats Mixolydian b7, Hijaz Phrygian Dom)
+constexpr std::array<float, 12> kTrapPhrygianProfile = {
+    6.40f, 5.15f, 2.10f, 5.10f, 2.30f, 3.60f,
+    2.40f, 4.85f, 4.10f, 2.40f, 3.45f, 2.20f
+};
+
+constexpr std::array<float, 12> kDorianProfile = {
+    6.35f, 2.35f, 3.60f, 5.25f, 2.40f, 3.60f,
+    2.45f, 4.85f, 2.25f, 4.65f, 3.85f, 2.40f
+};
+
+constexpr std::array<float, 12> kMixolydianProfile = {
+    6.35f, 2.20f, 3.55f, 2.30f, 4.45f, 3.95f,
+    2.40f, 5.15f, 2.30f, 3.65f, 4.45f, 2.15f
+};
+
+constexpr std::array<float, 12> kPhrygianDomProfile = {
+    6.40f, 5.05f, 2.05f, 2.25f, 5.15f, 3.70f,
+    2.35f, 4.90f, 4.05f, 2.35f, 3.45f, 2.15f
+};
+
+const std::array<float, 12>& profileForDetectedScale(ScaleType scale) {
+    switch (scale) {
+        case ScaleType::Major:        return kMajorProfile;
+        case ScaleType::TrapPhrygian: return kTrapPhrygianProfile;
+        case ScaleType::Dorian:       return kDorianProfile;
+        case ScaleType::Mixolydian:   return kMixolydianProfile;
+        case ScaleType::PhrygianDom:  return kPhrygianDomProfile;
+        default:                      return kMinorProfile;
+    }
+}
+
+ScaleType refineModalScale(const std::array<float, 12>& chroma,
+                           int32_t root,
+                           ScaleType baseScale) {
+    const auto deg = [&](int32_t semi) -> float {
+        return chroma[(root + semi) % 12];
+    };
+    const float tonic = std::max(deg(0), 1e-6f);
+
+    if (baseScale == ScaleType::NaturalMinor) {
+        const float b2   = deg(1);
+        const float nat2 = deg(2);
+        const float min3 = deg(3);
+        const float maj3 = deg(4);
+        const float min6 = deg(8);
+        const float nat6 = deg(9);
+
+        // Phrygian Dominant (Hijaz / Reggaeton / Drill): strong b2 AND Major 3rd dominating Minor 3rd
+        if (b2 > tonic * 0.18f && b2 > nat2 * 1.45f && maj3 > min3 * 1.25f) {
+            return ScaleType::PhrygianDom;
+        }
+        // Dark Trap Phrygian: prominent b2 half-step tension dominating natural 2nd
+        if (b2 > tonic * 0.18f && b2 > nat2 * 1.45f) {
+            return ScaleType::TrapPhrygian;
+        }
+        // R&B / Neo-Soul Dorian: minor 3rd + raised natural 6th clearly dominating b6
+        if (min3 > maj3 * 1.15f && nat6 > tonic * 0.20f && nat6 > min6 * 1.55f) {
+            return ScaleType::Dorian;
+        }
+    } else if (baseScale == ScaleType::Major) {
+        const float b2   = deg(1);
+        const float nat2 = deg(2);
+        const float min3 = deg(3);
+        const float maj3 = deg(4);
+        const float b7   = deg(10);
+        const float maj7 = deg(11);
+
+        // Phrygian Dominant when major 3rd + b2 initially correlated closer to Major
+        if (b2 > tonic * 0.18f && b2 > nat2 * 1.45f && maj3 > min3 * 1.25f) {
+            return ScaleType::PhrygianDom;
+        }
+        // Afrobeats / Pop-Rock Mixolydian: Major 3rd + dominant b7 clearly dominating Major 7th
+        if (maj3 > min3 * 1.15f && b7 > tonic * 0.20f && b7 > maj7 * 1.55f) {
+            return ScaleType::Mixolydian;
+        }
+    }
+    return baseScale;
+}
+
 float pearsonCorrelation(const std::array<float, 12>& chroma,
                          const std::array<float, 12>& profile,
                          int32_t rootOffset) {
@@ -343,9 +423,35 @@ void AutoKeyDetector::evaluateProfiles() {
         }
     }
 
+    // Stage 2: Modal Color Refinement. Scan all candidate tonics instead of only the winning
+    // Major/Minor tonic: relative-key ambiguity otherwise hides modal roots (e.g. C Phrygian Dominant
+    // can initially look like F Natural Minor). Strong characteristic-degree gates in
+    // refineModalScale() protect diatonic Major/Natural Minor from false promotion.
+    int32_t modalRoot = bestRoot;
+    ScaleType modalScale = bestScale;
+    float modalCorr = bestCorr;
+    constexpr ScaleType kBaseScales[2] = {ScaleType::Major, ScaleType::NaturalMinor};
+    for (int32_t root = 0; root < 12; ++root) {
+        for (const ScaleType base : kBaseScales) {
+            const ScaleType candidate = refineModalScale(chromaHistogram_, root, base);
+            if (candidate == base) continue;
+            const float corr = pearsonCorrelation(chromaHistogram_, profileForDetectedScale(candidate), root);
+            if (corr > modalCorr) {
+                modalRoot = root;
+                modalScale = candidate;
+                modalCorr = corr;
+            }
+        }
+    }
+    if (modalScale != bestScale && modalCorr >= bestCorr - 0.01f) {
+        bestRoot = modalRoot;
+        bestScale = modalScale;
+        bestCorr = modalCorr;
+    }
+
     // Hysteresis against key flipping unless new key correlation beats current key by margin
     if (currentKey_.locked) {
-        const auto& activeProf = (currentKey_.scale == ScaleType::Major) ? kMajorProfile : kMinorProfile;
+        const auto& activeProf = profileForDetectedScale(currentKey_.scale);
         const float currentKeyCorr = pearsonCorrelation(chromaHistogram_, activeProf, currentKey_.rootKey);
         if (bestCorr < currentKeyCorr + 0.06f) {
             currentKey_.confidence = clampf((currentKeyCorr + 1.0f) * 0.5f, 0.0f, 1.0f);

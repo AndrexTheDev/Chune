@@ -295,7 +295,9 @@ data class CustomUserPreset(
     val subOctaveMix: Float = if (basePresetOrdinal == 8) 0.42f else 0.0f,
     val doublerMix: Float = if (basePresetOrdinal == 4) 0.35f else 0.14f,
     val delayMix: Float = if (basePresetOrdinal == 7) 0.34f else 0.08f,
-    val delaySubdivision: Int = 0
+    val delaySubdivision: Int = 0,
+    val tubeDrive: Float = 0f,
+    val breathControlStrength: Float = 0.45f
 )
 
 data class RecordedTake(
@@ -323,6 +325,8 @@ data class RecordedTake(
     val formantSemitones: Float = -99f,
     val backingPitchSemitones: Float = 0f,
     val beatDuckingAmount: Float = 0f,
+    val tubeDrive: Float = 0f,
+    val breathControlStrength: Float = 0.45f,
     val rootKeyPitchClass: Int = 0,
     val scaleOrdinal: Int = 2,
     val customNoteMask: Int = 0,
@@ -360,6 +364,8 @@ data class LivePitchTelemetry(
     val autoGainBoostDb: Float = 0f,
     val deEsserReductionDb: Float = 0f,
     val plosiveReductionDb: Float = 0f,
+    val compReductionDb: Float = 0f,
+    val breathReductionDb: Float = 0f,
     val beatDuckingDb: Float = 0f,
     val backingPlaying: Boolean = false,
     val backingProgress: Float = 0f,

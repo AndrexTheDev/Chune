@@ -37,6 +37,8 @@ struct LiveTelemetrySnapshot {
     float autoGainBoostDb = 0.0f;
     float deEsserReductionDb = 0.0f;
     float plosiveReductionDb = 0.0f;
+    float compReductionDb = 0.0f;
+    float breathReductionDb = 0.0f;
     float beatDuckingDb = 0.0f;
 
     bool backingTrackLoaded = false;
@@ -73,7 +75,8 @@ struct NonDestructiveRemixParams {
     float vocalVolume = 1.0f;
     float backingVolume = 0.72f;
     float backingPitchSemitones = 0.0f; // v4.3: Beat Key-Capo / Varispeed shift (-6..+6 st)
-    float beatDuckingAmount = 0.0f;  // v4.5: Sidechain Vocal Pocket Beat Ducking (0.0 .. 1.0 -> up to -4.5 dB)
+    float beatDuckingAmount = 0.0f;
+    float tubeDrive = 0.0f;  // v4.6: asymmetric tube saturation + parallel air exciter (0..1)
     float bpm = 120.0f;
     float latencyCompensationMs = 0.0f;
     double backingStartFrame = 0.0;
@@ -158,6 +161,8 @@ public:
     void setDelayMix(float delay01);
     void setDelaySubdivision(int32_t subdivOrdinal);
     int32_t getDelaySubdivision() const { return customDelaySubdiv_.load(std::memory_order_acquire); }
+    void setTubeDrive(float drive01);
+    void setBreathControlStrength(float strength01);
     void setDeEsserStrength(float strength01);
     void setPlosiveShieldStrength(float strength01);
     void setNoiseGateThresholdDb(float thresholdDb);
@@ -386,6 +391,8 @@ private:
     std::atomic<int32_t> customDelaySubdiv_{0};
     std::atomic<float> customDeEsser_{-1.0f};
     std::atomic<float> customPlosive_{-1.0f};
+    std::atomic<float> customTubeDrive_{-1.0f};
+    std::atomic<float> customBreathControl_{-1.0f};
     std::atomic<float> customGateDb_{99.0f};
     std::atomic<bool> micProDirty_{false};
     std::atomic<float> vocalVolume_{1.0f};
@@ -423,6 +430,8 @@ private:
     std::atomic<float> telAutoGainDb_{0.0f};
     std::atomic<float> telDeEsserDb_{0.0f};
     std::atomic<float> telPlosiveDb_{0.0f};
+    std::atomic<float> telCompReductionDb_{0.0f};
+    std::atomic<float> telBreathReductionDb_{0.0f};
     std::atomic<float> telBeatDuckDb_{0.0f};
 };
 

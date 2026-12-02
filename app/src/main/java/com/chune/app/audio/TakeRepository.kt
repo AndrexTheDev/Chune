@@ -56,6 +56,8 @@ class TakeRepository(private val context: Context) {
         formantSemitones: Float = -99f,
         backingPitchSemitones: Float = 0f,
         beatDuckingAmount: Float = 0f,
+        tubeDrive: Float = 0f,
+        breathControlStrength: Float = 0.45f,
         offlineCleanDenoise: Boolean = false
     ) {
         runCatching {
@@ -86,6 +88,8 @@ class TakeRepository(private val context: Context) {
                         formantSemitones = formantSemitones,
                         backingPitchSemitones = backingPitchSemitones.coerceIn(-6f, 6f),
                         beatDuckingAmount = beatDuckingAmount.coerceIn(0f, 1f),
+                        tubeDrive = tubeDrive.coerceIn(0f, 1f),
+                        breathControlStrength = breathControlStrength.coerceIn(0f, 1f),
                         offlineCleanDenoise = offlineCleanDenoise
                     )
                 )
@@ -141,6 +145,8 @@ class TakeRepository(private val context: Context) {
                     formantSemitones = meta.formantSemitones,
                     backingPitchSemitones = meta.backingPitchSemitones,
                     beatDuckingAmount = meta.beatDuckingAmount,
+                    tubeDrive = meta.tubeDrive,
+                    breathControlStrength = meta.breathControlStrength,
                     rootKeyPitchClass = meta.rootKeyPitchClass,
                     scaleOrdinal = meta.scaleOrdinal,
                     customNoteMask = meta.customNoteMask,
@@ -353,6 +359,8 @@ data class TakeMetadataSnapshot(
     val formantSemitones: Float = -99f,
     val backingPitchSemitones: Float = 0f,
     val beatDuckingAmount: Float = 0f,
+    val tubeDrive: Float = 0f,
+    val breathControlStrength: Float = 0.45f,
     val offlineCleanDenoise: Boolean = false
 )
 
@@ -428,6 +436,10 @@ object TakeMetadataCodec {
         if (meta.beatDuckingAmount >= 0.005f) {
             entries.add(String.format(Locale.US, """"beatDuckingAmount":%.4f""", meta.beatDuckingAmount))
         }
+        if (meta.tubeDrive >= 0.005f) {
+            entries.add(String.format(Locale.US, """"tubeDrive":%.4f""", meta.tubeDrive.coerceIn(0f, 1f)))
+        }
+        entries.add(String.format(Locale.US, """"breathControlStrength":%.4f""", meta.breathControlStrength.coerceIn(0f, 1f)))
         if (meta.offlineCleanDenoise) {
             entries.add(""""offlineCleanDenoise":true""")
         }
@@ -475,6 +487,8 @@ object TakeMetadataCodec {
             formantSemitones = numbers["formantSemitones"]?.toFloat() ?: -99f,
             backingPitchSemitones = (numbers["backingPitchSemitones"]?.toFloat() ?: 0f).coerceIn(-6f, 6f),
             beatDuckingAmount = (numbers["beatDuckingAmount"]?.toFloat() ?: 0f).coerceIn(0f, 1f),
+            tubeDrive = (numbers["tubeDrive"]?.toFloat() ?: 0f).coerceIn(0f, 1f),
+            breathControlStrength = (numbers["breathControlStrength"]?.toFloat() ?: 0.45f).coerceIn(0f, 1f),
             offlineCleanDenoise = booleans["offlineCleanDenoise"] ?: false
         )
     }

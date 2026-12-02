@@ -10,6 +10,7 @@
 #include "dsp/VocalEffectsChain.h"
 #include "dsp/YinPitchDetector.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -2348,6 +2349,131 @@ void testV45PlosivePopFilterDelaySubdivisionsAndBeatPocketDucking() {
     }
 }
 
+void testV46TubeDriveAndCompressorTelemetry() {
+    std::cout << "[RUN ] Suite 30: v4.6 Tube Drive and Optical Compressor telemetry..." << std::endl;
+    constexpr float sr = 48000.0f;
+    constexpr int n = 48000;
+    VocalEffectsChain clean, driven;
+    clean.prepare(sr, n);
+    driven.prepare(sr, n);
+    clean.applyPresetParameters(getBuiltInPreset(PresetId::StudioRaw));
+    driven.applyPresetParameters(getBuiltInPreset(PresetId::StudioRaw));
+    clean.setTubeDriveOverride(0.0f);
+    driven.setTubeDriveOverride(0.85f);
+    std::vector<float> in(n), l0(n), r0(n), l1(n), r1(n);
+    for (int i = 0; i < n; ++i) in[i] = 0.26f * std::sin(kTwoPi * 220.0f * static_cast<float>(i) / sr);
+    clean.processMonoToStereo(in.data(), l0.data(), r0.data(), n, 57.0f, 0, ScaleType::Major, true);
+    driven.processMonoToStereo(in.data(), l1.data(), r1.data(), n, 57.0f, 0, ScaleType::Major, true);
+    auto harmonic = [&](const std::vector<float>& x, float freq) {
+        double re = 0.0, im = 0.0;
+        for (int i = n / 2; i < n; ++i) {
+            const double phase = 2.0 * 3.141592653589793 * freq * i / sr;
+            re += x[i] * std::cos(phase);
+            im -= x[i] * std::sin(phase);
+        }
+        return std::sqrt(re * re + im * im) / (n / 2);
+    };
+    EXPECT_TRUE(harmonic(l1, 660.0f) > harmonic(l0, 660.0f) * 1.08,
+                "Asymmetric tube drive should enrich the third harmonic");
+
+    std::vector<float> loud(n, 0.0f), lc(n), rc(n);
+    for (int i = 0; i < n; ++i) loud[i] = 0.92f * std::sin(kTwoPi * 180.0f * i / sr);
+    driven.processMonoToStereo(loud.data(), lc.data(), rc.data(), n, 55.0f, 0, ScaleType::Major, true);
+    EXPECT_TRUE(driven.getCompressorReductionDb() > 0.1f,
+                "Optical compressor should expose positive gain-reduction telemetry on a loud signal");
+
+    const std::string dryPath = "/tmp/chune_v46_tube_dry.wav";
+    const std::string cleanPath = "/tmp/chune_v46_tube_clean.wav";
+    const std::string drivePath = "/tmp/chune_v46_tube_driven.wav";
+    EXPECT_TRUE(WavRecorder::writeOfflineWav(dryPath, in.data(), n, static_cast<int32_t>(sr), 1, 16),
+                "Write synthetic dry vocal for offline tube-drive test");
+    ChuneDspPipeline pipeline;
+    NonDestructiveRemixParams cleanParams{};
+    cleanParams.presetId = PresetId::StudioRaw;
+    cleanParams.includeBackingTrack = false;
+    cleanParams.tubeDrive = 0.0f;
+    NonDestructiveRemixParams driveParams = cleanParams;
+    driveParams.tubeDrive = 0.9f;
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(dryPath, cleanPath, cleanParams),
+                "Offline non-destructive clean render succeeds");
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(dryPath, drivePath, driveParams),
+                "Offline non-destructive tube-driven render succeeds");
+    std::vector<float> cleanPcm, drivePcm;
+    int32_t outRate = 0, outChannels = 0;
+    WavRecorder::readMonoOrStereoWav(cleanPath, cleanPcm, outRate, outChannels);
+    WavRecorder::readMonoOrStereoWav(drivePath, drivePcm, outRate, outChannels);
+    double offlineDiff = 0.0;
+    for (size_t i = 0; i < std::min(cleanPcm.size(), drivePcm.size()); ++i) {
+        const double d = static_cast<double>(cleanPcm[i]) - drivePcm[i];
+        offlineDiff += d * d;
+    }
+    EXPECT_TRUE(offlineDiff > 1.0,
+                "Offline remix must apply the tube-drive value and differ from a clean pass");
+    std::remove(dryPath.c_str());
+    std::remove(cleanPath.c_str());
+    std::remove(drivePath.c_str());
+}
+
+void testV46ModalAutoKeyDetection() {
+    std::cout << "[RUN ] Suite 30: v4.6 Modal Auto-Key Detection..." << std::endl;
+    constexpr float sr = 48000.0f;
+    const int framesPerNote = static_cast<int>(sr * 0.38f);
+    const auto checkMode = [&](const std::array<int, 8>& semitones, ScaleType expected, const char* label) {
+        std::vector<float> audio(static_cast<size_t>(framesPerNote) * semitones.size(), 0.0f);
+        for (size_t n = 0; n < semitones.size(); ++n) {
+            const float freq = 261.6256f * std::pow(2.0f, static_cast<float>(semitones[n]) / 12.0f);
+            for (int i = 0; i < framesPerNote; ++i) {
+                const float t = static_cast<float>(i) / sr;
+                const float env = std::min(1.0f, std::min(t / 0.025f, (0.38f - t) / 0.025f));
+                audio[n * static_cast<size_t>(framesPerNote) + i] = env * 0.22f * (
+                    std::sin(kTwoPi * freq * t) + 0.20f * std::sin(kTwoPi * freq * 2.0f * t));
+            }
+        }
+        AutoKeyDetector detector;
+        const auto result = detector.analyzeBufferOffline(audio.data(), static_cast<int32_t>(audio.size()), 1, sr);
+        EXPECT_TRUE(result.locked, std::string(label) + " phrase should lock auto-key");
+        EXPECT_TRUE(result.rootKey == 0 && result.scale == expected,
+                    std::string("C ") + label + " phrase should preserve its characteristic mode; detected root=" +
+                    std::to_string(result.rootKey) + " scale=" + std::to_string(static_cast<int>(result.scale)));
+    };
+    checkMode({0, 2, 4, 5, 7, 9, 10, 12}, ScaleType::Mixolydian, "Mixolydian");
+    checkMode({0, 2, 3, 5, 7, 9, 10, 12}, ScaleType::Dorian, "Dorian");
+    checkMode({0, 1, 3, 5, 7, 8, 10, 12}, ScaleType::TrapPhrygian, "Trap Phrygian");
+    checkMode({0, 1, 4, 5, 7, 8, 10, 12}, ScaleType::PhrygianDom, "Phrygian Dominant");
+}
+
+void testV46BreathControlVoicedTransparency() {
+    std::cout << "[RUN ] Suite 30: v4.6 Singing-Safe Breath Control..." << std::endl;
+    constexpr float sr = 48000.0f;
+    constexpr int n = 48000;
+    UniversalMicConditioner unvoiced;
+    UniversalMicConditioner voiced;
+    unvoiced.prepare(sr);
+    voiced.prepare(sr);
+    unvoiced.setMicProfile(MicProfile::ExternalUsbMic);
+    voiced.setMicProfile(MicProfile::ExternalUsbMic);
+    unvoiced.setBreathControlStrength(1.0f);
+    voiced.setBreathControlStrength(1.0f);
+    std::vector<float> a(n), b(n);
+    for (int i = 0; i < n; ++i) {
+        const float sample = 0.12f * std::sin(kTwoPi * 4200.0f * static_cast<float>(i) / sr);
+        a[i] = b[i] = sample;
+    }
+    unvoiced.process(a.data(), n, false);
+    voiced.process(b.data(), n, true);
+    double rmsA = 0.0, rmsB = 0.0;
+    for (int i = n / 2; i < n; ++i) {
+        rmsA += static_cast<double>(a[i]) * a[i];
+        rmsB += static_cast<double>(b[i]) * b[i];
+    }
+    rmsA = std::sqrt(rmsA / (n / 2));
+    rmsB = std::sqrt(rmsB / (n / 2));
+    EXPECT_TRUE(unvoiced.getBreathReductionDb() > 1.0f,
+                "Unvoiced sustained high-frequency breath noise should report attenuation");
+    EXPECT_TRUE(rmsA < rmsB * 0.85,
+                "Breath control attenuates unvoiced aspiration while voiced signal remains transparent");
+}
+
 } // namespace
 
 int main() {
@@ -2384,6 +2510,9 @@ int main() {
     testBetaChaosFuzzingRapidSwitchingHotUnplugAndExtremeSignals();
     testConcurrentMultiThreadUiControlVsAudioCallbackAndLargeBlockFx();
     testV45PlosivePopFilterDelaySubdivisionsAndBeatPocketDucking();
+    testV46BreathControlVoicedTransparency();
+    testV46ModalAutoKeyDetection();
+    testV46TubeDriveAndCompressorTelemetry();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

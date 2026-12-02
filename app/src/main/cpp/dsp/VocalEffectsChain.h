@@ -53,6 +53,9 @@ public:
     void setDelaySubdivision(DelaySubdivision subdiv);
     DelaySubdivision getDelaySubdivision() const { return delaySubdivision_; }
     int32_t getDelaySamples() const { return delaySamples_; }
+    void setTubeDriveOverride(float drive01) { tubeDrive_ = clampf(drive01, 0.0f, 1.0f); }
+    float getTubeDrive() const { return tubeDrive_; }
+    float getCompressorReductionDb() const { return compReductionDb_; }
 
     float getReverbMix() const { return reverbMix_; }
     float getHarmonyMix() const { return harmonyMix_; }
@@ -128,20 +131,26 @@ private:
 
     float sampleRate_ = 48000.0f;
 
-    // Vocal Tone EQ + Lo-Fi Telephone Bandpass
+    // Vocal Tone EQ + Lo-Fi Telephone Bandpass + v4.6 Asymmetric Tube Saturation / Air Exciter
     BiquadFilter warmthEq_;
     BiquadFilter airEq_;
     BiquadFilter telHpf_;
     BiquadFilter telLpf_;
+    BiquadFilter exciterHpf_;
     BiquadFilter reverbPreHpf_;
     BiquadFilter delayFeedbackLpf_;
     float telephoneBandpass_ = 0.0f;
+    float tubeDrive_ = 0.0f;
+    float tubeDcX1_ = 0.0f;
+    float tubeDcY1_ = 0.0f;
+    float tubeDcR_ = 0.997f;
 
     // Optical Vocal Compressor
     float compAmount_ = 0.5f;
     float compEnv_ = 0.0f;
     float compAttack_ = 0.0f;
     float compRelease_ = 0.0f;
+    float compReductionDb_ = 0.0f;
 
     // v2.0 Diatonic Scale-Locked Dual Harmony Voices (+ v4.2 4-Mode Voicing Selector) + v2.1 Sub-Octave (-12st)
     float harmonyMix_ = 0.0f;

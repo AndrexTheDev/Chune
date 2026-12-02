@@ -13,8 +13,8 @@ android {
         applicationId = "com.chune.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 20
-        versionName = "4.5.0"
+        versionCode = 21
+        versionName = "4.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

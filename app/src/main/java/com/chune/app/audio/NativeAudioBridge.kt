@@ -37,6 +37,8 @@ interface AudioEngineController {
     fun setDelaySubdivision(subdivOrdinal: Int)
     fun setDeEsserStrength(strength01: Float)
     fun setPlosiveShieldStrength(strength01: Float)
+    fun setTubeDrive(value: Float)
+    fun setBreathControlStrength(value: Float)
     fun setBeatDuckingAmount(amount01: Float)
     fun setNoiseGateThresholdDb(thresholdDb: Float)
     fun setVocalVolume(gain01: Float)
@@ -93,6 +95,7 @@ interface AudioEngineController {
         backingVolume: Float,
         backingPitchSemitones: Float = -99f,
         beatDuckingAmount: Float = -1f,
+        tubeDrive: Float = 0f,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean = false,
@@ -115,7 +118,7 @@ object NativeAudioBridge : AudioEngineController {
         System.loadLibrary("chune_audio")
     }
 
-    private val telemetryBuffer = FloatArray(35)
+    private val telemetryBuffer = FloatArray(37)
 
     external fun nativeInit()
     external fun nativeStartEngine(): Boolean
@@ -149,6 +152,8 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetDelaySubdivision(subdivOrdinal: Int)
     external fun nativeSetDeEsserStrength(strength01: Float)
     external fun nativeSetPlosiveShieldStrength(strength01: Float)
+    external fun nativeSetTubeDrive(value: Float)
+    external fun nativeSetBreathControlStrength(value: Float)
     external fun nativeSetBeatDuckingAmount(amount01: Float)
     external fun nativeSetNoiseGateThresholdDb(thresholdDb: Float)
     external fun nativeSetVocalVolume(gain01: Float)
@@ -205,6 +210,7 @@ object NativeAudioBridge : AudioEngineController {
         backingVolume: Float,
         backingPitchSemitones: Float,
         beatDuckingAmount: Float,
+        tubeDrive: Float,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean,
@@ -256,6 +262,8 @@ object NativeAudioBridge : AudioEngineController {
     override fun setDelaySubdivision(subdivOrdinal: Int) = nativeSetDelaySubdivision(subdivOrdinal)
     override fun setDeEsserStrength(strength01: Float) = nativeSetDeEsserStrength(strength01)
     override fun setPlosiveShieldStrength(strength01: Float) = nativeSetPlosiveShieldStrength(strength01)
+    override fun setTubeDrive(value: Float) = nativeSetTubeDrive(value)
+    override fun setBreathControlStrength(value: Float) = nativeSetBreathControlStrength(value)
     override fun setBeatDuckingAmount(amount01: Float) = nativeSetBeatDuckingAmount(amount01)
     override fun setNoiseGateThresholdDb(thresholdDb: Float) = nativeSetNoiseGateThresholdDb(thresholdDb)
     override fun setVocalVolume(gain01: Float) = nativeSetVocalVolume(gain01)
@@ -324,6 +332,7 @@ object NativeAudioBridge : AudioEngineController {
         backingVolume: Float,
         backingPitchSemitones: Float,
         beatDuckingAmount: Float,
+        tubeDrive: Float,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean,
@@ -355,6 +364,7 @@ object NativeAudioBridge : AudioEngineController {
         backingVolume,
         backingPitchSemitones,
         beatDuckingAmount,
+        tubeDrive,
         backingStartFrame,
         includeBackingTrack,
         enableDenoiser,
@@ -405,6 +415,8 @@ object NativeAudioBridge : AudioEngineController {
             deEsserReductionDb = telemetryBuffer[23],
             plosiveReductionDb = telemetryBuffer[33],
             beatDuckingDb = telemetryBuffer[34],
+            compReductionDb = telemetryBuffer[35],
+            breathReductionDb = telemetryBuffer[36],
             backingPlaying = telemetryBuffer[14] > 0.5f,
             backingProgress = telemetryBuffer[15],
             backingPositionSec = telemetryBuffer[16],

@@ -144,6 +144,8 @@ fun ChuneStudioScreen(
     onDelaySubdivisionChange: (DelaySubdivisionUi) -> Unit = {},
     onDeEsserStrengthChange: (Float) -> Unit,
     onPlosiveShieldStrengthChange: (Float) -> Unit = {},
+    onTubeDriveChange: (Float) -> Unit = {},
+    onBreathControlChange: (Float) -> Unit = {},
     onBeatDuckingAmountChange: (Float) -> Unit = {},
     onResetVocalCoachStats: () -> Unit = {},
     onNoiseGateThresholdChange: (Float) -> Unit,
@@ -755,6 +757,8 @@ fun ChuneStudioScreen(
                     onDelaySubdivisionChange = onDelaySubdivisionChange,
                     onDeEsserStrengthChange = onDeEsserStrengthChange,
                     onPlosiveShieldStrengthChange = onPlosiveShieldStrengthChange,
+                    onTubeDriveChange = onTubeDriveChange,
+                    onBreathControlChange = onBreathControlChange,
                     onNoiseGateThresholdChange = onNoiseGateThresholdChange,
                     onVocalVolumeChange = onVocalVolumeChange
                 )
@@ -1509,6 +1513,8 @@ private fun ProEngineerStudioSection(
     onDelaySubdivisionChange: (DelaySubdivisionUi) -> Unit,
     onDeEsserStrengthChange: (Float) -> Unit,
     onPlosiveShieldStrengthChange: (Float) -> Unit,
+    onTubeDriveChange: (Float) -> Unit,
+    onBreathControlChange: (Float) -> Unit,
     onNoiseGateThresholdChange: (Float) -> Unit,
     onVocalVolumeChange: (Float) -> Unit
 ) {
@@ -2147,6 +2153,30 @@ private fun ProEngineerStudioSection(
                         accentColor = ChuneCyberYellow,
                         onResetClick = { onDeEsserStrengthChange(0.75f) },
                         onValueChange = onDeEsserStrengthChange
+                    )
+
+                    StudioLabeledSliderRow(
+                        label = "TUBE DRIVE",
+                        value = state.tubeDrive,
+                        valueRange = 0f..1f,
+                        valueText = if (state.telemetry.compReductionDb >= 0.1f) {
+                            "OPTICAL COMP -${String.format(Locale.US, "%.1f", state.telemetry.compReductionDb)}dB"
+                        } else "${(state.tubeDrive * 100f).toInt()}%",
+                        accentColor = ChuneNeonGreen,
+                        onResetClick = { onTubeDriveChange(0f) },
+                        onValueChange = onTubeDriveChange
+                    )
+
+                    StudioLabeledSliderRow(
+                        label = "BREATH TAMER",
+                        value = state.breathControlStrength,
+                        valueRange = 0f..1f,
+                        valueText = if (state.telemetry.breathReductionDb >= 0.1f) {
+                            "BREATH -${String.format(Locale.US, "%.1f", state.telemetry.breathReductionDb)}dB"
+                        } else "${(state.breathControlStrength * 100f).toInt()}%",
+                        accentColor = ChuneCyberYellow,
+                        onResetClick = { onBreathControlChange(0.45f) },
+                        onValueChange = onBreathControlChange
                     )
 
                     StudioLabeledSliderRow(
