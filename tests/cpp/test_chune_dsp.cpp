@@ -462,6 +462,33 @@ void testDynamicDeEsserAndBarkDenoiser() {
     EXPECT_TRUE(lowCrossover.getDeEsserReductionDb() > highCrossover.getDeEsserReductionDb() + 1.0f,
                 "Lower de-esser crossover should catch 6 kHz sibilance more strongly than a higher crossover");
 
+    // A live crossover adjustment must transition without a coefficient-change impulse.
+    UniversalMicConditioner liveCrossover;
+    liveCrossover.prepare(kSr);
+    liveCrossover.setMicProfile(MicProfile::ExternalUsbMic);
+    liveCrossover.setAutoLevelEnabled(false);
+    liveCrossover.setDeEsserStrength(1.0f);
+    std::vector<float> beforeEdit(2048);
+    for (size_t i = 0; i < beforeEdit.size(); ++i) {
+        beforeEdit[i] = 0.35f * std::sin(kTwoPi * 6000.0f * static_cast<float>(i) / kSr);
+    }
+    liveCrossover.process(beforeEdit.data(), static_cast<int32_t>(beforeEdit.size()));
+    liveCrossover.setDeEsserCrossoverHz(8500.0f);
+    std::vector<float> afterEdit(2048);
+    for (size_t i = 0; i < afterEdit.size(); ++i) {
+        const size_t n = i + beforeEdit.size();
+        afterEdit[i] = 0.35f * std::sin(kTwoPi * 6000.0f * static_cast<float>(n) / kSr);
+    }
+    liveCrossover.process(afterEdit.data(), static_cast<int32_t>(afterEdit.size()));
+    float maxAdjacentStep = 0.0f;
+    float previousSample = beforeEdit.back();
+    for (const float sample : afterEdit) {
+        maxAdjacentStep = std::max(maxAdjacentStep, std::fabs(sample - previousSample));
+        previousSample = sample;
+    }
+    EXPECT_TRUE(maxAdjacentStep < 0.60f,
+                "Live de-esser crossover change should crossfade over 10 ms without an output impulse");
+
     // Gate hold should preserve phrase endings before smoothly returning to the floor.
     UniversalMicConditioner gateCond;
     gateCond.prepare(kSr);

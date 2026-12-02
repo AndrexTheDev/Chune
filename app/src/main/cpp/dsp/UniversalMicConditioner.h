@@ -68,7 +68,11 @@ private:
     BiquadFilter breathHighHpf_;  // Measures > 1100 Hz turbulent aspiration band for breath gasp detection
     BiquadFilter memsGentleTrim_;
     BiquadFilter ultrasonicLpf_;
-    BiquadFilter sibilanceCrossoverHpf_; // Splits > 4.8 kHz high band for dynamic de-essing
+    BiquadFilter sibilanceCrossoverHpf_; // Current high-band split for dynamic de-essing
+    BiquadFilter previousSibilanceCrossoverHpf_; // Previous split, crossfaded during live edits
+    int32_t crossoverFadeRemaining_ = 0;
+    int32_t crossoverFadeSamples_ = 0;
+    bool crossoverFilterInitialized_ = false;
 
     float plosiveStrength_ = 0.85f;
     float plosiveLowEnv_ = 0.0f;
