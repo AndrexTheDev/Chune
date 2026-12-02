@@ -127,8 +127,12 @@ public:
 
     void setKeyAndScale(int32_t rootKey, ScaleType scale);
     void setCustomNoteMask(uint16_t mask12) {
-        customNoteMask_.store(static_cast<uint16_t>(mask12 & 0x0FFFU), std::memory_order_release);
+        const uint16_t clampedMask = static_cast<uint16_t>(mask12 & 0x0FFFU);
+        customNoteMask_.store(clampedMask, std::memory_order_release);
         noteMaskDirty_.store(true, std::memory_order_release);
+        if (clampedMask != 0U) {
+            telEffectiveMask_.store(clampedMask, std::memory_order_relaxed);
+        }
     }
     uint16_t getCustomNoteMask() const { return customNoteMask_.load(std::memory_order_acquire); }
     uint16_t getEffectivePitchClassMask() const { return telEffectiveMask_.load(std::memory_order_relaxed); }

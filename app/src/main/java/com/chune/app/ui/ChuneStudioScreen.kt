@@ -1567,7 +1567,11 @@ private fun ProEngineerStudioSection(
         Spacer(Modifier.height(9.dp))
 
         // 12 Root Key Pills (C .. B) — Tap = Root Key, Long-Press = Toggle Individual Semitone Note Bypass
-        val effMask = state.telemetry.effectivePitchClassMask
+        val effMask = when {
+            state.customNoteMask in 1..0x0FFF -> state.customNoteMask
+            state.engineRunning -> state.telemetry.effectivePitchClassMask
+            else -> state.selectedScale.defaultPitchClassMask(state.selectedKey)
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

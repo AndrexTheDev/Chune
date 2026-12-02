@@ -53,6 +53,7 @@ class TakeRepository(private val context: Context) {
         doublerMix: Float = -1f,
         delayMix: Float = -1f,
         formantSemitones: Float = -99f,
+        backingPitchSemitones: Float = 0f,
         offlineCleanDenoise: Boolean = false
     ) {
         runCatching {
@@ -80,6 +81,7 @@ class TakeRepository(private val context: Context) {
                         doublerMix = doublerMix,
                         delayMix = delayMix,
                         formantSemitones = formantSemitones,
+                        backingPitchSemitones = backingPitchSemitones.coerceIn(-6f, 6f),
                         offlineCleanDenoise = offlineCleanDenoise
                     )
                 )
@@ -132,6 +134,7 @@ class TakeRepository(private val context: Context) {
                     doublerMix = meta.doublerMix,
                     delayMix = meta.delayMix,
                     formantSemitones = meta.formantSemitones,
+                    backingPitchSemitones = meta.backingPitchSemitones,
                     rootKeyPitchClass = meta.rootKeyPitchClass,
                     scaleOrdinal = meta.scaleOrdinal,
                     customNoteMask = meta.customNoteMask,
@@ -341,6 +344,7 @@ data class TakeMetadataSnapshot(
     val doublerMix: Float = -1f,
     val delayMix: Float = -1f,
     val formantSemitones: Float = -99f,
+    val backingPitchSemitones: Float = 0f,
     val offlineCleanDenoise: Boolean = false
 )
 
@@ -407,6 +411,9 @@ object TakeMetadataCodec {
         if (meta.formantSemitones > -50f) {
             entries.add(String.format(Locale.US, """"formantSemitones":%.4f""", meta.formantSemitones))
         }
+        if (kotlin.math.abs(meta.backingPitchSemitones) >= 0.01f) {
+            entries.add(String.format(Locale.US, """"backingPitchSemitones":%.4f""", meta.backingPitchSemitones))
+        }
         if (meta.offlineCleanDenoise) {
             entries.add(""""offlineCleanDenoise":true""")
         }
@@ -451,6 +458,7 @@ object TakeMetadataCodec {
             doublerMix = numbers["doublerMix"]?.toFloat() ?: -1f,
             delayMix = numbers["delayMix"]?.toFloat() ?: -1f,
             formantSemitones = numbers["formantSemitones"]?.toFloat() ?: -99f,
+            backingPitchSemitones = (numbers["backingPitchSemitones"]?.toFloat() ?: 0f).coerceIn(-6f, 6f),
             offlineCleanDenoise = booleans["offlineCleanDenoise"] ?: false
         )
     }

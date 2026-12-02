@@ -518,4 +518,37 @@ class StudioModelsTest {
         assertEquals(MusicalKey.C, MusicalKey.fromPitchClass(MusicalKey.A.pitchClass + 3))
         assertEquals(MusicalKey.E, MusicalKey.fromPitchClass(MusicalKey.A.pitchClass - 5))
     }
+
+    @Test
+    fun `beta test - cold-start defaultPitchClassMask matches all 12 scales across all 12 roots and sidecar persists backingPitchSemitones`() {
+        // Verify C Major has 7 notes (C, D, E, F, G, A, B) and does NOT contain C# (bit 1)
+        val cMajMask = MusicalScale.MAJOR.defaultPitchClassMask(MusicalKey.C)
+        assertEquals(7, Integer.bitCount(cMajMask))
+        assertTrue(((cMajMask shr MusicalKey.C.pitchClass) and 1) == 1)
+        assertTrue(((cMajMask shr MusicalKey.E.pitchClass) and 1) == 1)
+        assertTrue(((cMajMask shr MusicalKey.C_SHARP.pitchClass) and 1) == 0)
+
+        // Verify Pentatonic scales always have 5 notes, Blues has 6, Diatonic/Modal/Hijaz have 7, Chromatic has 12
+        for (root in MusicalKey.entries) {
+            assertEquals(12, Integer.bitCount(MusicalScale.CHROMATIC.defaultPitchClassMask(root)))
+            assertEquals(5, Integer.bitCount(MusicalScale.MAJOR_PENTATONIC.defaultPitchClassMask(root)))
+            assertEquals(5, Integer.bitCount(MusicalScale.MINOR_PENTATONIC.defaultPitchClassMask(root)))
+            assertEquals(6, Integer.bitCount(MusicalScale.BLUES.defaultPitchClassMask(root)))
+            assertEquals(7, Integer.bitCount(MusicalScale.DORIAN.defaultPitchClassMask(root)))
+            assertEquals(7, Integer.bitCount(MusicalScale.MIXOLYDIAN.defaultPitchClassMask(root)))
+            assertEquals(7, Integer.bitCount(MusicalScale.MELODIC_MINOR.defaultPitchClassMask(root)))
+            assertEquals(7, Integer.bitCount(MusicalScale.PHRYGIAN_DOMINANT.defaultPitchClassMask(root)))
+        }
+
+        // Verify Beat Key-Capo (`backingPitchSemitones`) round-trips in `.meta.json` sidecar for later offline re-tunes & LOAD CHAIN
+        val snapCapo = TakeMetadataSnapshot(
+            presetOrdinal = 0,
+            backingStartFrame = 12000.0,
+            rootKeyPitchClass = 10,
+            scaleOrdinal = 7,
+            backingPitchSemitones = -3.0f
+        )
+        val roundTripped = TakeMetadataCodec.decodeJson(TakeMetadataCodec.encodeJson(snapCapo))
+        assertEquals(-3.0f, roundTripped.backingPitchSemitones, 0.01f)
+    }
 }

@@ -505,6 +505,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     jfloat delayMix,
     jfloat vocalVolume,
     jfloat backingVolume,
+    jfloat backingPitchSemitones,
     jdouble backingStartFrame,
     jboolean includeBackingTrack,
     jboolean enableDenoiser,
@@ -546,7 +547,9 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     params.delayMix = delayMix;
     params.vocalVolume = vocalVolume;
     params.backingVolume = backingVolume;
-    params.backingPitchSemitones = engine->dsp().getInstrumentalPitchSemitones();
+    params.backingPitchSemitones = (backingPitchSemitones < -50.0f)
+        ? engine->dsp().getInstrumentalPitchSemitones()
+        : backingPitchSemitones;
     params.a4ReferenceHz = engine->dsp().getA4ReferenceHz();
     params.bpm = engine->dsp().getDetectedBpm();
     params.latencyCompensationMs = engine->dsp().getRoundTripLatencyMs();

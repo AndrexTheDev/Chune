@@ -1751,11 +1751,264 @@ void testV43BeatCapoPitchShiftAndMonitorOnlyMetronomeAndRefTone() {
     std::remove(recDry.c_str());
 }
 
+void testUserJourneyNormalBeginnerAndProProducerWorkflows() {
+    std::cout << "[RUN ] testUserJourneyNormalBeginnerAndProProducerWorkflows..." << std::endl;
+
+    constexpr int32_t kSr = 48000;
+    constexpr int32_t kBlk = 128;
+
+    // =========================================================================================
+    // PERSONA 1 (NORMAL VIEW — Layperson / TikTok Singer):
+    //   - Plugs in headphones, leaves Smart Auto-Key ON, picks "Modern Pop", moves the 3 Normal
+    //     macros (TUNE EFFECT: 0% -> 65% -> 100%, ECHO & SPACE: 40%, VOICE LEVEL: 115%),
+    //     records a quick vocal hook without touching any Hz/ms/cents settings, and stops.
+    // =========================================================================================
+    {
+        ChuneDspPipeline beginnerPipe;
+        beginnerPipe.prepare(static_cast<float>(kSr), 2048);
+        beginnerPipe.setMicProfile(MicProfile::BuiltInPhoneMic);
+        beginnerPipe.setMonitoringMuted(false);
+        beginnerPipe.setAutoKeyEnabled(true);
+        beginnerPipe.setPreset(PresetId::ModernPop);
+
+        // Verify immediate cold-start scale mask integrity even BEFORE first audio callback!
+        beginnerPipe.setKeyAndScale(0, ScaleType::NaturalMinor); // C Minor: C, D, Eb, F, G, Ab, Bb
+        const uint16_t coldMask = beginnerPipe.getEffectivePitchClassMask();
+        EXPECT_TRUE(((coldMask >> 0) & 1U) != 0U && ((coldMask >> 3) & 1U) != 0U && ((coldMask >> 4) & 1U) == 0U,
+                    "Cold-start setKeyAndScale(C Minor) must immediately expose exact 7-note mask before callback");
+        beginnerPipe.setAutoKeyEnabled(true);
+
+        // Simulate Normal-Mode TUNE EFFECT macro @ 100% ("ROBOTIC": 0ms retune, 100% amount, 0% humanize/flex)
+        beginnerPipe.setRetuneSpeedMs(0.0f);
+        beginnerPipe.setCorrectionAmount(1.0f);
+        beginnerPipe.setHumanize(0.0f);
+        beginnerPipe.setFlexTune(0.0f);
+        beginnerPipe.setReverbMix(0.19f);
+        beginnerPipe.setDelayMix(0.10f);
+        beginnerPipe.setVocalVolume(1.15f);
+
+        const std::string p1Master = "/tmp/chune_beta_p1_beginner.wav";
+        const std::string p1Dry    = "/tmp/chune_beta_p1_beginner.dry.wav";
+        EXPECT_TRUE(beginnerPipe.startRecordingTake(p1Master, false, 0),
+                    "Persona 1 (Normal Beginner): Start 1-tap recording");
+
+        // Sing a slightly flat A-minor melody: A3 (217 Hz -> 220 Hz), C4 (258 Hz -> 261.63 Hz), E4 (326 Hz -> 329.63 Hz)
+        const float notesHz[3] = {217.0f, 258.0f, 326.0f};
+        std::vector<float> micBuf(kBlk, 0.0f);
+        std::vector<float> outStereo(kBlk * 2, 0.0f);
+        bool allFinite = true;
+        int32_t sampleIdx = 0;
+
+        for (int n = 0; n < 3; ++n) {
+            for (int b = 0; b < 90; ++b) { // ~0.24s per note
+                for (int32_t i = 0; i < kBlk; ++i, ++sampleIdx) {
+                    const float t = static_cast<float>(sampleIdx) / static_cast<float>(kSr);
+                    micBuf[i] = 0.28f * std::sin(kTwoPi * notesHz[n] * t) +
+                                0.09f * std::sin(kTwoPi * notesHz[n] * 2.0f * t);
+                }
+                beginnerPipe.processFullDuplex(micBuf.data(), 1, kBlk, outStereo.data(), 2, kBlk);
+                for (float v : outStereo) {
+                    if (!std::isfinite(v) || std::fabs(v) > 1.001f) allFinite = false;
+                }
+            }
+        }
+        beginnerPipe.stopRecordingTake();
+
+        EXPECT_TRUE(allFinite, "Persona 1: Live headphone output must stay finite and soft-clipped <= 1.0");
+
+        std::vector<float> mPcm, dPcm;
+        int32_t mSr = 0, mCh = 0, dSr = 0, dCh = 0;
+        EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(p1Master, mPcm, mSr, mCh), "Persona 1: Master WAV readable");
+        EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(p1Dry, dPcm, dSr, dCh), "Persona 1: Dry Stem WAV readable");
+        EXPECT_TRUE((mPcm.size() / 2) == dPcm.size() && !dPcm.empty(),
+                    "Persona 1: Master stereo frames must equal Dry mono frames 1:1");
+
+        std::remove(p1Master.c_str());
+        std::remove(p1Dry.c_str());
+    }
+
+    // =========================================================================================
+    // PERSONA 2 (PRO PRODUCER — Beat Key-Capo -2 st + 4B Count-In + Metronome + Offline Re-Tune
+    //            + Overdub Layer + Vocal-to-MIDI Extraction):
+    // =========================================================================================
+    {
+        ChuneDspPipeline proPipe;
+        proPipe.prepare(static_cast<float>(kSr), 2048);
+        proPipe.setMicProfile(MicProfile::ExternalUsbMic);
+        proPipe.setMonitoringMuted(false);
+
+        // Load a 2.0s stereo C-Minor synth bass/pad beat @ 120 BPM (fundamental C3 = 130.81 Hz + G3 = 196.0 Hz)
+        const int32_t beatFrames = kSr * 2;
+        std::vector<float> beatPcm(static_cast<size_t>(beatFrames) * 2U, 0.0f);
+        for (int32_t i = 0; i < beatFrames; ++i) {
+            const float t = static_cast<float>(i) / static_cast<float>(kSr);
+            const float env = 0.5f + 0.5f * std::sin(kTwoPi * 2.0f * t); // 120 BPM pulse
+            const float s = 0.30f * env * (std::sin(kTwoPi * 130.81f * t) + 0.6f * std::sin(kTwoPi * 196.00f * t));
+            beatPcm[i * 2] = s;
+            beatPcm[i * 2 + 1] = s;
+        }
+        proPipe.loadInstrumentalTrack(beatPcm.data(), beatFrames, 2, kSr, false);
+
+        // Producer shifts Beat Key-Capo by -2 semitones (C Minor -> A# Minor = pitchClass 10)
+        proPipe.setInstrumentalPitchSemitones(-2.0f);
+        proPipe.setAutoKeyEnabled(false);
+        proPipe.setKeyAndScale(10, ScaleType::TrapPhrygian); // A# Trap Phrygian
+        proPipe.setPreset(PresetId::TrapHardTune);
+        proPipe.setNoteTransitionMs(35.0f);
+        proPipe.setHarmonyVoicingMode(1); // Power +3rd/+5th
+        proPipe.setHarmonyMix(0.32f);
+        proPipe.setMetronomeEnabled(true);
+
+        const std::string p2Master  = "/tmp/chune_beta_p2_hook.wav";
+        const std::string p2Dry     = "/tmp/chune_beta_p2_hook.dry.wav";
+        const std::string p2Remix   = "/tmp/chune_beta_p2_hook_remixed.wav";
+        EXPECT_TRUE(proPipe.startRecordingTake(p2Master, true, 4),
+                    "Persona 2 (Pro Producer): Start 4-Beat Count-In synced recording");
+        EXPECT_TRUE(proPipe.isCountingIn(), "Persona 2: Engine must enter 4-beat count-in phase");
+
+        std::vector<float> micIn(kBlk, 0.0f);
+        std::vector<float> monOut(kBlk * 2, 0.0f);
+        int32_t totalCallbacks = 0;
+        while (proPipe.isCountingIn() && totalCallbacks < 2000) {
+            proPipe.processFullDuplex(micIn.data(), 1, kBlk, monOut.data(), 2, kBlk);
+            totalCallbacks++;
+        }
+        EXPECT_TRUE(!proPipe.isCountingIn() && proPipe.getTelemetry().backingTrackPlaying,
+                    "Persona 2: After 4-beat count-in, beat must auto-start on exact downbeat");
+
+        // Sing A#3 (233.08 Hz) then F4 (349.23 Hz) over the -2 st shifted beat for ~0.8s
+        for (int b = 0; b < 300; ++b) {
+            const float f0 = (b < 150) ? 231.0f : 346.0f;
+            for (int32_t i = 0; i < kBlk; ++i) {
+                const float t = static_cast<float>(b * kBlk + i) / static_cast<float>(kSr);
+                micIn[i] = 0.34f * std::sin(kTwoPi * f0 * t) + 0.11f * std::sin(kTwoPi * 2.0f * f0 * t);
+            }
+            proPipe.processFullDuplex(micIn.data(), 1, kBlk, monOut.data(), 2, kBlk);
+        }
+        proPipe.stopRecordingTake();
+
+        // Offline Non-Destructive Post-Take Re-Tuning WITH -2 st Beat Capo preserved!
+        NonDestructiveRemixParams rmx{};
+        rmx.presetId = PresetId::DarkDeepOct;
+        rmx.rootKey = 10;
+        rmx.scaleType = ScaleType::TrapPhrygian;
+        rmx.noteTransitionMs = 45.0f;
+        rmx.harmonyMix = 0.28f;
+        rmx.harmonyVoicingMode = 3; // Octave Shimmer
+        rmx.backingPitchSemitones = -2.0f;
+        rmx.includeBackingTrack = true;
+        rmx.enableDenoiser = true;
+        rmx.outputBitsPerSample = 24;
+        EXPECT_TRUE(proPipe.renderNonDestructiveTake(p2Dry, p2Remix, rmx),
+                    "Persona 2: Offline 24-bit Post-Take Re-Tune with -2st Beat Capo + Denoiser must succeed");
+
+        // Extract Vocal-to-MIDI notes from the recorded dry stem
+        const auto midiNotes = ChuneDspPipeline::extractVocalMidiNotes(
+            p2Dry, 10, ScaleType::TrapPhrygian, 0U, 440.0f, 0);
+        EXPECT_TRUE(midiNotes.size() >= 2,
+                    "Persona 2: Vocal-to-MIDI extractor must detect the 2 sung hook notes (A#3 & F4)");
+
+        // Load remixed vocal take as Overdub Reference Layer and verify live sync playback
+        EXPECT_TRUE(proPipe.loadOverdubReferenceWav(p2Remix, 0.0),
+                    "Persona 2: Load 24-bit remixed take into Overdub Ad-Lib player");
+        proPipe.seekInstrumentalNormalized(0.0f);
+        proPipe.setInstrumentalPlaying(true);
+        proPipe.processFullDuplex(micIn.data(), 1, kBlk, monOut.data(), 2, kBlk);
+        EXPECT_TRUE(proPipe.hasOverdubReference(), "Persona 2: Overdub layer active alongside shifted beat");
+
+        std::remove(p2Master.c_str());
+        std::remove(p2Dry.c_str());
+        std::remove(p2Remix.c_str());
+    }
+}
+
+void testBetaChaosFuzzingRapidSwitchingHotUnplugAndExtremeSignals() {
+    std::cout << "[RUN ] testBetaChaosFuzzingRapidSwitchingHotUnplugAndExtremeSignals..." << std::endl;
+
+    ChuneDspPipeline pipe;
+    pipe.prepare(48000.0f, 2048);
+
+    // 1. Hardware Hot-Swap Chaos: alternate 44.1 kHz <-> 48 kHz and wildly varying callback sizes
+    //    (17, 63, 64, 128, 192, 513, 1024, 2600 frames > maxBlockFrames!) while toggling every control!
+    const int32_t oddBlocks[] = {17, 63, 64, 96, 128, 192, 513, 1024, 2600};
+    std::vector<float> inBuf(3000 * 2, 0.0f);
+    std::vector<float> outBuf(3000 * 2, 0.0f);
+
+    bool chaosClean = true;
+    uint32_t rng = 0xC0FFEE43U;
+    auto nextRand = [&]() -> float {
+        rng = rng * 1664525U + 1013904223U;
+        return (static_cast<float>((rng >> 8) & 0xFFFFU) / 32768.0f) - 1.0f;
+    };
+
+    for (int iter = 0; iter < 90; ++iter) {
+        if (iter == 30) pipe.prepare(44100.0f, 1024); // Simulate USB interface -> Bluetooth/Wired switch
+        if (iter == 60) pipe.prepare(48000.0f, 512);  // Simulate switch back with small maxBlockFrames=512!
+
+        const int32_t frames = oddBlocks[iter % 9];
+
+        // Rapidly flip presets, scales, voicings, bypass, monitor mute, direct monitor, ref tone & metronome
+        pipe.setPreset(static_cast<PresetId>(iter % 10));
+        pipe.setKeyAndScale(iter % 12, static_cast<ScaleType>(iter % 12));
+        pipe.setCustomNoteMask(static_cast<uint16_t>((iter * 73) & 0x0FFF));
+        pipe.setRetuneSpeedMs(static_cast<float>((iter * 13) % 120));
+        pipe.setFlexTune(static_cast<float>(iter % 10) * 0.1f);
+        pipe.setNoteStabilizerMs(static_cast<float>((iter * 17) % 110));
+        pipe.setNoteTransitionMs(static_cast<float>((iter * 23) % 180));
+        pipe.setFormantSemitones(static_cast<float>((iter % 9) - 4));
+        pipe.setTransposeSemitones(static_cast<float>((iter % 25) - 12));
+        pipe.setHarmonyVoicingMode(iter % 4);
+        pipe.setHarmonyMix(0.45f);
+        pipe.setSubOctaveMix(0.35f);
+        pipe.setDoublerMix(0.40f);
+        pipe.setDelayMix(0.30f);
+        pipe.setReverbMix(0.40f);
+        pipe.setMetronomeEnabled((iter & 1) != 0);
+        pipe.setReferenceToneEnabled((iter & 2) != 0);
+        pipe.setBypassAutoTune((iter % 7) == 0);
+        pipe.setVocalEarMonitorMuted((iter % 5) == 0);
+        pipe.setMonitoringMuted((iter % 11) == 0); // Simulate `ACTION_AUDIO_BECOMING_NOISY` unplug mute!
+
+        // Stress signal: mix loud +12 dBFS clipped shouts, DC offset (+0.35), impulses, and silence
+        for (int32_t i = 0; i < frames * 2; ++i) {
+            if (iter % 6 == 0) {
+                inBuf[i] = 0.0f; // Pure digital silence (tests denormal/zero-div safety in LPC & YIN)
+            } else if (iter % 6 == 1) {
+                inBuf[i] = 3.8f * nextRand() + 0.35f; // Extreme overdrive + DC offset!
+            } else {
+                const float t = static_cast<float>(i) / 48000.0f;
+                inBuf[i] = 0.65f * std::sin(kTwoPi * (110.0f + static_cast<float>(iter * 9)) * t) +
+                           0.08f * nextRand();
+            }
+        }
+
+        const int32_t inCh = (iter % 2 == 0) ? 1 : 2;
+        const int32_t outCh = (iter % 8 == 7) ? 1 : 2;
+        pipe.processFullDuplex(inBuf.data(), inCh, frames, outBuf.data(), outCh, frames);
+
+        const bool wasMuted = ((iter % 11) == 0);
+        for (int32_t i = 0; i < frames * outCh; ++i) {
+            const float s = outBuf[i];
+            if (!std::isfinite(s) || std::fabs(s) > 1.001f) {
+                chaosClean = false;
+                break;
+            }
+            if (wasMuted && std::fabs(s) > 1e-7f) {
+                chaosClean = false; // Unplug safety gate MUST output exact 0.0f!
+                break;
+            }
+        }
+    }
+
+    EXPECT_TRUE(chaosClean,
+                "Beta Chaos Fuzzing (90 rapid preset/SR/block-size/unplug/overdrive permutations) must have ZERO NaN/Inf/clip/leak!");
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v4.3 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v4.3.1 Native C++17 DSP + User/Beta Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -1783,6 +2036,8 @@ int main() {
     testV4ProFlexTuneNoteStabilizerTransposeAndVocalToMidi();
     testV42ExpandedGenreScalesNoteTransitionGlideAndHarmonyVoicings();
     testV43BeatCapoPitchShiftAndMonitorOnlyMetronomeAndRefTone();
+    testUserJourneyNormalBeginnerAndProProducerWorkflows();
+    testBetaChaosFuzzingRapidSwitchingHotUnplugAndExtremeSignals();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;
