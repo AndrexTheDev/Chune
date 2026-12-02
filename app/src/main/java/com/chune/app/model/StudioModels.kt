@@ -79,6 +79,19 @@ enum class HarmonyVoicingUi(val nativeOrdinal: Int, val shortLabel: String, val 
     }
 }
 
+enum class DelaySubdivisionUi(val nativeOrdinal: Int, val shortLabel: String, val description: String) {
+    AUTO_ADAPTIVE(0, "AUTO", "Smart BPM Sync (1/8 or 1/8D at fast tempos)"),
+    EIGHTH(1, "1/8", "Tight 1/8 Note Echo"),
+    DOTTED_EIGHTH(2, "1/8D", "Syncopated 1/8 Dotted Bounce"),
+    QUARTER(3, "1/4", "Wide 1/4 Note Throw"),
+    TRIPLET(4, "1/4T", "Rolling Trap / Drill 1/4 Triplet");
+
+    companion object {
+        fun fromOrdinal(ord: Int): DelaySubdivisionUi =
+            entries.firstOrNull { it.nativeOrdinal == ord } ?: AUTO_ADAPTIVE
+    }
+}
+
 enum class MicProfileType(val nativeOrdinal: Int, val badgeLabel: String) {
     BUILTIN_PHONE_MIC(0, "PHONE MIC • UNIVERSAL ADAPT"),
     EXTERNAL_USB_MIC(1, "USB MIC • STUDIO RAW"),
@@ -281,7 +294,8 @@ data class CustomUserPreset(
     val harmonyVoicingMode: Int = 0,
     val subOctaveMix: Float = if (basePresetOrdinal == 8) 0.42f else 0.0f,
     val doublerMix: Float = if (basePresetOrdinal == 4) 0.35f else 0.14f,
-    val delayMix: Float = if (basePresetOrdinal == 7) 0.34f else 0.08f
+    val delayMix: Float = if (basePresetOrdinal == 7) 0.34f else 0.08f,
+    val delaySubdivision: Int = 0
 )
 
 data class RecordedTake(
@@ -305,8 +319,10 @@ data class RecordedTake(
     val subOctaveMix: Float = -1f,
     val doublerMix: Float = -1f,
     val delayMix: Float = -1f,
+    val delaySubdivision: Int = 0,
     val formantSemitones: Float = -99f,
     val backingPitchSemitones: Float = 0f,
+    val beatDuckingAmount: Float = 0f,
     val rootKeyPitchClass: Int = 0,
     val scaleOrdinal: Int = 2,
     val customNoteMask: Int = 0,
@@ -343,6 +359,8 @@ data class LivePitchTelemetry(
     val outputLevelDb: Float = -80f,
     val autoGainBoostDb: Float = 0f,
     val deEsserReductionDb: Float = 0f,
+    val plosiveReductionDb: Float = 0f,
+    val beatDuckingDb: Float = 0f,
     val backingPlaying: Boolean = false,
     val backingProgress: Float = 0f,
     val backingPositionSec: Float = 0f,

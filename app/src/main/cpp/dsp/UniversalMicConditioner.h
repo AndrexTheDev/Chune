@@ -13,10 +13,11 @@ enum class MicProfile : int32_t {
 };
 
 /**
- * UniversalMicConditioner v2.0
+ * UniversalMicConditioner v4.5
  * Adapts arbitrary Android built-in phone microphones and external USB microphones
  * into a clean, studio-level vocal signal prior to pYIN pitch tracking & PSOLA:
  *  - Stage 1: DC Blocker + Butterworth Subsonic Rumble HPF
+ *  - Stage 1b: Dynamic Plosive Pop-Filter (< 130 Hz transient "P/B" burst suppressor for handheld phone mics!)
  *  - Stage 2: Split-Band Relative-Threshold Dynamic Vocal De-Esser (5.2 - 9.5 kHz)
  *             Tames harsh MEMS sibilant spikes ("S/Sh/Ch") dynamically while keeping open vowels airy!
  *  - Stage 3: Adaptive Hysteresis Noise Gate & Singing-Safe Floor Expander
@@ -34,6 +35,7 @@ public:
     void setAutoLevelEnabled(bool enabled) { autoLevelEnabled_ = enabled; }
     void setNoiseGateThresholdDb(float thresholdDb);
     void setDeEsserStrength(float strength01) { deEsserStrength_ = clampf(strength01, 0.0f, 1.0f); }
+    void setPlosiveShieldStrength(float strength01) { plosiveStrength_ = clampf(strength01, 0.0f, 1.0f); }
 
     void process(float* samples, int32_t numFrames);
 
@@ -41,6 +43,7 @@ public:
     float getInputRmsDb() const { return linearToDb(std::sqrt(std::max(rmsSq_, kEpsilon))); }
     float getGateEnvelope() const { return gateEnv_; }
     float getDeEsserReductionDb() const { return std::max(0.0f, -linearToDb(deEssGain_)); }
+    float getPlosiveReductionDb() const { return std::max(0.0f, -linearToDb(plosiveGain_)); }
 
 private:
     void updateFilters();
@@ -53,11 +56,20 @@ private:
     float dcY1_ = 0.0f;
     float dcR_ = 0.997f;
 
-    // Tone & Split-Band Dynamic De-Esser filters
+    // Tone, Dynamic Plosive Pop-Filter & Split-Band Dynamic De-Esser filters
     BiquadFilter rumbleHpf_;
+    BiquadFilter plosiveLowLpf_;  // Splits < 130 Hz sub-chest/plosive band for transient pop suppression
+    BiquadFilter plosiveBodyHpf_; // Measures > 280 Hz vocal harmonic body (phase-immune detector!)
     BiquadFilter memsGentleTrim_;
     BiquadFilter ultrasonicLpf_;
     BiquadFilter sibilanceCrossoverHpf_; // Splits > 4.8 kHz high band for dynamic de-essing
+
+    float plosiveStrength_ = 0.85f;
+    float plosiveLowEnv_ = 0.0f;
+    float plosiveMidHighEnv_ = 0.0f;
+    float plosiveAttackCoeff_ = 0.0f;
+    float plosiveReleaseCoeff_ = 0.0f;
+    float plosiveGain_ = 1.0f;
 
     float deEsserStrength_ = 0.75f;
     float sibilantEnv_ = 0.0f;

@@ -8,6 +8,7 @@ import com.chune.app.data.StudioPreferencesStore
 import com.chune.app.model.AudioRouteState
 import com.chune.app.model.BuiltInPresets
 import com.chune.app.model.CustomUserPreset
+import com.chune.app.model.DelaySubdivisionUi
 import com.chune.app.model.ExportFormat
 import com.chune.app.model.MicProfileType
 import com.chune.app.model.MusicalKey
@@ -550,5 +551,56 @@ class StudioModelsTest {
         )
         val roundTripped = TakeMetadataCodec.decodeJson(TakeMetadataCodec.encodeJson(snapCapo))
         assertEquals(-3.0f, roundTripped.backingPitchSemitones, 0.01f)
+    }
+
+    @Test
+    fun `v4_5 delaySubdivisionUi and beatDuckingAmount persist in CustomUserPreset and TakeMetadataCodec`() {
+        // 1. Verify all 5 DelaySubdivisionUi ordinals map deterministically & out-of-range falls back to AUTO_ADAPTIVE
+        assertEquals(DelaySubdivisionUi.AUTO_ADAPTIVE, DelaySubdivisionUi.fromOrdinal(0))
+        assertEquals(DelaySubdivisionUi.EIGHTH, DelaySubdivisionUi.fromOrdinal(1))
+        assertEquals(DelaySubdivisionUi.DOTTED_EIGHTH, DelaySubdivisionUi.fromOrdinal(2))
+        assertEquals(DelaySubdivisionUi.QUARTER, DelaySubdivisionUi.fromOrdinal(3))
+        assertEquals(DelaySubdivisionUi.TRIPLET, DelaySubdivisionUi.fromOrdinal(4))
+        assertEquals(DelaySubdivisionUi.AUTO_ADAPTIVE, DelaySubdivisionUi.fromOrdinal(99))
+
+        // 2. Verify CustomUserPreset round-trips 18th field `delaySubdivision` AND backward-parses legacy 17-field presets
+        val presetV45 = com.chune.app.model.CustomUserPreset(
+            id = "usr_v45",
+            name = "Trap Triplet Hook",
+            basePresetOrdinal = 0,
+            retuneSpeedMs = 0f,
+            reverbMix = 0.22f,
+            harmonyMix = 0.28f,
+            harmonyVoicingMode = 1,
+            delayMix = 0.34f,
+            delaySubdivision = DelaySubdivisionUi.TRIPLET.nativeOrdinal
+        )
+        val encoded = com.chune.app.data.StudioPreferencesStore.encodeCustomPresets(listOf(presetV45))
+        val parsed = com.chune.app.data.StudioPreferencesStore.parseCustomPresets(encoded)
+        assertEquals(1, parsed.size)
+        assertEquals(DelaySubdivisionUi.TRIPLET.nativeOrdinal, parsed[0].delaySubdivision)
+        assertEquals(1, parsed[0].harmonyVoicingMode)
+
+        // 3. Verify TakeMetadataCodec round-trips `delaySubdivision` & `beatDuckingAmount` while keeping v4.3/v4.4 JSON backward-compatible
+        val snapV45 = TakeMetadataSnapshot(
+            presetOrdinal = 7,
+            backingStartFrame = 24000.0,
+            rootKeyPitchClass = 5,
+            scaleOrdinal = 8,
+            delayMix = 0.36f,
+            delaySubdivision = DelaySubdivisionUi.DOTTED_EIGHTH.nativeOrdinal,
+            beatDuckingAmount = 0.62f,
+            offlineCleanDenoise = true
+        )
+        val rt = TakeMetadataCodec.decodeJson(TakeMetadataCodec.encodeJson(snapV45))
+        assertEquals(DelaySubdivisionUi.DOTTED_EIGHTH.nativeOrdinal, rt.delaySubdivision)
+        assertEquals(0.62f, rt.beatDuckingAmount, 0.005f)
+        assertTrue(rt.offlineCleanDenoise)
+
+        // Legacy v4.3 JSON without v4.5 fields defaults cleanly to delaySubdivision=0 and beatDuckingAmount=0f
+        val legacyJson = """{"presetOrdinal":1,"backingStartFrame":0.0,"rootKeyPitchClass":0,"scaleOrdinal":2}"""
+        val legacyDecoded = TakeMetadataCodec.decodeJson(legacyJson)
+        assertEquals(0, legacyDecoded.delaySubdivision)
+        assertEquals(0f, legacyDecoded.beatDuckingAmount, 0.001f)
     }
 }

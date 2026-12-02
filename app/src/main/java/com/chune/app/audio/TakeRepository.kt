@@ -52,8 +52,10 @@ class TakeRepository(private val context: Context) {
         subOctaveMix: Float = -1f,
         doublerMix: Float = -1f,
         delayMix: Float = -1f,
+        delaySubdivision: Int = 0,
         formantSemitones: Float = -99f,
         backingPitchSemitones: Float = 0f,
+        beatDuckingAmount: Float = 0f,
         offlineCleanDenoise: Boolean = false
     ) {
         runCatching {
@@ -80,8 +82,10 @@ class TakeRepository(private val context: Context) {
                         subOctaveMix = subOctaveMix,
                         doublerMix = doublerMix,
                         delayMix = delayMix,
+                        delaySubdivision = delaySubdivision.coerceIn(0, 4),
                         formantSemitones = formantSemitones,
                         backingPitchSemitones = backingPitchSemitones.coerceIn(-6f, 6f),
+                        beatDuckingAmount = beatDuckingAmount.coerceIn(0f, 1f),
                         offlineCleanDenoise = offlineCleanDenoise
                     )
                 )
@@ -133,8 +137,10 @@ class TakeRepository(private val context: Context) {
                     subOctaveMix = meta.subOctaveMix,
                     doublerMix = meta.doublerMix,
                     delayMix = meta.delayMix,
+                    delaySubdivision = meta.delaySubdivision,
                     formantSemitones = meta.formantSemitones,
                     backingPitchSemitones = meta.backingPitchSemitones,
+                    beatDuckingAmount = meta.beatDuckingAmount,
                     rootKeyPitchClass = meta.rootKeyPitchClass,
                     scaleOrdinal = meta.scaleOrdinal,
                     customNoteMask = meta.customNoteMask,
@@ -343,8 +349,10 @@ data class TakeMetadataSnapshot(
     val subOctaveMix: Float = -1f,
     val doublerMix: Float = -1f,
     val delayMix: Float = -1f,
+    val delaySubdivision: Int = 0,
     val formantSemitones: Float = -99f,
     val backingPitchSemitones: Float = 0f,
+    val beatDuckingAmount: Float = 0f,
     val offlineCleanDenoise: Boolean = false
 )
 
@@ -408,11 +416,17 @@ object TakeMetadataCodec {
         if (meta.delayMix >= 0f) {
             entries.add(String.format(Locale.US, """"delayMix":%.4f""", meta.delayMix))
         }
+        if (meta.delaySubdivision != 0) {
+            entries.add(""""delaySubdivision":${meta.delaySubdivision.coerceIn(0, 4)}""")
+        }
         if (meta.formantSemitones > -50f) {
             entries.add(String.format(Locale.US, """"formantSemitones":%.4f""", meta.formantSemitones))
         }
         if (kotlin.math.abs(meta.backingPitchSemitones) >= 0.01f) {
             entries.add(String.format(Locale.US, """"backingPitchSemitones":%.4f""", meta.backingPitchSemitones))
+        }
+        if (meta.beatDuckingAmount >= 0.005f) {
+            entries.add(String.format(Locale.US, """"beatDuckingAmount":%.4f""", meta.beatDuckingAmount))
         }
         if (meta.offlineCleanDenoise) {
             entries.add(""""offlineCleanDenoise":true""")
@@ -457,8 +471,10 @@ object TakeMetadataCodec {
             subOctaveMix = numbers["subOctaveMix"]?.toFloat() ?: -1f,
             doublerMix = numbers["doublerMix"]?.toFloat() ?: -1f,
             delayMix = numbers["delayMix"]?.toFloat() ?: -1f,
+            delaySubdivision = (numbers["delaySubdivision"]?.toInt() ?: 0).coerceIn(0, 4),
             formantSemitones = numbers["formantSemitones"]?.toFloat() ?: -99f,
             backingPitchSemitones = (numbers["backingPitchSemitones"]?.toFloat() ?: 0f).coerceIn(-6f, 6f),
+            beatDuckingAmount = (numbers["beatDuckingAmount"]?.toFloat() ?: 0f).coerceIn(0f, 1f),
             offlineCleanDenoise = booleans["offlineCleanDenoise"] ?: false
         )
     }

@@ -11,6 +11,10 @@ void UniversalMicConditioner::prepare(float sampleRate) {
     gateAttackCoeff_ = calcOnePoleCoeff(2.5f, sampleRate_);
     gateReleaseCoeff_ = calcOnePoleCoeff(90.0f, sampleRate_);
 
+    // Dynamic Plosive Pop-Filter: 1.1 ms transient blast catch, 42 ms natural chest-warmth recovery
+    plosiveAttackCoeff_ = calcOnePoleCoeff(1.1f, sampleRate_);
+    plosiveReleaseCoeff_ = calcOnePoleCoeff(42.0f, sampleRate_);
+
     // Dynamic De-Esser: 0.9 ms ultra-fast fricative catch, 35 ms transparent vowel recovery
     deEssAttackCoeff_ = calcOnePoleCoeff(0.9f, sampleRate_);
     deEssReleaseCoeff_ = calcOnePoleCoeff(35.0f, sampleRate_);
@@ -19,6 +23,8 @@ void UniversalMicConditioner::prepare(float sampleRate) {
     gainSmoothUpCoeff_ = calcOnePoleCoeff(450.0f, sampleRate_);
     gainSmoothDownCoeff_ = calcOnePoleCoeff(95.0f, sampleRate_);
 
+    plosiveLowLpf_.setLowPass(sampleRate_, 130.0f, 0.707f);
+    plosiveBodyHpf_.setHighPass(sampleRate_, 280.0f, 0.707f);
     sibilanceCrossoverHpf_.setHighPass(sampleRate_, 4800.0f, 0.707f);
     setNoiseGateThresholdDb(-52.0f);
     updateFilters();
@@ -29,9 +35,14 @@ void UniversalMicConditioner::reset() {
     dcX1_ = 0.0f;
     dcY1_ = 0.0f;
     rumbleHpf_.reset();
+    plosiveLowLpf_.reset();
+    plosiveBodyHpf_.reset();
     memsGentleTrim_.reset();
     ultrasonicLpf_.reset();
     sibilanceCrossoverHpf_.reset();
+    plosiveLowEnv_ = 0.0f;
+    plosiveMidHighEnv_ = 0.0f;
+    plosiveGain_ = 1.0f;
     sibilantEnv_ = 0.0f;
     vocalBroadEnv_ = 0.0f;
     deEssGain_ = 1.0f;
@@ -58,12 +69,13 @@ void UniversalMicConditioner::setNoiseGateThresholdDb(float thresholdDb) {
 void UniversalMicConditioner::updateFilters() {
     switch (profile_) {
         case MicProfile::BuiltInPhoneMic:
-            // Light -2 dB static trim + strong Split-Band Dynamic De-Esser preserves open vowel air
-            // while clamping sharp 5-9 kHz MEMS sibilance spikes up to -9 dB dynamically!
+            // Light -2 dB static trim + strong Split-Band Dynamic De-Esser & Plosive Pop-Filter preserves
+            // open vowel air & chest warmth while clamping MEMS sibilants & handheld "P/B" air blasts!
             rumbleHpf_.setHighPass(sampleRate_, 85.0f, 0.707f);
             memsGentleTrim_.setHighShelf(sampleRate_, 5200.0f, -2.0f, 0.707f);
             ultrasonicLpf_.setLowPass(sampleRate_, 14000.0f, 0.707f);
             deEsserStrength_ = 0.85f;
+            plosiveStrength_ = 0.90f;
             break;
 
         case MicProfile::WiredHeadsetMic:
@@ -71,6 +83,7 @@ void UniversalMicConditioner::updateFilters() {
             memsGentleTrim_.setHighShelf(sampleRate_, 5200.0f, -1.5f, 0.707f);
             ultrasonicLpf_.setLowPass(sampleRate_, 15000.0f, 0.707f);
             deEsserStrength_ = 0.65f;
+            plosiveStrength_ = 0.80f;
             break;
 
         case MicProfile::ExternalUsbMic:
@@ -79,6 +92,7 @@ void UniversalMicConditioner::updateFilters() {
             memsGentleTrim_.setBypass();
             ultrasonicLpf_.setLowPass(sampleRate_, 18500.0f, 0.707f);
             deEsserStrength_ = 0.35f; // Gentle studio de-essing on condenser mics
+            plosiveStrength_ = 0.45f; // Gentle pop protection (condensers usually have physical pop filter)
             break;
     }
 }
@@ -103,6 +117,34 @@ void UniversalMicConditioner::process(float* samples, int32_t numFrames) {
         x = memsGentleTrim_.process(x);
         x = ultrasonicLpf_.process(x);
         x = softClip(x * manualGainLinear_, 0.98f); // Pre-de-esser headroom guard for +12..+18 dB USB preamp boost
+
+        // 1b. Dynamic Plosive Pop-Filter (< 130 Hz Transient Burst Suppressor)
+        // Splits x into lowPopBand (< 130 Hz) and upperBodyBand (`x - lowPopBand` for transparent audio sum),
+        // while measuring true vocal harmonic support via dedicated `plosiveBodyHpf_` (> 280 Hz) so IIR phase
+        // shift at 95 Hz can never leak low-frequency thump into the reference detector!
+        const float lowPopBand = plosiveLowLpf_.process(x);
+        const float upperBodyBand = x - lowPopBand;
+        const float harmonicBody = plosiveBodyHpf_.process(x);
+        const float absLowPop = std::fabs(lowPopBand);
+        const float absUpperBody = std::fabs(harmonicBody);
+
+        plosiveLowEnv_ = (absLowPop > plosiveLowEnv_)
+            ? (plosiveAttackCoeff_ * plosiveLowEnv_ + (1.0f - plosiveAttackCoeff_) * absLowPop)
+            : (plosiveReleaseCoeff_ * plosiveLowEnv_ + (1.0f - plosiveReleaseCoeff_) * absLowPop);
+
+        plosiveMidHighEnv_ = (absUpperBody > plosiveMidHighEnv_)
+            ? (envAttackCoeff_ * plosiveMidHighEnv_ + (1.0f - envAttackCoeff_) * absUpperBody)
+            : (envReleaseCoeff_ * plosiveMidHighEnv_ + (1.0f - envReleaseCoeff_) * absUpperBody);
+
+        float targetPlosiveGain = 1.0f;
+        const float plosiveRelThreshold = plosiveMidHighEnv_ * 1.85f + 0.010f;
+        if (plosiveLowEnv_ > plosiveRelThreshold && plosiveStrength_ > 0.01f) {
+            const float popRatio = plosiveRelThreshold / std::max(plosiveLowEnv_, 1e-6f);
+            const float maxPopCut = 0.20f; // Up to -14 dB transient plosive clamp
+            targetPlosiveGain = std::max(maxPopCut, std::pow(popRatio, plosiveStrength_ * 1.25f));
+        }
+        plosiveGain_ = 0.82f * plosiveGain_ + 0.18f * targetPlosiveGain;
+        x = upperBodyBand + lowPopBand * plosiveGain_;
 
         // 2. Split-Band Relative-Threshold Dynamic Vocal De-Esser
         // Splits x into lowMid (< 4.8 kHz) and highSibilance (> 4.8 kHz).

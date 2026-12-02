@@ -66,3 +66,11 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **7.1** Run all local C++ DSP tests and sanitizers (`ASan`/`UBSan`) in the sandbox (`./scripts/run_dsp_tests.sh` passing 100%).
 - [x] **7.2** Commit and push to `arena/dcea2b06-chune` and trigger the GitHub Actions Runner workflow (`android-ci.yml`).
 - [x] **7.3** Verify 100% green CI execution across C++17 ASan/UBSan tests, Kotlin JVM unit tests, Android Lint, native NDK `arm64-v8a`/`x86_64` `libchune_audio.so` packaging, and downloadable `Chune-debug-apk` & `Chune-release-apk` artifacts.
+
+---
+
+## Phase 8: Chune v4.0 – v4.5 Pro Studio Evolution & Toolchain Reproducibility
+- [x] **8.1** **v4.0 – v4.3.1 Dual-View Studio (`NORMAL | PRO`), Pitch Surgery & DAW Export:** Antares-style `Flex-Tune`, Slate-style `Note Stabilizer`, Waves-style `Note Transition Glide`, 4-Mode Stereo Harmonizer (`+3rd/-4th`, `+3rd/+5th`, `+5th/-4th`, `+Oct/-Oct`), 12 Genre Scales (incl. *Dorian*, *Mixolydian*, *Melodic Minor*, *Hijaz / Phrygian Dominant*), Beat Key-Capo (`-6..+6 st`), Headphone-Exclusive BPM Metronome Click & Root Reference Tone Pad, `LOAD CHAIN`, and Standard Vocal-to-MIDI (`.mid`) + 24-bit DAW Stem ZIP export.
+- [x] **8.2** **v4.4.0 In-Repo Toolchain & Concurrency Hardening:** Tracked `toolchain.versions`, `Makefile`, `.devcontainer/devcontainer.json`, self-bootstrapping `scripts/setup_android_toolchain.sh` (Temurin JDK 17 + SDK 35 + NDK 27.2.12479018 + CMake 3.22.1), `scripts/verify_apk_alignment.py` (16-KB ELF `PT_LOAD` + `ZIP_STORED` verification), and 3-stage `scripts/run_dsp_tests.sh` (ASan+UBSan, ThreadSanitizer concurrency Suite 28, `-O3` Release benchmark).
+- [x] **8.3** **v4.5.0 Plosive Pop-Filter, Sidechain Beat Pocket, Delay Subdivisions & Live Vocal Coach:** Phase-immune Dynamic Plosive Pop-Filter (`< 130 Hz` transient `"P/B"` burst suppressor vs. `> 280 Hz` harmonic body detector), 5-Mode Tempo-Synced Ping-Pong Delay Subdivisions (`AUTO`, `1/8`, `1/8D`, `1/4`, `1/4T`), Sidechain Vocal Pocket Beat Ducking (`0..100%` up to `-4.5 dB` live & offline render), and Pro Live Vocal Coach Intonation & Sung Range bar (`IN-KEY %` + `RANGE` + 1-tap `RESET`).
+

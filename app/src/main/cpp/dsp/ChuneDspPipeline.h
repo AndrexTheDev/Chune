@@ -36,6 +36,8 @@ struct LiveTelemetrySnapshot {
     float outputLevelDb = -80.0f;
     float autoGainBoostDb = 0.0f;
     float deEsserReductionDb = 0.0f;
+    float plosiveReductionDb = 0.0f;
+    float beatDuckingDb = 0.0f;
 
     bool backingTrackLoaded = false;
     bool backingTrackPlaying = false;
@@ -67,9 +69,11 @@ struct NonDestructiveRemixParams {
     float subOctaveMix = -1.0f;      // v4.0: < 0 uses preset default
     float doublerMix = -1.0f;        // v4.0: < 0 uses preset default
     float delayMix = -1.0f;          // v4.0: < 0 uses preset default
+    int32_t delaySubdivision = 0;    // v4.5: 0 = Auto, 1 = 1/8, 2 = 1/8D, 3 = 1/4, 4 = 1/4T
     float vocalVolume = 1.0f;
     float backingVolume = 0.72f;
     float backingPitchSemitones = 0.0f; // v4.3: Beat Key-Capo / Varispeed shift (-6..+6 st)
+    float beatDuckingAmount = 0.0f;  // v4.5: Sidechain Vocal Pocket Beat Ducking (0.0 .. 1.0 -> up to -4.5 dB)
     float bpm = 120.0f;
     float latencyCompensationMs = 0.0f;
     double backingStartFrame = 0.0;
@@ -152,9 +156,16 @@ public:
     void setSubOctaveMix(float sub01);
     void setDoublerMix(float doubler01);
     void setDelayMix(float delay01);
+    void setDelaySubdivision(int32_t subdivOrdinal);
+    int32_t getDelaySubdivision() const { return customDelaySubdiv_.load(std::memory_order_acquire); }
     void setDeEsserStrength(float strength01);
+    void setPlosiveShieldStrength(float strength01);
     void setNoiseGateThresholdDb(float thresholdDb);
     void setVocalVolume(float gain01) { vocalVolume_.store(clampf(gain01, 0.0f, 1.8f), std::memory_order_relaxed); }
+    void setBeatDuckingAmount(float amount01) {
+        beatDuckingAmount_.store(clampf(amount01, 0.0f, 1.0f), std::memory_order_release);
+    }
+    float getBeatDuckingAmount() const { return beatDuckingAmount_.load(std::memory_order_acquire); }
 
     // Round-trip latency compensation (ms) + 2-second Acoustic Chirp Loopback Calibrator (M2.1)
     void setRoundTripLatencyMs(float latencyMs) {
@@ -372,10 +383,16 @@ private:
     std::atomic<float> customSubOctave_{-1.0f};
     std::atomic<float> customDoubler_{-1.0f};
     std::atomic<float> customDelay_{-1.0f};
+    std::atomic<int32_t> customDelaySubdiv_{0};
     std::atomic<float> customDeEsser_{-1.0f};
+    std::atomic<float> customPlosive_{-1.0f};
     std::atomic<float> customGateDb_{99.0f};
     std::atomic<bool> micProDirty_{false};
     std::atomic<float> vocalVolume_{1.0f};
+    std::atomic<float> beatDuckingAmount_{0.0f};
+    float beatDuckEnv_ = 0.0f;
+    float beatDuckAttackCoeff_ = 0.0f;
+    float beatDuckReleaseCoeff_ = 0.0f;
     std::atomic<float> detectedBpm_{120.0f};
     std::atomic<bool> bpmDirty_{false};
     std::atomic<float> roundTripLatencyMs_{14.0f};
@@ -405,6 +422,8 @@ private:
     std::atomic<float> telOutputDb_{-80.0f};
     std::atomic<float> telAutoGainDb_{0.0f};
     std::atomic<float> telDeEsserDb_{0.0f};
+    std::atomic<float> telPlosiveDb_{0.0f};
+    std::atomic<float> telBeatDuckDb_{0.0f};
 };
 
 } // namespace chune::dsp

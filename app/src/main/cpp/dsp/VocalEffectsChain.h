@@ -18,14 +18,22 @@ enum class HarmonyVoicingMode : int32_t {
     OctaveShimmer     = 3  // Cyber / Hyperpop Octave Stack: +12st Shimmer Left / -12st Warmth Right
 };
 
+enum class DelaySubdivision : int32_t {
+    AutoAdaptive = 0, // Automatic 1/8 note (promotes to 1/8 Dotted when BPM > ~142)
+    Eighth       = 1, // Tight 1/8 note (0.50 beats)
+    DottedEighth = 2, // Classic R&B / Pop syncopated 1/8D bounce (0.75 beats)
+    Quarter      = 3, // Wide 1/4 note throw (1.00 beat)
+    Triplet      = 4  // Rolling Trap / Drill 1/4T triplet (0.667 beats)
+};
+
 /**
- * VocalEffectsChain v4.2
+ * VocalEffectsChain v4.5
  * Studio vocal polish & creative spatial processor:
  *   1. Warmth Low-Shelf (220 Hz) + Studio Presence Air High-Shelf (6.5 kHz)
  *   2. Smooth Optical-Style Vocal Compressor
  *   3. Scale-Locked Stereo Diatonic Vocal Harmonizer (4 Selectable Voicing Modes)
  *   4. Modulated Stereo Micro-Pitch Doubler
- *   5. Vocal-Ducked Tempo-Synced Stereo Ping-Pong Delay (stays crystal-clear during lyrics, blooms in gaps!)
+ *   5. Vocal-Ducked Tempo-Synced Stereo Ping-Pong Delay (5 Selectable Tempo Subdivisions!)
  *   6. Tuned Stereo Plate Reverb
  */
 class VocalEffectsChain {
@@ -42,6 +50,9 @@ public:
     void setDoublerMixOverride(float doublerMix01);
     void setDelayMixOverride(float delayMix01);
     void setDelayBpm(float bpm);
+    void setDelaySubdivision(DelaySubdivision subdiv);
+    DelaySubdivision getDelaySubdivision() const { return delaySubdivision_; }
+    int32_t getDelaySamples() const { return delaySamples_; }
 
     float getReverbMix() const { return reverbMix_; }
     float getHarmonyMix() const { return harmonyMix_; }
@@ -151,9 +162,12 @@ private:
     float lfoPhase_ = 0.0f;
     float lfoInc_ = 0.0f;
 
-    // v2.0 Ducked Stereo Ping-Pong Delay (BPM-synced 1/8th-dotted / 1/4-note feel)
+    // v2.0 / v4.5 Ducked Stereo Ping-Pong Delay (BPM-synced with selectable Tempo Subdivisions)
+    void updateDelayTiming();
     float delayMix_ = 0.0f;
     float delayFeedback_ = 0.36f;
+    float delayBpm_ = 120.0f;
+    DelaySubdivision delaySubdivision_ = DelaySubdivision::AutoAdaptive;
     int32_t delaySamples_ = 18000; // 375 ms @ 48 kHz (120 BPM 1/8 dotted)
     std::vector<float> pingBufL_;
     std::vector<float> pingBufR_;
