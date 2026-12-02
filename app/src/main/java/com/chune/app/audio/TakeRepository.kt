@@ -132,6 +132,7 @@ class TakeRepository(private val context: Context) {
                     doublerMix = meta.doublerMix,
                     delayMix = meta.delayMix,
                     formantSemitones = meta.formantSemitones,
+                    backingPitchSemitones = meta.backingPitchSemitones,
                     rootKeyPitchClass = meta.rootKeyPitchClass,
                     scaleOrdinal = meta.scaleOrdinal,
                     customNoteMask = meta.customNoteMask,
@@ -341,6 +342,7 @@ data class TakeMetadataSnapshot(
     val doublerMix: Float = -1f,
     val delayMix: Float = -1f,
     val formantSemitones: Float = -99f,
+    val backingPitchSemitones: Float = 0f,
     val offlineCleanDenoise: Boolean = false
 )
 
@@ -454,6 +456,7 @@ object TakeMetadataCodec {
             doublerMix = numbers["doublerMix"]?.toFloat() ?: -1f,
             delayMix = numbers["delayMix"]?.toFloat() ?: -1f,
             formantSemitones = numbers["formantSemitones"]?.toFloat() ?: -99f,
+            backingPitchSemitones = (numbers["backingPitchSemitones"]?.toFloat() ?: 0f).coerceIn(-6f, 6f),
             offlineCleanDenoise = booleans["offlineCleanDenoise"] ?: false
         )
     }
