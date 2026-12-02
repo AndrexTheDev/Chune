@@ -91,7 +91,11 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **11.2** Extend smooth release to 120 ms; regressions cover held phrase tails and gradual floor closure, with ASan/UBSan and TSan passing.
 - [x] **11.3** Bump to v4.8.0 (`versionCode=23`), document, pass C++ and Android CI, and merge via PR #23.
 
-## Phase 12: Signal-Integrity Regression Audit (in progress)
-- [ ] **12.1** Verify the Bark denoiser attenuates stationary room hiss while retaining a sustained upper-register voiced tone after noise-floor learning.
-- [ ] **12.2** Verify the phrase-safe gate both holds quiet phrase endings and returns smoothly to its configured floor.
-- [ ] **12.3** Pass ASan/UBSan, TSan, release benchmark, and Android CI; keep the audit behavior-preserving.
+## Phase 12: Signal-Integrity Regression Audit
+- [x] **12.1** Verify the Bark denoiser attenuates stationary room hiss while retaining a sustained upper-register voiced tone after noise-floor learning.
+- [x] **12.2** Verify the phrase-safe gate both holds quiet phrase endings and returns smoothly to its configured floor.
+- [ ] **12.3** Cover denoiser bypass/re-enable state clearing, prevent stale overlap-add replay, and pass ASan/UBSan, TSan, release benchmark, and Android CI.
+
+## Phase 13: Chune v4.8.1 Denoiser Toggle Safety (in progress)
+- [ ] **13.1** Reset partial STFT and overlap-add state on enable/disable transitions so toggling cannot emit stale buffered audio.
+- [ ] **13.2** Bump to v4.8.1 (`versionCode=24`), document, run signal-integrity regressions, and merge after green C++/Android CI.

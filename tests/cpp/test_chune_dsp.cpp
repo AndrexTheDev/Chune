@@ -462,6 +462,25 @@ void testDynamicDeEsserAndBarkDenoiser() {
     EXPECT_TRUE(toneRetention > 0.78f,
                 "Singing-safe spectral denoiser should retain sustained upper-register harmonics; RMS ratio=" +
                 std::to_string(toneRetention));
+
+    // Toggling denoising must not replay audio left in the overlap-add buffer.
+    BarkSpectralDenoiser toggleDenoiser;
+    toggleDenoiser.prepare(kSr);
+    std::vector<float> queuedTone(1024, 0.0f);
+    for (size_t n = 0; n < queuedTone.size(); ++n) {
+        queuedTone[n] = 0.3f * std::sin(kTwoPi * 440.0f * static_cast<float>(n) / kSr);
+    }
+    toggleDenoiser.process(queuedTone.data(), static_cast<int32_t>(queuedTone.size()), true);
+    toggleDenoiser.setEnabled(false);
+    std::vector<float> silenceWhileDisabled(1024, 0.0f);
+    toggleDenoiser.process(silenceWhileDisabled.data(), static_cast<int32_t>(silenceWhileDisabled.size()), false);
+    toggleDenoiser.setEnabled(true);
+    std::vector<float> silenceAfterEnable(1024, 0.0f);
+    toggleDenoiser.process(silenceAfterEnable.data(), static_cast<int32_t>(silenceAfterEnable.size()), false);
+    const float stalePeak = *std::max_element(silenceAfterEnable.begin(), silenceAfterEnable.end(),
+        [](float a, float b) { return std::fabs(a) < std::fabs(b); });
+    EXPECT_TRUE(std::fabs(stalePeak) < 1e-6f,
+                "Denoiser off/on toggle must not emit stale overlap-add audio from before bypass");
 }
 
 void testLpcFormantPsolaAndDiatonicHarmony() {
@@ -2553,7 +2572,7 @@ void testV46BreathControlVoicedTransparency() {
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v4.8.0 Native C++17 DSP + Concurrency Test Suite" << std::endl;
+    std::cout << " Chune v4.8.1 Native C++17 DSP + Concurrency Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
