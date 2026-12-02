@@ -114,6 +114,7 @@ void ChuneDspPipeline::setPreset(PresetId presetId) {
     customDelay_.store(-1.0f, std::memory_order_relaxed);
     customDelaySubdiv_.store(0, std::memory_order_relaxed);
     customTubeDrive_.store(-1.0f, std::memory_order_relaxed);
+    customStereoWidth_.store(-1.0f, std::memory_order_relaxed);
     customBreathControl_.store(-1.0f, std::memory_order_relaxed);
     presetDirty_.store(true, std::memory_order_release);
 }
@@ -205,6 +206,10 @@ void ChuneDspPipeline::setDelaySubdivision(int32_t subdivOrdinal) {
 
 void ChuneDspPipeline::setTubeDrive(float drive01) {
     customTubeDrive_.store(clampf(drive01, 0.0f, 1.0f), std::memory_order_relaxed);
+}
+
+void ChuneDspPipeline::setStereoWidth(float width01) {
+    customStereoWidth_.store(clampf(width01, 0.0f, 1.5f), std::memory_order_relaxed);
 }
 
 void ChuneDspPipeline::setBreathControlStrength(float strength01) {
@@ -343,6 +348,8 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
         static_cast<DelaySubdivision>(std::clamp(customDelaySubdiv_.load(std::memory_order_relaxed), 0, 4)));
     const float tubeDrive = customTubeDrive_.load(std::memory_order_relaxed);
     if (tubeDrive >= 0.0f) vocalFx_.setTubeDriveOverride(tubeDrive);
+    const float stereoWidth = customStereoWidth_.load(std::memory_order_relaxed);
+    if (stereoWidth >= 0.0f) vocalFx_.setStereoWidth(stereoWidth);
 }
 
 void ChuneDspPipeline::processFullDuplex(
@@ -957,6 +964,7 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     offlinePsola.prepare(fs);
     offlineFx.prepare(fs);
     offlineFx.setTubeDriveOverride(params.tubeDrive);
+    offlineFx.setStereoWidth(params.stereoWidth);
 
     const VocalPreset preset = getBuiltInPreset(params.presetId);
     offlineQuantizer.setA4ReferenceHz(params.a4ReferenceHz);

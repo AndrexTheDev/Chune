@@ -282,6 +282,10 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetTubeDrive(JNIEnv*, jobject, 
     getOrCreateEngine()->dsp().setTubeDrive(value);
 }
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetStereoWidth(JNIEnv*, jobject, jfloat value) {
+    getOrCreateEngine()->dsp().setStereoWidth(value);
+}
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSetBreathControlStrength(JNIEnv*, jobject, jfloat value) {
     getOrCreateEngine()->dsp().setBreathControlStrength(value);
 }
@@ -542,6 +546,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     jfloat backingPitchSemitones,
     jfloat beatDuckingAmount,
     jfloat tubeDrive,
+    jfloat stereoWidth,
     jdouble backingStartFrame,
     jboolean includeBackingTrack,
     jboolean enableDenoiser,
@@ -591,6 +596,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
         ? engine->dsp().getBeatDuckingAmount()
         : beatDuckingAmount;
     params.tubeDrive = tubeDrive;
+    params.stereoWidth = stereoWidth;
     params.a4ReferenceHz = engine->dsp().getA4ReferenceHz();
     params.bpm = engine->dsp().getDetectedBpm();
     params.latencyCompensationMs = engine->dsp().getRoundTripLatencyMs();

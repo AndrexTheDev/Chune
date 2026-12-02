@@ -58,6 +58,7 @@ class TakeRepository(private val context: Context) {
         beatDuckingAmount: Float = 0f,
         tubeDrive: Float = 0f,
         breathControlStrength: Float = 0.45f,
+        stereoWidth: Float = 1f,
         offlineCleanDenoise: Boolean = false
     ) {
         runCatching {
@@ -90,6 +91,7 @@ class TakeRepository(private val context: Context) {
                         beatDuckingAmount = beatDuckingAmount.coerceIn(0f, 1f),
                         tubeDrive = tubeDrive.coerceIn(0f, 1f),
                         breathControlStrength = breathControlStrength.coerceIn(0f, 1f),
+                        stereoWidth = stereoWidth.coerceIn(0f, 1.5f),
                         offlineCleanDenoise = offlineCleanDenoise
                     )
                 )
@@ -147,6 +149,7 @@ class TakeRepository(private val context: Context) {
                     beatDuckingAmount = meta.beatDuckingAmount,
                     tubeDrive = meta.tubeDrive,
                     breathControlStrength = meta.breathControlStrength,
+                    stereoWidth = meta.stereoWidth,
                     rootKeyPitchClass = meta.rootKeyPitchClass,
                     scaleOrdinal = meta.scaleOrdinal,
                     customNoteMask = meta.customNoteMask,
@@ -361,6 +364,7 @@ data class TakeMetadataSnapshot(
     val beatDuckingAmount: Float = 0f,
     val tubeDrive: Float = 0f,
     val breathControlStrength: Float = 0.45f,
+    val stereoWidth: Float = 1f,
     val offlineCleanDenoise: Boolean = false
 )
 
@@ -440,6 +444,7 @@ object TakeMetadataCodec {
             entries.add(String.format(Locale.US, """"tubeDrive":%.4f""", meta.tubeDrive.coerceIn(0f, 1f)))
         }
         entries.add(String.format(Locale.US, """"breathControlStrength":%.4f""", meta.breathControlStrength.coerceIn(0f, 1f)))
+        entries.add(String.format(Locale.US, """"stereoWidth":%.4f""", meta.stereoWidth.coerceIn(0f, 1.5f)))
         if (meta.offlineCleanDenoise) {
             entries.add(""""offlineCleanDenoise":true""")
         }
@@ -489,6 +494,7 @@ object TakeMetadataCodec {
             beatDuckingAmount = (numbers["beatDuckingAmount"]?.toFloat() ?: 0f).coerceIn(0f, 1f),
             tubeDrive = (numbers["tubeDrive"]?.toFloat() ?: 0f).coerceIn(0f, 1f),
             breathControlStrength = (numbers["breathControlStrength"]?.toFloat() ?: 0.45f).coerceIn(0f, 1f),
+            stereoWidth = (numbers["stereoWidth"]?.toFloat() ?: 1f).coerceIn(0f, 1.5f),
             offlineCleanDenoise = booleans["offlineCleanDenoise"] ?: false
         )
     }

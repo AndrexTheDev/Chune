@@ -2375,6 +2375,18 @@ void testV46TubeDriveAndCompressorTelemetry() {
     };
     EXPECT_TRUE(harmonic(l1, 660.0f) > harmonic(l0, 660.0f) * 1.08,
                 "Asymmetric tube drive should enrich the third harmonic");
+    std::cout << "[RUN ] Suite 31: v4.7 Mid/Side Stereo Width & Mono Compatibility..." << std::endl;
+    clean.setDoublerMixOverride(0.45f);
+    clean.setStereoWidth(0.0f);
+    clean.processMonoToStereo(in.data(), l0.data(), r0.data(), n, 57.0f, 0, ScaleType::Major, true);
+    double monoError = 0.0;
+    for (int i = 0; i < n; ++i) monoError += std::fabs(l0[i] - r0[i]);
+    EXPECT_TRUE(monoError < 1e-3, "Stereo width zero must produce a mono-compatible centered signal");
+    clean.setStereoWidth(1.5f);
+    clean.processMonoToStereo(in.data(), l0.data(), r0.data(), n, 57.0f, 0, ScaleType::Major, true);
+    double sideWide = 0.0;
+    for (int i = 0; i < n; ++i) sideWide += std::fabs(l0[i] - r0[i]);
+    EXPECT_TRUE(sideWide > monoError + 1.0, "Stereo width above unity should expand the stereo side signal");
 
     std::vector<float> loud(n, 0.0f), lc(n), rc(n);
     for (int i = 0; i < n; ++i) loud[i] = 0.92f * std::sin(kTwoPi * 180.0f * i / sr);
@@ -2409,9 +2421,35 @@ void testV46TubeDriveAndCompressorTelemetry() {
     }
     EXPECT_TRUE(offlineDiff > 1.0,
                 "Offline remix must apply the tube-drive value and differ from a clean pass");
+
+    const std::string monoWidthPath = "/tmp/chune_v47_mono_width.wav";
+    const std::string wideWidthPath = "/tmp/chune_v47_wide_width.wav";
+    NonDestructiveRemixParams monoWidth{};
+    monoWidth.presetId = PresetId::ModernPop;
+    monoWidth.includeBackingTrack = false;
+    monoWidth.stereoWidth = 0.0f;
+    NonDestructiveRemixParams wideWidth = monoWidth;
+    wideWidth.stereoWidth = 1.5f;
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(dryPath, monoWidthPath, monoWidth),
+                "Offline mono-safe width render succeeds");
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(dryPath, wideWidthPath, wideWidth),
+                "Offline expanded-width render succeeds");
+    std::vector<float> monoWidthPcm, wideWidthPcm;
+    int32_t monoRate = 0, monoChannels = 0, wideRate = 0, wideChannels = 0;
+    WavRecorder::readMonoOrStereoWav(monoWidthPath, monoWidthPcm, monoRate, monoChannels);
+    WavRecorder::readMonoOrStereoWav(wideWidthPath, wideWidthPcm, wideRate, wideChannels);
+    double collapsedSide = 0.0, expandedSide = 0.0;
+    for (size_t frame = 0; frame + 1 < std::min(monoWidthPcm.size(), wideWidthPcm.size()); frame += 2) {
+        collapsedSide += std::fabs(monoWidthPcm[frame] - monoWidthPcm[frame + 1]);
+        expandedSide += std::fabs(wideWidthPcm[frame] - wideWidthPcm[frame + 1]);
+    }
+    EXPECT_TRUE(collapsedSide < 0.01 && expandedSide > collapsedSide + 1.0,
+                "Offline stereo width must collapse safely at zero and widen the doubled signal above unity");
     std::remove(dryPath.c_str());
     std::remove(cleanPath.c_str());
     std::remove(drivePath.c_str());
+    std::remove(monoWidthPath.c_str());
+    std::remove(wideWidthPath.c_str());
 }
 
 void testV46ModalAutoKeyDetection() {
@@ -2478,7 +2516,7 @@ void testV46BreathControlVoicedTransparency() {
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v4.5.0 Native C++17 DSP + Concurrency Test Suite" << std::endl;
+    std::cout << " Chune v4.7.0 Native C++17 DSP + Concurrency Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();

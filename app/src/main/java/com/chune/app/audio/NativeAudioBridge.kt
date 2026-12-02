@@ -39,6 +39,7 @@ interface AudioEngineController {
     fun setPlosiveShieldStrength(strength01: Float)
     fun setTubeDrive(value: Float)
     fun setBreathControlStrength(value: Float)
+    fun setStereoWidth(value: Float)
     fun setBeatDuckingAmount(amount01: Float)
     fun setNoiseGateThresholdDb(thresholdDb: Float)
     fun setVocalVolume(gain01: Float)
@@ -96,6 +97,7 @@ interface AudioEngineController {
         backingPitchSemitones: Float = -99f,
         beatDuckingAmount: Float = -1f,
         tubeDrive: Float = 0f,
+        stereoWidth: Float = 1f,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean = false,
@@ -154,6 +156,7 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetPlosiveShieldStrength(strength01: Float)
     external fun nativeSetTubeDrive(value: Float)
     external fun nativeSetBreathControlStrength(value: Float)
+    external fun nativeSetStereoWidth(value: Float)
     external fun nativeSetBeatDuckingAmount(amount01: Float)
     external fun nativeSetNoiseGateThresholdDb(thresholdDb: Float)
     external fun nativeSetVocalVolume(gain01: Float)
@@ -211,6 +214,7 @@ object NativeAudioBridge : AudioEngineController {
         backingPitchSemitones: Float,
         beatDuckingAmount: Float,
         tubeDrive: Float,
+        stereoWidth: Float,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean,
@@ -264,6 +268,7 @@ object NativeAudioBridge : AudioEngineController {
     override fun setPlosiveShieldStrength(strength01: Float) = nativeSetPlosiveShieldStrength(strength01)
     override fun setTubeDrive(value: Float) = nativeSetTubeDrive(value)
     override fun setBreathControlStrength(value: Float) = nativeSetBreathControlStrength(value)
+    override fun setStereoWidth(value: Float) = nativeSetStereoWidth(value)
     override fun setBeatDuckingAmount(amount01: Float) = nativeSetBeatDuckingAmount(amount01)
     override fun setNoiseGateThresholdDb(thresholdDb: Float) = nativeSetNoiseGateThresholdDb(thresholdDb)
     override fun setVocalVolume(gain01: Float) = nativeSetVocalVolume(gain01)
@@ -333,6 +338,7 @@ object NativeAudioBridge : AudioEngineController {
         backingPitchSemitones: Float,
         beatDuckingAmount: Float,
         tubeDrive: Float,
+        stereoWidth: Float,
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean,
@@ -365,6 +371,7 @@ object NativeAudioBridge : AudioEngineController {
         backingPitchSemitones,
         beatDuckingAmount,
         tubeDrive,
+        stereoWidth,
         backingStartFrame,
         includeBackingTrack,
         enableDenoiser,

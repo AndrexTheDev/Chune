@@ -373,8 +373,11 @@ void VocalEffectsChain::processMonoToStereo(
             sigR = sigR * (1.0f - reverbMix_ * 0.25f) + sumR * (reverbMix_ * 2.2f);
         }
 
-        outLeft[i] = sigL;
-        outRight[i] = sigR;
+        // Mid/Side width control: width=0 is mono-safe, 1 is transparent, >1 expands only the side.
+        const float mid = 0.5f * (sigL + sigR);
+        const float side = 0.5f * (sigL - sigR) * stereoWidth_;
+        outLeft[i] = mid + side;
+        outRight[i] = mid - side;
     }
     compReductionDb_ = (maxReductionDb > compReductionDb_)
         ? maxReductionDb

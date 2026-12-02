@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
                     onSubOctaveMixChange = studioViewModel::setSubOctaveMix,
                     onDoublerMixChange = studioViewModel::setDoublerMix,
                     onDelayMixChange = studioViewModel::setDelayMix,
+                    onStereoWidthChange = studioViewModel::onStereoWidthChange,
                     onDelaySubdivisionChange = studioViewModel::setDelaySubdivision,
                     onDeEsserStrengthChange = studioViewModel::setDeEsserStrength,
                     onPlosiveShieldStrengthChange = studioViewModel::setPlosiveShieldStrength,

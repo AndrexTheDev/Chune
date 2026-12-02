@@ -297,7 +297,8 @@ data class CustomUserPreset(
     val delayMix: Float = if (basePresetOrdinal == 7) 0.34f else 0.08f,
     val delaySubdivision: Int = 0,
     val tubeDrive: Float = 0f,
-    val breathControlStrength: Float = 0.45f
+    val breathControlStrength: Float = 0.45f,
+    val stereoWidth: Float = 1.0f
 )
 
 data class RecordedTake(
@@ -327,6 +328,7 @@ data class RecordedTake(
     val beatDuckingAmount: Float = 0f,
     val tubeDrive: Float = 0f,
     val breathControlStrength: Float = 0.45f,
+    val stereoWidth: Float = 1.0f,
     val rootKeyPitchClass: Int = 0,
     val scaleOrdinal: Int = 2,
     val customNoteMask: Int = 0,

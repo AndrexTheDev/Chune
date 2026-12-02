@@ -141,6 +141,7 @@ fun ChuneStudioScreen(
     onSubOctaveMixChange: (Float) -> Unit,
     onDoublerMixChange: (Float) -> Unit,
     onDelayMixChange: (Float) -> Unit,
+    onStereoWidthChange: (Float) -> Unit = {},
     onDelaySubdivisionChange: (DelaySubdivisionUi) -> Unit = {},
     onDeEsserStrengthChange: (Float) -> Unit,
     onPlosiveShieldStrengthChange: (Float) -> Unit = {},
@@ -754,6 +755,7 @@ fun ChuneStudioScreen(
                     onSubOctaveMixChange = onSubOctaveMixChange,
                     onDoublerMixChange = onDoublerMixChange,
                     onDelayMixChange = onDelayMixChange,
+                    onStereoWidthChange = onStereoWidthChange,
                     onDelaySubdivisionChange = onDelaySubdivisionChange,
                     onDeEsserStrengthChange = onDeEsserStrengthChange,
                     onPlosiveShieldStrengthChange = onPlosiveShieldStrengthChange,
@@ -1510,6 +1512,7 @@ private fun ProEngineerStudioSection(
     onSubOctaveMixChange: (Float) -> Unit,
     onDoublerMixChange: (Float) -> Unit,
     onDelayMixChange: (Float) -> Unit,
+    onStereoWidthChange: (Float) -> Unit,
     onDelaySubdivisionChange: (DelaySubdivisionUi) -> Unit,
     onDeEsserStrengthChange: (Float) -> Unit,
     onPlosiveShieldStrengthChange: (Float) -> Unit,
@@ -2055,6 +2058,19 @@ private fun ProEngineerStudioSection(
                         accentColor = ChuneNeonGreen,
                         onResetClick = { onDoublerMixChange(0.14f) },
                         onValueChange = onDoublerMixChange
+                    )
+                    StudioLabeledSliderRow(
+                        label = "STEREO WIDTH",
+                        value = state.stereoWidth,
+                        valueRange = 0f..1.5f,
+                        valueText = when {
+                            state.stereoWidth < 0.98f -> "${(state.stereoWidth * 100f).toInt()}% · MONO SAFE"
+                            state.stereoWidth > 1.02f -> "${(state.stereoWidth * 100f).toInt()}% · WIDE"
+                            else -> "100% · NEUTRAL"
+                        },
+                        accentColor = ChuneNeonGreen,
+                        onResetClick = { onStereoWidthChange(1.0f) },
+                        onValueChange = onStereoWidthChange
                     )
                     StudioLabeledSliderRow(
                         label = "DELAY",
