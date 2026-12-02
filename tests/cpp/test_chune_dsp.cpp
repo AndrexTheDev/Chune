@@ -386,7 +386,7 @@ void testFastFftAndSubharmonicPyin() {
 }
 
 void testDynamicDeEsserAndBarkDenoiser() {
-    std::cout << "[RUN ] testDynamicDeEsserAndBarkDenoiser..." << std::endl;
+    std::cout << "[RUN ] testDynamicDeEsserBarkDenoiserAndPhraseSafeGate..." << std::endl;
     constexpr float kSr = 48000.0f;
     UniversalMicConditioner cond;
     cond.prepare(kSr);
@@ -401,6 +401,21 @@ void testDynamicDeEsserAndBarkDenoiser() {
     cond.process(sibilant.data(), len);
     EXPECT_TRUE(cond.getDeEsserReductionDb() > 2.5f,
                 "Split-band Dynamic De-Esser must clamp harsh 7.5 kHz sibilant burst (>2.5 dB reduction)");
+
+    // Gate hold should preserve phrase endings before smoothly returning to the floor.
+    UniversalMicConditioner gateCond;
+    gateCond.prepare(kSr);
+    gateCond.setAutoLevelEnabled(false);
+    gateCond.setNoiseGateThresholdDb(-40.0f);
+    std::vector<float> voicedTail(static_cast<size_t>(kSr * 0.15f));
+    for (size_t n = 0; n < voicedTail.size(); ++n) {
+        voicedTail[n] = 0.18f * std::sin(kTwoPi * 220.0f * static_cast<float>(n) / kSr);
+    }
+    gateCond.process(voicedTail.data(), static_cast<int32_t>(voicedTail.size()), true);
+    std::vector<float> trailingSilence(static_cast<size_t>(kSr * 0.20f), 0.0f);
+    gateCond.process(trailingSilence.data(), static_cast<int32_t>(trailingSilence.size()), false);
+    EXPECT_TRUE(gateCond.getGateEnvelope() > 0.60f,
+                "Hysteresis gate hold should avoid slamming phrase tails shut before its smooth release");
 
     // Test 24-Bark Singing-Safe Spectral Denoiser
     BarkSpectralDenoiser denoiser;
@@ -2516,7 +2531,7 @@ void testV46BreathControlVoicedTransparency() {
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v4.7.0 Native C++17 DSP + Concurrency Test Suite" << std::endl;
+    std::cout << " Chune v4.8.0 Native C++17 DSP + Concurrency Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();

@@ -9,7 +9,10 @@ void UniversalMicConditioner::prepare(float sampleRate) {
     envAttackCoeff_ = calcOnePoleCoeff(1.5f, sampleRate_);
     envReleaseCoeff_ = calcOnePoleCoeff(45.0f, sampleRate_);
     gateAttackCoeff_ = calcOnePoleCoeff(2.5f, sampleRate_);
-    gateReleaseCoeff_ = calcOnePoleCoeff(90.0f, sampleRate_);
+    // Hold the gate open briefly after a phrase falls below threshold, then release smoothly.
+    // This protects quiet consonant tails and room-tone transitions from chattering shut.
+    gateReleaseCoeff_ = calcOnePoleCoeff(120.0f, sampleRate_);
+    gateHoldSamples_ = std::max(1, static_cast<int32_t>(sampleRate_ * 0.065f));
 
     // Dynamic Plosive Pop-Filter: 1.1 ms transient blast catch, 42 ms natural chest-warmth recovery
     plosiveAttackCoeff_ = calcOnePoleCoeff(1.1f, sampleRate_);
@@ -58,6 +61,7 @@ void UniversalMicConditioner::reset() {
     vocalBroadEnv_ = 0.0f;
     deEssGain_ = 1.0f;
     gateIsOpen_ = false;
+    gateHoldRemaining_ = 0;
     gateEnv_ = 0.0f;
     fastEnv_ = 0.0f;
     rmsSq_ = 0.0001f;
@@ -219,8 +223,15 @@ void UniversalMicConditioner::process(float* samples, int32_t numFrames, bool is
 
         if (!gateIsOpen_ && fastEnv_ >= gateOpenLinear_) {
             gateIsOpen_ = true;
-        } else if (gateIsOpen_ && fastEnv_ < gateCloseLinear_) {
-            gateIsOpen_ = false;
+            gateHoldRemaining_ = gateHoldSamples_;
+        } else if (gateIsOpen_) {
+            if (fastEnv_ >= gateCloseLinear_) {
+                gateHoldRemaining_ = gateHoldSamples_;
+            } else if (gateHoldRemaining_ > 0) {
+                --gateHoldRemaining_;
+            } else {
+                gateIsOpen_ = false;
+            }
         }
 
         const float targetGate = gateIsOpen_ ? 1.0f : 0.05f;
