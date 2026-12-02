@@ -128,7 +128,12 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **19.1** Compare steady-state reduction and 20 ms recovery across 16, 44.1, and 48 kHz.
 - [x] **19.2** Pass sanitizer/benchmark and Android CI; merge via PR #31.
 
-## Phase 20: Sample-Rate-Invariant Bark Denoiser Envelopes (in progress)
+## Phase 20: Sample-Rate-Invariant Bark Denoiser Envelopes
 - [x] **20.1** Derive Bark gain attack/release coefficients from millisecond time constants and STFT frame rate while preserving existing 48 kHz behavior.
 - [x] **20.2** Verify stationary-noise attenuation and sustained-vocal retention at 16, 44.1, and 48 kHz.
-- [ ] **20.3** Pass sanitizer/benchmark and Android CI, then merge.
+- [x] **20.3** Pass sanitizer/benchmark and Android CI; merge via PR #32.
+
+## Phase 21: Sample-Rate-Invariant Bark Noise-Floor Tracking (in progress)
+- [x] **21.1** Convert ambient noise-floor attack, downward tracking, and singing-time minimum tracking to frame-rate-aware time constants.
+- [x] **21.2** Scale the ambient adaptation transition from conservative to faster tracking by elapsed time rather than a fixed frame count.
+- [ ] **21.3** Pass sanitizer/benchmark and Android CI, then merge.

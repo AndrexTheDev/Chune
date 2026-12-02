@@ -14,6 +14,14 @@ void BarkSpectralDenoiser::prepare(float sampleRate) {
     constexpr float kReleaseMs = 15.4f;
     gainAttackCoeff_ = calcOnePoleCoeff(kAttackMs, frameRate);
     gainReleaseCoeff_ = calcOnePoleCoeff(kReleaseMs, frameRate);
+    // Keep noise-floor tracking time constants stable across sample rates as well.
+    noiseFloorFastUpCoeff_ = calcOnePoleCoeff(664.0f, frameRate);
+    noiseFloorSlowUpCoeff_ = calcOnePoleCoeff(130.6f, frameRate);
+    noiseFloorDownCoeff_ = calcOnePoleCoeff(18.54f, frameRate);
+    noiseFloorSingingDownCoeff_ = calcOnePoleCoeff(32.82f, frameRate);
+    const int32_t fastAdaptFrameCount = std::max(1, static_cast<int32_t>(std::round(
+        7.0f * frameRate / (48000.0f / static_cast<float>(kHopSize)))));
+    ambientAdaptFramesBeforeFastUp_ = fastAdaptFrameCount - 1;
 
     sqrtHannWindow_.resize(kFftSize);
     for (int32_t n = 0; n < kFftSize; ++n) {
@@ -123,14 +131,17 @@ void BarkSpectralDenoiser::processStftFrame(bool isVoicedSinging) {
     } else if (noiseInitialized_) {
         if (quietAmbient) {
             unvoicedFrameCount_++;
-            const float upAlpha = (unvoicedFrameCount_ > 6) ? 0.04f : 0.008f;
+            const float upCoeff = (unvoicedFrameCount_ > ambientAdaptFramesBeforeFastUp_)
+                ? noiseFloorSlowUpCoeff_ : noiseFloorFastUpCoeff_;
             for (int32_t b = 0; b < kNumBarkBands; ++b) {
                 if (bandPower[b] < noiseFloorBark_[b]) {
-                    // Instant downward tracking if room gets quieter
-                    noiseFloorBark_[b] = 0.75f * noiseFloorBark_[b] + 0.25f * bandPower[b];
+                    // Track quieter room tone promptly, with the same time constant at every rate.
+                    noiseFloorBark_[b] = noiseFloorDownCoeff_ * noiseFloorBark_[b] +
+                                         (1.0f - noiseFloorDownCoeff_) * bandPower[b];
                 } else {
-                    // Slow upward adaptation only during confirmed non-singing ambient pauses
-                    noiseFloorBark_[b] = (1.0f - upAlpha) * noiseFloorBark_[b] + upAlpha * bandPower[b];
+                    // Slow upward adaptation only during confirmed non-singing ambient pauses.
+                    noiseFloorBark_[b] = upCoeff * noiseFloorBark_[b] +
+                                         (1.0f - upCoeff) * bandPower[b];
                 }
             }
         } else {
@@ -138,7 +149,8 @@ void BarkSpectralDenoiser::processStftFrame(bool isVoicedSinging) {
             // Even while singing, allow downward-only minimum tracking if any band dips below estimate
             for (int32_t b = 0; b < kNumBarkBands; ++b) {
                 if (bandPower[b] < noiseFloorBark_[b]) {
-                    noiseFloorBark_[b] = 0.85f * noiseFloorBark_[b] + 0.15f * bandPower[b];
+                    noiseFloorBark_[b] = noiseFloorSingingDownCoeff_ * noiseFloorBark_[b] +
+                                         (1.0f - noiseFloorSingingDownCoeff_) * bandPower[b];
                 }
             }
         }
