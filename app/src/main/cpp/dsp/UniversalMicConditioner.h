@@ -99,6 +99,8 @@ private:
     float envReleaseCoeff_ = 0.0f;
     float gateAttackCoeff_ = 0.0f;
     float gateReleaseCoeff_ = 0.0f;
+    int32_t gateHoldSamples_ = 0;
+    int32_t gateHoldRemaining_ = 0;
 
     // Universal Auto-Leveler
     bool autoLevelEnabled_ = true;

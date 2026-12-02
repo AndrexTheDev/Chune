@@ -80,8 +80,13 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **9.3** Singing-safe breath control, exposed in the Pro mic/dynamics rack and saved/restored with studio/take chains.
 - [x] **9.4** C++/Kotlin regression coverage, Android lint/build verification, APK alignment checks, green CI, and v4.6.0 (`versionCode=21`) merged via PR #21.
 
-## Phase 10: Chune v4.7.0 Spatial Width & Mono Compatibility (in progress)
-- [ ] **10.1** Real-time Mid/Side width control with mono-safe center and bounded side expansion.
-- [ ] **10.2** Persist and restore width across Pro settings, custom presets, take sidecars, overdub, and offline exports.
-- [ ] **10.3** Pro `SPATIAL & FX` control plus regression tests for mono collapse, width expansion, render parity, and realtime CPU.
-- [ ] **10.4** Bump to v4.7.0 (`versionCode=22`), document, verify green C++ sanitizers/bench + Kotlin/Lint/Android APK CI, and squash-merge.
+## Phase 10: Chune v4.7.0 Spatial Width & Mono Compatibility
+- [x] **10.1** Real-time Mid/Side width control with mono-safe center and bounded side expansion.
+- [x] **10.2** Persist and restore width across Pro settings, custom presets, take sidecars, overdub, and offline exports.
+- [x] **10.3** Pro `SPATIAL & FX` control plus regression tests for mono collapse, width expansion, render parity, and realtime CPU.
+- [x] **10.4** Bump to v4.7.0 (`versionCode=22`), document, pass C++ sanitizer/benchmark and Android CI, and merge via PR #22.
+
+## Phase 11: Chune v4.8.0 Phrase-Safe Gate Release (in progress)
+- [ ] **11.1** Add a short hysteresis-gate hold below close threshold to preserve quiet phrase endings and reduce chatter.
+- [ ] **11.2** Smooth gate release and verify noise-floor closure, phrase-tail behavior, and real-time safety under sanitizer tests.
+- [ ] **11.3** Bump to v4.8.0 (`versionCode=23`), document, pass C++ sanitizer/benchmark and Android CI, then squash-merge.
