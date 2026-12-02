@@ -81,6 +81,11 @@ void ChuneDspPipeline::reset() {
     beatSyncWritePos_ = 0;
     countInRemainingFrames_.store(0, std::memory_order_release);
     countInCurrentBeat_.store(0, std::memory_order_relaxed);
+    metronomeFrameCounter_ = 0;
+    metronomeClickPhase_ = 0.0f;
+    refTonePhaseFund_ = 0.0f;
+    refTonePhaseOct_ = 0.0f;
+    refToneEnv_ = 0.0f;
 }
 
 void ChuneDspPipeline::setPreset(PresetId presetId) {
@@ -481,6 +486,16 @@ void ChuneDspPipeline::processFullDuplex(
         int32_t recValidCount = 0;
         int32_t firstRecSampleIdx = -1;
 
+        const bool metroOn = metronomeEnabled_.load(std::memory_order_acquire);
+        const bool refToneOn = referenceToneEnabled_.load(std::memory_order_acquire);
+        const float liveBpm = clampf(detectedBpm_.load(std::memory_order_relaxed), 65.0f, 190.0f);
+        const int32_t metroFramesPerBeat = std::max(
+            4000, static_cast<int32_t>(std::round((60.0f / liveBpm) * sampleRate_)));
+        const int32_t metroBarFrames = metroFramesPerBeat * 4;
+        const float refRootMidi = 60.0f + static_cast<float>(scaleQuantizer_.getRootKey());
+        const float refFundHz = midiToHz(refRootMidi, scaleQuantizer_.getA4ReferenceHz());
+        const float refEnvCoeff = calcOnePoleCoeff(18.0f, sampleRate_);
+
         for (int32_t i = 0; i < chunkFrames; ++i) {
             const float vocL = vocalLeftScratch_[i] * vocGain;
             const float vocR = vocalRightScratch_[i] * vocGain;
@@ -509,6 +524,8 @@ void ChuneDspPipeline::processFullDuplex(
                 countRem--;
                 if (countRem == 0) {
                     countInCurrentBeat_.store(0, std::memory_order_relaxed);
+                    metronomeFrameCounter_ = 0;
+                    metronomeClickPhase_ = 0.0f;
                     if (countInSyncRestartBeat_.load(std::memory_order_relaxed)) {
                         if (backingPlayer_.hasTrack()) {
                             backingPlayer_.seekNormalized(0.0f);
@@ -538,6 +555,41 @@ void ChuneDspPipeline::processFullDuplex(
                             remAfterCountIn);
                     }
                 }
+            } else if (metroOn) {
+                // v4.3 Continuous Studio BPM Metronome Click (Headphone Ear-Monitor ONLY — zero bleed in recorded WAV!)
+                if (metronomeFrameCounter_ >= metroBarFrames) {
+                    metronomeFrameCounter_ %= metroBarFrames;
+                }
+                const int32_t mBeatIdx = metronomeFrameCounter_ / metroFramesPerBeat;
+                const int32_t mPosInBeat = metronomeFrameCounter_ % metroFramesPerBeat;
+                const int32_t clickDur = static_cast<int32_t>(sampleRate_ * 0.024f);
+                if (mPosInBeat == 0) {
+                    metronomeClickPhase_ = 0.0f;
+                }
+                if (mPosInBeat < clickDur) {
+                    const float freq = (mBeatIdx == 0) ? 1320.0f : 880.0f;
+                    const float env = std::exp(-6.0f * static_cast<float>(mPosInBeat) / static_cast<float>(clickDur));
+                    clickSample = 0.30f * env * std::sin(kTwoPi * metronomeClickPhase_);
+                    metronomeClickPhase_ += freq / sampleRate_;
+                    if (metronomeClickPhase_ >= 1.0f) metronomeClickPhase_ -= 1.0f;
+                }
+                metronomeFrameCounter_++;
+            } else {
+                metronomeFrameCounter_ = 0;
+            }
+
+            // v4.3 Smooth Root-Key Reference Tone Pad (Warm Fundamental + Soft Octave Overtones — Headphone Monitor ONLY!)
+            float refToneSample = 0.0f;
+            const float targetRefEnv = refToneOn ? 1.0f : 0.0f;
+            refToneEnv_ = refEnvCoeff * refToneEnv_ + (1.0f - refEnvCoeff) * targetRefEnv;
+            if (refToneEnv_ > 1e-4f) {
+                const float sFund = std::sin(kTwoPi * refTonePhaseFund_);
+                const float sOct  = std::sin(kTwoPi * refTonePhaseOct_);
+                refToneSample = refToneEnv_ * (0.16f * sFund + 0.05f * sOct);
+                refTonePhaseFund_ += refFundHz / sampleRate_;
+                if (refTonePhaseFund_ >= 1.0f) refTonePhaseFund_ -= 1.0f;
+                refTonePhaseOct_ += (refFundHz * 2.0f) / sampleRate_;
+                if (refTonePhaseOct_ >= 1.0f) refTonePhaseOct_ -= 1.0f;
             }
 
             const float accL = accompLeftScratch_[i];
@@ -553,11 +605,11 @@ void ChuneDspPipeline::processFullDuplex(
 
             // Live Headphone Monitor Mix:
             // In Hardware Direct Monitor mode (`directMonitorVocalMute`), omit software vocal loop from
-            // headphones while keeping Beat + Overdub + Count-In Click + Pitch Tracking + Recording 100% live!
+            // headphones while keeping Beat + Overdub + Count-In/Metronome Click + Ref Tone + Pitch + Recording 100% live!
             const float earVocL = directMonitorVocalMute ? 0.0f : vocL;
             const float earVocR = directMonitorVocalMute ? 0.0f : vocR;
-            const float liveMonL = softClip(earVocL + accL + clickSample, 0.966f);
-            const float liveMonR = softClip(earVocR + accR + clickSample, 0.966f);
+            const float liveMonL = softClip(earVocL + accL + clickSample + refToneSample, 0.966f);
+            const float liveMonR = softClip(earVocR + accR + clickSample + refToneSample, 0.966f);
             mixLeftScratch_[i] = liveMonL;
             mixRightScratch_[i] = liveMonR;
 
@@ -873,6 +925,7 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
             }
             offlineBacking.seekToFrame(static_cast<int64_t>(params.backingStartFrame));
             offlineBacking.setVolume(params.backingVolume);
+            offlineBacking.setPitchSemitones(params.backingPitchSemitones);
             offlineBacking.setPlaying(true);
         }
     }

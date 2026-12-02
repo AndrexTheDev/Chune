@@ -91,6 +91,7 @@ fun TakesBottomSheet(
     onRetuneWithLiveChain: (RecordedTake, Boolean, Boolean, Boolean) -> Unit,
     onRetuneWithPreset: (RecordedTake, VocalPresetUi, Boolean, Boolean, Boolean) -> Unit,
     onRetuneWithCustomPreset: (RecordedTake, CustomUserPreset, Boolean, Boolean, Boolean) -> Unit,
+    onLoadChainToStudio: (RecordedTake) -> Unit = {},
     onToggleOverdubLayer: (RecordedTake) -> Unit,
     onDuplicateTake: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
@@ -296,6 +297,14 @@ fun TakesBottomSheet(
                                         accentYellow = false,
                                         icon = Icons.Default.ContentCopy,
                                         onClick = { onDuplicateTake(take) }
+                                    )
+
+                                    ActionChipPill(
+                                        label = "LOAD CHAIN",
+                                        active = false,
+                                        accentYellow = true,
+                                        icon = Icons.Default.AutoFixHigh,
+                                        onClick = { onLoadChainToStudio(take) }
                                     )
                                 }
 

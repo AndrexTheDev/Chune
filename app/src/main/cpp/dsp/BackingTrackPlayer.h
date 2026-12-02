@@ -27,6 +27,12 @@ public:
                                 std::memory_order_relaxed);
     }
 
+    // v4.3 Pro Beat Key-Capo / Varispeed Pitch Shift (-6..+6 semitones -> 0.707x..1.414x rate)
+    void setPitchSemitones(float semitones) {
+        pitchSemitones_.store(clampf(semitones, -6.0f, 6.0f), std::memory_order_relaxed);
+    }
+    float getPitchSemitones() const { return pitchSemitones_.load(std::memory_order_relaxed); }
+
     // Called from UI / background decoder thread: swaps immutable track buffer atomically
     void loadTrack(const float* samples, int32_t numFrames, int32_t channels, int32_t trackSampleRate);
     void clearTrack();
@@ -78,6 +84,7 @@ private:
     std::atomic<float> loopStartNorm_{0.0f};
     std::atomic<float> loopEndNorm_{1.0f};
     std::atomic<float> volume_{0.72f};
+    std::atomic<float> pitchSemitones_{0.0f};
     std::atomic<float> engineSampleRate_{48000.0f};
     std::atomic<double> playheadFrames_{0.0};
     std::atomic<int32_t> totalFrames_{0};

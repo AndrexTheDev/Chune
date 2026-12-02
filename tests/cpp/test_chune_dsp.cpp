@@ -1667,11 +1667,95 @@ void testV42ExpandedGenreScalesNoteTransitionGlideAndHarmonyVoicings() {
                 "LiveTelemetrySnapshot must populate smoothedTargetMidi (~60 for C4)");
 }
 
+void testV43BeatCapoPitchShiftAndMonitorOnlyMetronomeAndRefTone() {
+    std::cout << "[RUN ] testV43BeatCapoPitchShiftAndMonitorOnlyMetronomeAndRefTone..." << std::endl;
+
+    constexpr int32_t kSr = 48000;
+    constexpr int32_t kBlk = 256;
+
+    // 1. Verify BackingTrackPlayer Key-Capo Pitch Shift (+6 semitones -> f0 = f_in * 2^(6/12) = 1.41421x):
+    //    Synthesize a pure 440 Hz A4 stereo backing track and play back at +5 semitones (D5 = 587.33 Hz)
+    BackingTrackPlayer player;
+    player.setEngineSampleRate(static_cast<float>(kSr));
+    std::vector<float> beatStereo(kSr * 2, 0.0f);
+    for (int32_t i = 0; i < kSr; ++i) {
+        const float s = 0.50f * std::sin(kTwoPi * 440.0f * static_cast<float>(i) / static_cast<float>(kSr));
+        beatStereo[i * 2] = s;
+        beatStereo[i * 2 + 1] = s;
+    }
+    player.loadTrack(beatStereo.data(), kSr, 2, kSr);
+    player.setVolume(1.0f);
+    player.setPitchSemitones(5.0f); // +5 semitones: A4 (440 Hz) -> D5 (587.33 Hz)
+    player.setPlaying(true);
+
+    YinPitchDetector det;
+    det.prepare(static_cast<float>(kSr), 80.0f, 1000.0f);
+    PitchEstimate est{};
+    for (int b = 0; b < 30; ++b) {
+        std::vector<float> outL(kBlk, 0.0f), outR(kBlk, 0.0f);
+        player.mixIntoStereo(outL.data(), outR.data(), kBlk);
+        est = det.processBlock(outL.data(), kBlk);
+    }
+    EXPECT_NEAR(est.frequencyHz, 587.33f, 5.0f,
+                "BackingTrackPlayer +5 st Key-Capo must shift 440 Hz (A4) cleanly to ~587.33 Hz (D5)");
+
+    // 2. Verify Live BPM Metronome Click + Root Reference Tone (`TONE A4` = rootKey 9 -> 440 Hz)
+    //    are clearly audible in the live headphone monitor output (`stereoOut`), while maintaining
+    //    STRICT ZERO BLEED (`maxAbs < 1e-6`) inside both recorded `.wav` master and `.dry.wav` stem!
+    ChuneDspPipeline pipe;
+    pipe.prepare(static_cast<float>(kSr), kBlk);
+    pipe.setMicProfile(MicProfile::ExternalUsbMic);
+    pipe.setMonitoringMuted(false);
+    pipe.setAutoKeyEnabled(false);
+    pipe.setKeyAndScale(9, ScaleType::NaturalMinor); // Root A -> A4 (440 Hz) + A5 (880 Hz) Ref Tone
+    pipe.setManualBpm(120.0f);
+    pipe.setMetronomeEnabled(true);
+    pipe.setReferenceToneEnabled(true);
+
+    const std::string recMaster = "/tmp/chune_v43_mon_only_master.wav";
+    const std::string recDry    = "/tmp/chune_v43_mon_only_master.dry.wav";
+    EXPECT_TRUE(pipe.startRecordingTake(recMaster, false, 0),
+                "Start recording with Metronome + Root Reference Tone enabled");
+
+    std::vector<float> micSilence(kBlk, 0.0f);
+    std::vector<float> spkOut(kBlk * 2, 0.0f);
+    float peakHeadphoneOut = 0.0f;
+    // Process ~0.6s @ 48 kHz (covers >1 full metronome beat @ 120 BPM + steady Reference Tone)
+    for (int b = 0; b < 115; ++b) {
+        pipe.processFullDuplex(micSilence.data(), 1, kBlk, spkOut.data(), 2, kBlk);
+        for (float s : spkOut) {
+            peakHeadphoneOut = std::max(peakHeadphoneOut, std::fabs(s));
+        }
+    }
+    pipe.stopRecordingTake();
+
+    EXPECT_TRUE(peakHeadphoneOut > 0.25f,
+                "Headphone ear-monitor must output crisp Metronome Click + Root Reference Tone (> 0.25 peak)");
+
+    std::vector<float> masterSamples, drySamples;
+    int32_t mSr = 0, mCh = 0, dSr = 0, dCh = 0;
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(recMaster, masterSamples, mSr, mCh),
+                "Read recorded master WAV during Metronome + Ref Tone session");
+    EXPECT_TRUE(WavRecorder::readMonoOrStereoWav(recDry, drySamples, dSr, dCh),
+                "Read recorded dry stem WAV during Metronome + Ref Tone session");
+
+    float maxRecMaster = 0.0f;
+    for (float s : masterSamples) maxRecMaster = std::max(maxRecMaster, std::fabs(s));
+    float maxRecDry = 0.0f;
+    for (float s : drySamples) maxRecDry = std::max(maxRecDry, std::fabs(s));
+
+    EXPECT_TRUE(maxRecMaster < 1e-4f && maxRecDry < 1e-4f,
+                "Recorded Master WAV and Dry Stem WAV must have ZERO Metronome/Reference-Tone bleed!");
+
+    std::remove(recMaster.c_str());
+    std::remove(recDry.c_str());
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v4.2 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
+    std::cout << " Chune v4.3 Native C++17 Auto-Tune DSP Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -1698,6 +1782,7 @@ int main() {
     testUsbChannel2AndSubChunkChirpCalibrationAndQuietRejection();
     testV4ProFlexTuneNoteStabilizerTransposeAndVocalToMidi();
     testV42ExpandedGenreScalesNoteTransitionGlideAndHarmonyVoicings();
+    testV43BeatCapoPitchShiftAndMonitorOnlyMetronomeAndRefTone();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

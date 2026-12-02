@@ -56,6 +56,9 @@ interface AudioEngineController {
     fun clearInstrumentalLoopRegion()
     fun seekInstrumental(position01: Float)
     fun setInstrumentalVolume(gain01: Float)
+    fun setInstrumentalPitchSemitones(semitones: Float)
+    fun setMetronomeEnabled(enabled: Boolean)
+    fun setReferenceToneEnabled(enabled: Boolean)
     fun loadOverdubReference(wavPath: String, backingStartFrame: Double = 0.0): Boolean
     fun clearOverdubReference()
     fun startRecording(filePath: String, syncRestartInstrumental: Boolean, countInBeats: Int = 0): Boolean
@@ -159,6 +162,9 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeClearInstrumentalLoopRegion()
     external fun nativeSeekInstrumental(position01: Float)
     external fun nativeSetInstrumentalVolume(gain01: Float)
+    external fun nativeSetInstrumentalPitchSemitones(semitones: Float)
+    external fun nativeSetMetronomeEnabled(enabled: Boolean)
+    external fun nativeSetReferenceToneEnabled(enabled: Boolean)
     external fun nativeLoadOverdubReference(wavPath: String, backingStartFrame: Double): Boolean
     external fun nativeClearOverdubReference()
     external fun nativeStartRecording(filePath: String, syncRestartInstrumental: Boolean, countInBeats: Int): Boolean
@@ -260,6 +266,10 @@ object NativeAudioBridge : AudioEngineController {
     override fun clearInstrumentalLoopRegion() = nativeClearInstrumentalLoopRegion()
     override fun seekInstrumental(position01: Float) = nativeSeekInstrumental(position01)
     override fun setInstrumentalVolume(gain01: Float) = nativeSetInstrumentalVolume(gain01)
+    override fun setInstrumentalPitchSemitones(semitones: Float) =
+        nativeSetInstrumentalPitchSemitones(semitones)
+    override fun setMetronomeEnabled(enabled: Boolean) = nativeSetMetronomeEnabled(enabled)
+    override fun setReferenceToneEnabled(enabled: Boolean) = nativeSetReferenceToneEnabled(enabled)
 
     override fun loadOverdubReference(wavPath: String, backingStartFrame: Double): Boolean =
         nativeLoadOverdubReference(wavPath, backingStartFrame)

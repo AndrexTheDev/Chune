@@ -508,4 +508,14 @@ class StudioModelsTest {
         assertEquals(82.5f, decodedMeta.noteTransitionMs, 0.05f)
         assertEquals(2, decodedMeta.harmonyVoicingMode)
     }
+
+    @Test
+    fun `v4_3 beat key-capo semitone math wraps musical keys cleanly across -6 to +6 semitones`() {
+        // C Minor shifted -2 st -> A# Minor; shifted +5 st -> F Minor
+        assertEquals(MusicalKey.A_SHARP, MusicalKey.fromPitchClass(MusicalKey.C.pitchClass - 2))
+        assertEquals(MusicalKey.F, MusicalKey.fromPitchClass(MusicalKey.C.pitchClass + 5))
+        // A Minor shifted +3 st -> C Minor; shifted -5 st -> E Minor
+        assertEquals(MusicalKey.C, MusicalKey.fromPitchClass(MusicalKey.A.pitchClass + 3))
+        assertEquals(MusicalKey.E, MusicalKey.fromPitchClass(MusicalKey.A.pitchClass - 5))
+    }
 }

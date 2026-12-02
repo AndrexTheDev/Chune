@@ -402,6 +402,30 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetInstrumentalVolume(
     getOrCreateEngine()->dsp().setInstrumentalVolume(gain01);
 }
 
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetInstrumentalPitchSemitones(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jfloat semitones) {
+    getOrCreateEngine()->dsp().setInstrumentalPitchSemitones(semitones);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetMetronomeEnabled(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jboolean enabled) {
+    getOrCreateEngine()->dsp().setMetronomeEnabled(enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetReferenceToneEnabled(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jboolean enabled) {
+    getOrCreateEngine()->dsp().setReferenceToneEnabled(enabled == JNI_TRUE);
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeLoadOverdubReference(
     JNIEnv* env,
@@ -522,6 +546,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     params.delayMix = delayMix;
     params.vocalVolume = vocalVolume;
     params.backingVolume = backingVolume;
+    params.backingPitchSemitones = engine->dsp().getInstrumentalPitchSemitones();
     params.a4ReferenceHz = engine->dsp().getA4ReferenceHz();
     params.bpm = engine->dsp().getDetectedBpm();
     params.latencyCompensationMs = engine->dsp().getRoundTripLatencyMs();

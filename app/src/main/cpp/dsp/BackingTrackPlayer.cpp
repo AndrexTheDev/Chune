@@ -136,8 +136,12 @@ void BackingTrackPlayer::mixIntoStereo(float* addLeft, float* addRight, int32_t 
     if (!track || track->numFrames <= 1) return;
 
     const float gain = volume_.load(std::memory_order_relaxed);
-    const double step = static_cast<double>(track->sampleRate) /
-                        static_cast<double>(engineSampleRate_.load(std::memory_order_relaxed));
+    const float pitchSt = pitchSemitones_.load(std::memory_order_relaxed);
+    const double pitchRatio = (std::fabs(pitchSt) > 0.001f)
+        ? static_cast<double>(semitonesToRatio(pitchSt))
+        : 1.0;
+    const double step = (static_cast<double>(track->sampleRate) /
+                         static_cast<double>(engineSampleRate_.load(std::memory_order_relaxed))) * pitchRatio;
     double pos = playheadFrames_.load(std::memory_order_relaxed);
     const int32_t maxFrame = track->numFrames - 1;
     const float* data = track->interleavedStereo.data();

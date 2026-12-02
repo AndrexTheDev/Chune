@@ -69,10 +69,13 @@ data class StudioUiState(
     val bypassAutoTune: Boolean = false,
     val liveMonitorEnabled: Boolean = true,
     val countInEnabled: Boolean = false,
+    val metronomeEnabled: Boolean = false,
+    val referenceToneEnabled: Boolean = false,
     val customNoteMask: Int = 0, // 0 = follow selectedKey + selectedScale; non-zero = 12-bit override
     val inputTrimDb: Float = 0.0f,
     val vocalVolume: Float = 1.0f,
     val instrumentalVolume: Float = 0.72f,
+    val instrumentalPitchSemitones: Int = 0,
     val customPresets: List<CustomUserPreset> = emptyList(),
     val activeCustomPresetId: String? = null,
     val instrumentalTrack: InstrumentalTrackInfo? = null,
@@ -955,10 +958,13 @@ class ChuneStudioViewModel(
                         detectedBpm = detBpm
                     )
 
+                    engine.setInstrumentalPitchSemitones(0f)
+
                     _uiState.update { prev ->
                         prev.copy(
                             isDecodingInstrumental = false,
                             instrumentalTrack = info,
+                            instrumentalPitchSemitones = 0,
                             loopMarkerStart01 = null,
                             loopMarkerEnd01 = null,
                             selectedKey = detKey ?: prev.selectedKey,
@@ -989,16 +995,184 @@ class ChuneStudioViewModel(
     fun removeInstrumental() {
         engine.clearInstrumentalLoopRegion()
         engine.setInstrumentalLooping(false)
+        engine.setInstrumentalPitchSemitones(0f)
         engine.clearInstrumental()
         _uiState.update {
             it.copy(
                 instrumentalTrack = null,
+                instrumentalPitchSemitones = 0,
                 loopMarkerStart01 = null,
                 loopMarkerEnd01 = null,
                 autoKeyEnabled = true
             )
         }
         engine.setAutoKeyEnabled(true)
+    }
+
+    /**
+     * v4.3 Pro Beat Key-Capo (`-6..+6` semitones):
+     * Shifts the instrumental backing track pitch cleanly AND automatically shifts the Auto-Tune
+     * `Root Key` (and scales BPM proportionally) so vocal pitch correction stays 100% locked to the beat!
+     */
+    fun setInstrumentalPitchSemitones(semitones: Int) {
+        val clamped = semitones.coerceIn(-6, 6)
+        val prevShift = _uiState.value.instrumentalPitchSemitones
+        if (clamped == prevShift) return
+        val delta = clamped - prevShift
+
+        engine.setInstrumentalPitchSemitones(clamped.toFloat())
+        val s = _uiState.value
+        val track = s.instrumentalTrack
+        val baseKey = track?.detectedKey
+        val nextKey = if (baseKey != null) {
+            MusicalKey.fromPitchClass(baseKey.pitchClass + clamped)
+        } else {
+            val activePc = if (s.autoKeyEnabled) s.telemetry.activeKey.pitchClass else s.selectedKey.pitchClass
+            MusicalKey.fromPitchClass(activePc + delta)
+        }
+        val nextScale = track?.detectedScale ?: s.selectedScale
+
+        if (track != null) {
+            val scaledBpm = (track.detectedBpm.toFloat() * Math.pow(2.0, clamped / 12.0).toFloat())
+                .coerceIn(65f, 190f)
+            engine.setManualBpm(scaledBpm)
+        }
+
+        engine.setAutoKeyEnabled(false)
+        engine.setKeyAndScale(nextKey.pitchClass, nextScale.nativeOrdinal)
+        _uiState.update {
+            it.copy(
+                instrumentalPitchSemitones = clamped,
+                autoKeyEnabled = false,
+                selectedKey = nextKey,
+                selectedScale = nextScale,
+                customNoteMask = 0,
+                statusBannerMessage = if (clamped == 0) {
+                    "Beat pitch reset to 0 st • Key: ${nextKey.label} ${nextScale.shortLabel}"
+                } else {
+                    val sign = if (clamped > 0) "+" else ""
+                    "Beat Capo ${sign}${clamped} st → Auto-Tune locked to ${nextKey.label} ${nextScale.shortLabel}"
+                }
+            )
+        }
+        viewModelScope.launch {
+            preferencesStore.saveKeyAndScale(false, nextKey.pitchClass, nextScale.nativeOrdinal)
+        }
+        clearBannerAfterDelay()
+    }
+
+    fun toggleMetronome() {
+        val next = !_uiState.value.metronomeEnabled
+        engine.setMetronomeEnabled(next)
+        _uiState.update {
+            it.copy(
+                metronomeEnabled = next,
+                statusBannerMessage = if (next) {
+                    "BPM Metronome Click ON (Headphone Ear-Monitor only — never recorded)"
+                } else {
+                    "BPM Metronome Click OFF"
+                }
+            )
+        }
+        clearBannerAfterDelay()
+    }
+
+    fun toggleReferenceTone() {
+        val next = !_uiState.value.referenceToneEnabled
+        engine.setReferenceToneEnabled(next)
+        val s = _uiState.value
+        val activeRoot = if (s.autoKeyEnabled) s.telemetry.activeKey else s.selectedKey
+        _uiState.update {
+            it.copy(
+                referenceToneEnabled = next,
+                statusBannerMessage = if (next) {
+                    "Root Reference Tone ON (${activeRoot.label}4 — Headphone Monitor only)"
+                } else {
+                    "Root Reference Tone OFF"
+                }
+            )
+        }
+        clearBannerAfterDelay()
+    }
+
+    /**
+     * v4.3 Recall Recorded Take Chain into Live Studio Console:
+     * Restores the exact Preset, Key/Scale, 12-note Custom Mask, and all Pro Pitch/FX sliders
+     * stored in a saved take's `.meta.json` sidecar directly onto the live studio rack!
+     */
+    fun loadTakeChainIntoLiveStudio(take: RecordedTake) {
+        val basePreset = BuiltInPresets.fromOrdinal(take.presetOrdinal)
+        val key = MusicalKey.fromPitchClass(take.rootKeyPitchClass)
+        val scale = MusicalScale.fromOrdinal(take.scaleOrdinal)
+
+        val retune = if (take.retuneSpeedMs >= 0f) take.retuneSpeedMs else basePreset.defaultRetuneMs
+        val hum = if (take.humanize >= 0f) take.humanize else (if (basePreset.isHardSnap) 0f else 0.22f)
+        val flex = if (take.flexTune >= 0f) take.flexTune else 0f
+        val stab = if (take.noteStabilizerMs >= 0f) take.noteStabilizerMs else 0f
+        val trans = if (take.noteTransitionMs >= 0f) take.noteTransitionMs else 0f
+        val vib = if (take.vibratoDepthCents >= 0f) take.vibratoDepthCents else (if (basePreset.nativeOrdinal == 2) 9.5f else 0f)
+        val transpose = take.transposeSemitones.coerceIn(-12f, 12f)
+        val formant = if (take.formantSemitones > -50f) take.formantSemitones else basePreset.defaultFormantSemitones
+        val rev = if (take.reverbMix >= 0f) take.reverbMix else basePreset.defaultReverbMix
+        val harm = if (take.harmonyMix >= 0f) take.harmonyMix else basePreset.defaultHarmonyMix
+        val voicing = HarmonyVoicingUi.fromOrdinal(take.harmonyVoicingMode)
+        val subOct = if (take.subOctaveMix >= 0f) take.subOctaveMix else (if (basePreset.nativeOrdinal == 8) 0.42f else 0f)
+        val dbl = if (take.doublerMix >= 0f) take.doublerMix else (if (basePreset.nativeOrdinal == 4) 0.35f else 0.14f)
+        val dly = if (take.delayMix >= 0f) take.delayMix else (if (basePreset.nativeOrdinal == 7) 0.34f else 0.08f)
+
+        engine.setPreset(basePreset.nativeOrdinal)
+        engine.setAutoKeyEnabled(false)
+        engine.setKeyAndScale(key.pitchClass, scale.nativeOrdinal)
+        engine.setCustomNoteMask(take.customNoteMask)
+        engine.setRetuneSpeedMs(retune)
+        engine.setHumanize(hum)
+        engine.setFlexTune(flex)
+        engine.setNoteStabilizerMs(stab)
+        engine.setNoteTransitionMs(trans)
+        engine.setSustainedVibratoCents(vib)
+        engine.setTransposeSemitones(transpose)
+        engine.setFormantSemitones(formant)
+        engine.setReverbMix(rev)
+        engine.setHarmonyMix(harm)
+        engine.setHarmonyVoicingMode(voicing.nativeOrdinal)
+        engine.setSubOctaveMix(subOct)
+        engine.setDoublerMix(dbl)
+        engine.setDelayMix(dly)
+        engine.setBypassAutoTune(false)
+
+        _uiState.update {
+            it.copy(
+                selectedPreset = basePreset,
+                activeCustomPresetId = null,
+                autoKeyEnabled = false,
+                selectedKey = key,
+                selectedScale = scale,
+                customNoteMask = take.customNoteMask,
+                retuneSpeedMs = retune,
+                humanize = hum,
+                flexTune = flex,
+                noteStabilizerMs = stab,
+                noteTransitionMs = trans,
+                vibratoDepthCents = vib,
+                transposeSemitones = transpose,
+                formantSemitones = formant,
+                reverbMix = rev,
+                harmonyMix = harm,
+                harmonyVoicingMode = voicing,
+                subOctaveMix = subOct,
+                doublerMix = dbl,
+                delayMix = dly,
+                bypassAutoTune = false,
+                showTakesSheet = false,
+                statusBannerMessage = "Loaded '${take.title}' vocal chain (${key.label} ${scale.shortLabel} • ${take.effectivePresetLabel})!"
+            )
+        }
+        persistMacros()
+        persistProChain()
+        viewModelScope.launch {
+            preferencesStore.saveKeyAndScale(false, key.pitchClass, scale.nativeOrdinal, take.customNoteMask)
+        }
+        clearBannerAfterDelay()
     }
 
     fun toggleInstrumentalPlayback() {

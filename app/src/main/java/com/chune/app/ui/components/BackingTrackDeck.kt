@@ -68,6 +68,7 @@ fun BackingTrackDeck(
     progress: Float,
     positionSec: Float,
     volume: Float,
+    pitchSemitones: Int = 0,
     isProMode: Boolean = true,
     onPickInstrumental: () -> Unit,
     onTogglePlay: () -> Unit,
@@ -75,6 +76,7 @@ fun BackingTrackDeck(
     onCycleAbLoop: () -> Unit = {},
     onSeek: (Float) -> Unit,
     onVolumeChange: (Float) -> Unit,
+    onPitchSemitonesChange: (Int) -> Unit = {},
     onClearTrack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -381,6 +383,77 @@ fun BackingTrackDeck(
                             color = ChuneTextPrimary,
                             modifier = Modifier.width(38.dp)
                         )
+                    }
+
+                    // v4.3 Pro Beat Key-Capo Stepper (-6 .. +6 Semitones, synced with Auto-Tune Root Key!)
+                    if (isProMode) {
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "BEAT CAPO (SYNC KEY)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ChuneTextSecondary
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "−1 st",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (pitchSemitones > -6) ChuneCyberYellow else ChuneTextMuted,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(ChuneElevatedCard)
+                                        .border(1.dp, ChuneCardBorder, RoundedCornerShape(6.dp))
+                                        .clickable(enabled = pitchSemitones > -6) {
+                                            onPitchSemitonesChange(pitchSemitones - 1)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                                Text(
+                                    text = if (pitchSemitones == 0) {
+                                        "0 st"
+                                    } else if (pitchSemitones > 0) {
+                                        "+$pitchSemitones st"
+                                    } else {
+                                        "$pitchSemitones st"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (pitchSemitones == 0) ChuneTextPrimary else ChuneNeonGreen,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (pitchSemitones == 0) ChuneBlack else ChuneGreenGlow)
+                                        .border(
+                                            1.dp,
+                                            if (pitchSemitones == 0) ChuneCardBorder else ChuneNeonGreen,
+                                            RoundedCornerShape(6.dp)
+                                        )
+                                        .clickable { onPitchSemitonesChange(0) }
+                                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                                Text(
+                                    text = "+1 st",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (pitchSemitones < 6) ChuneNeonGreen else ChuneTextMuted,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(ChuneElevatedCard)
+                                        .border(1.dp, ChuneCardBorder, RoundedCornerShape(6.dp))
+                                        .clickable(enabled = pitchSemitones < 6) {
+                                            onPitchSemitonesChange(pitchSemitones + 1)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
