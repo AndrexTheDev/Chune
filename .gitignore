@@ -22,8 +22,10 @@ output/
 
 # Native Host Test Build
 build-host/
+build-host-tsan/
 build-host-release/
 build_test/
+.chune-toolchain/
 *.o
 *.so
 *.dylib

@@ -30,7 +30,7 @@ enum class HarmonyVoicingMode : int32_t {
  */
 class VocalEffectsChain {
 public:
-    void prepare(float sampleRate);
+    void prepare(float sampleRate, int32_t maxBlockFrames = 4096);
     void reset();
 
     void applyPresetParameters(const VocalPreset& preset);

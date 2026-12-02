@@ -6,7 +6,7 @@ Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and 
 
 ---
 
-## Key Features (Chune v4.3 — Beat Key-Capo Sync, Live BPM Metronome, Root Reference Tone & Take Chain Recall)
+## Key Features (Chune v4.4 — Self-Contained Toolchain, TSan Concurrency Hardening, Beat Key-Capo & Dual-View Studio)
 
 ### 0. Clean Dual-View Split: **`NORMAL`** (Layperson) vs. **`PRO`** (Vocal Producer & Audio Engineer)
 - **`NORMAL` View (Default — Zero-Jargon 1-Tap Flow):** Built specifically for singers, creators, and laypeople who want studio-grade vocals in 3 seconds without confusing audio engineering numbers (`ms`, `Hz`, `dB`, `cents`). Features a simplified **"IN TUNE • LOCKED"** Pitch Ring, automatic **Smart Auto-Key**, plain-language **10-Style Carousel**, **3 coordinated perceptual macro sliders** (`TUNE EFFECT`: *Natural → Modern → Robotic*; `ECHO & SPACE`: lush Reverb + ducked Echo; `VOICE LEVEL`: `0..150%`), and streamlined 1-tap Video/Audio sharing.
@@ -51,19 +51,25 @@ Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and 
 
 ```text
 Chune/
-├── .github/workflows/android-ci.yml   # GitHub Actions CI: C++ ASan tests + Lint + Unit Tests + Debug/Release APKs
+├── .devcontainer/devcontainer.json    # Reproducible Codespaces / VS Code Dev Container (JDK 17 + NDK 27.2 + CMake)
+├── .github/workflows/android-ci.yml   # GitHub Actions CI: ASan/UBSan + TSan + Lint + JVM Tests + 16KB ELF APKs
+├── Makefile                           # Unified CLI shortcuts (make test-dsp, test-tsan, setup-toolchain, apk)
+├── toolchain.versions                 # Pinned single-source-of-truth manifest (SDK 35, NDK 27.2, Gradle 8.11.1, Oboe 1.11.2)
+├── gradlew / gradlew.bat / gradle/    # In-repo Gradle 8.11.1 wrapper + centralized libs.versions.toml catalog
 ├── docs/
-│   ├── RESEARCH_AND_ARCHITECTURE.md           # Deep-dive Android audio & DSP engineering specification (v1.0)
-│   ├── IMPROVEMENT_ROADMAP_V2.md              # Systematic research & detailed engineering roadmap for Chune v2.0
-│   └── RESEARCH_BEST_AUTOTUNE_DUAL_VIEW_V4_0.md # Benchmark & systematic NORMAL | PRO Dual-View architecture (v4.0)
-├── ROADMAP.md                         # v1.0 project roadmap & completed milestone tracker
+│   ├── RESEARCH_AND_ARCHITECTURE.md            # Deep-dive Android audio & DSP engineering specification (v1.0)
+│   ├── IMPROVEMENT_ROADMAP_V2.md               # Systematic research & detailed engineering roadmap for Chune v2.0
+│   ├── RESEARCH_BEST_AUTOTUNE_DUAL_VIEW_V4_0.md # Benchmark & systematic NORMAL | PRO Dual-View architecture (v4.0)
+│   └── SYSTEM_AND_BETA_TEST_REPORT_V4_3.md     # Full German System, User-Persona & Beta Chaos Test Report
+├── ROADMAP.md                         # Project roadmap & completed milestone tracker
 ├── scripts/
-│   ├── run_dsp_tests.sh               # Builds & runs host C++17 DSP unit tests (ASan/UBSan + CPU benchmark)
-│   └── setup_android_toolchain.sh     # Reproducible Android SDK 35 + NDK 27.2 + CMake 3.22 bootstrapper
-├── third_party/oboe/                  # Vendored Google Oboe v1.11.2 low-latency C++ audio library
-├── tests/cpp/test_chune_dsp.cpp       # Deterministic C++17 DSP unit tests & pitch-snap accuracy suite
+│   ├── run_dsp_tests.sh               # CMake/Ninja OR direct g++/clang++ fallback runner (ASan/UBSan + TSan + -O3 Bench)
+│   ├── setup_android_toolchain.sh     # Self-contained Temurin JDK 17 + Android SDK 35 + NDK 27.2 + CMake 3.22 bootstrapper
+│   └── verify_apk_alignment.py        # Verifies arm64-v8a/x86_64 JNI packaging, ZIP_STORED mmap & 16-KB PT_LOAD ELF alignment
+├── third_party/oboe/                  # Vendored Google Oboe v1.11.2 low-latency C++ audio library (in-tree)
+├── tests/cpp/test_chune_dsp.cpp       # 28 deterministic C++17 DSP, User-Journey, Chaos-Fuzz & TSan Concurrency suites
 └── app/
-    ├── build.gradle.kts               # Android app module (API 29–35, Compose, NDK CMake)
+    ├── build.gradle.kts               # Android app module (API 29–35, Compose, NDK CMake, v4.4.0)
     └── src/
         ├── main/cpp/                  # OboeAudioEngine, JNI bridge, and portable C++17 DSP core (dsp/)
         ├── main/java/com/chune/app/   # Kotlin Compose UI, ViewModel, AudioRoutingMonitor, InstrumentalDecoder

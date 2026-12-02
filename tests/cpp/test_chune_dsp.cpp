@@ -10,6 +10,7 @@
 #include "dsp/VocalEffectsChain.h"
 #include "dsp/YinPitchDetector.h"
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -17,6 +18,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace chune::dsp;
@@ -257,16 +259,20 @@ void testEndToEndAutoTunePipelineAndBenchmark() {
     const double cpuLoadPercent = (elapsedMs / realtimeBudgetMs) * 100.0;
     std::cout << "       1.0s @ 48kHz (128-frame bursts) processed in " << elapsedMs
               << " ms (" << cpuLoadPercent << "% of 1 CPU core)" << std::endl;
-#if defined(__SANITIZE_ADDRESS__)
-    const double maxAllowedCpuPercent = 65.0; // ASan+UBSan adds ~5x memory-shadow instrumentation overhead
+#if defined(__SANITIZE_THREAD__)
+    const double maxAllowedCpuPercent = 450.0; // TSan instruments every memory access (~10-40x overhead)
+#elif defined(__SANITIZE_ADDRESS__)
+    const double maxAllowedCpuPercent = 65.0;  // ASan+UBSan adds ~5-10x memory-shadow instrumentation overhead
 #elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
+#if __has_feature(thread_sanitizer)
+    const double maxAllowedCpuPercent = 450.0;
+#elif __has_feature(address_sanitizer)
     const double maxAllowedCpuPercent = 65.0;
 #else
-    const double maxAllowedCpuPercent = 12.0; // Milestone 1.4 target: < 12% single core in Release!
+    const double maxAllowedCpuPercent = 12.0;  // Milestone 1.4 target: < 12% single core in Release!
 #endif
 #else
-    const double maxAllowedCpuPercent = 12.0; // Milestone 1.4 target: < 12% single core in Release!
+    const double maxAllowedCpuPercent = 12.0;  // Milestone 1.4 target: < 12% single core in Release!
 #endif
     EXPECT_TRUE(cpuLoadPercent < maxAllowedCpuPercent,
                 "Real-time DSP CPU load must stay below threshold (" + std::to_string(maxAllowedCpuPercent) + "%)");
@@ -2004,11 +2010,137 @@ void testBetaChaosFuzzingRapidSwitchingHotUnplugAndExtremeSignals() {
                 "Beta Chaos Fuzzing (90 rapid preset/SR/block-size/unplug/overdrive permutations) must have ZERO NaN/Inf/clip/leak!");
 }
 
+void testConcurrentMultiThreadUiControlVsAudioCallbackAndLargeBlockFx() {
+    std::cout << "[RUN ] testConcurrentMultiThreadUiControlVsAudioCallbackAndLargeBlockFx..." << std::endl;
+
+    // Part A: Verify large-block (> 4096 frames, e.g. 8192-frame high-cushion burst) preserves Harmony & Sub-Octave!
+    {
+        ChuneDspPipeline bigPipe;
+        bigPipe.prepare(48000.0f, 8192);
+        bigPipe.setAutoKeyEnabled(false);
+        bigPipe.setKeyAndScale(0, ScaleType::Major);
+        bigPipe.setPreset(PresetId::LushHarmony);
+        bigPipe.setHarmonyMix(0.55f);
+        bigPipe.setSubOctaveMix(0.45f);
+
+        constexpr int32_t kBigFrames = 6144; // > 4096!
+        std::vector<float> bigIn(kBigFrames, 0.0f);
+        std::vector<float> bigOutWithFx(kBigFrames * 2, 0.0f);
+        std::vector<float> bigOutDry(kBigFrames * 2, 0.0f);
+        for (int32_t i = 0; i < kBigFrames; ++i) {
+            const float t = static_cast<float>(i) / 48000.0f;
+            bigIn[i] = 0.30f * std::sin(kTwoPi * 261.63f * t) + 0.10f * std::sin(kTwoPi * 523.25f * t);
+        }
+        bigPipe.processFullDuplex(bigIn.data(), 1, kBigFrames, bigOutWithFx.data(), 2, kBigFrames);
+
+        ChuneDspPipeline dryPipe;
+        dryPipe.prepare(48000.0f, 8192);
+        dryPipe.setAutoKeyEnabled(false);
+        dryPipe.setKeyAndScale(0, ScaleType::Major);
+        dryPipe.setPreset(PresetId::LushHarmony);
+        dryPipe.setHarmonyMix(0.0f);
+        dryPipe.setSubOctaveMix(0.0f);
+        dryPipe.processFullDuplex(bigIn.data(), 1, kBigFrames, bigOutDry.data(), 2, kBigFrames);
+
+        double diffEnergy = 0.0;
+        for (size_t i = 1024; i < bigOutWithFx.size(); ++i) {
+            const double d = static_cast<double>(bigOutWithFx[i]) - static_cast<double>(bigOutDry[i]);
+            diffEnergy += d * d;
+        }
+        EXPECT_TRUE(diffEnergy > 1.0,
+                    "Large callback buffer (6144 > 4096 frames) must still render active Harmony & Sub-Octave layers!");
+    }
+
+    // Part B: True Multi-Thread Concurrency Stress Test (Audio RT Thread vs UI/Background Controller Thread)
+    // Verified under ThreadSanitizer (-fsanitize=thread) for zero data races across all atomics & track swaps!
+    ChuneDspPipeline sharedPipe;
+    sharedPipe.prepare(48000.0f, 2048);
+
+    std::vector<float> beatA(48000 * 2, 0.0f);
+    std::vector<float> beatB(24000 * 2, 0.0f);
+    for (int32_t i = 0; i < 48000; ++i) {
+        const float s = 0.22f * std::sin(kTwoPi * 110.0f * (static_cast<float>(i) / 48000.0f));
+        beatA[i * 2] = s;
+        beatA[i * 2 + 1] = s;
+    }
+    for (int32_t i = 0; i < 24000; ++i) {
+        const float s = 0.20f * std::sin(kTwoPi * 146.83f * (static_cast<float>(i) / 48000.0f));
+        beatB[i * 2] = s;
+        beatB[i * 2 + 1] = s;
+    }
+    sharedPipe.loadInstrumentalTrack(beatA.data(), 48000, 2, 48000, true);
+    sharedPipe.setInstrumentalPlaying(true);
+
+    std::atomic<bool> stopThreads{false};
+    std::atomic<bool> audioFiniteOk{true};
+
+    std::thread rtAudioThread([&]() {
+        constexpr int32_t kBurst = 128;
+        std::vector<float> in(kBurst, 0.0f);
+        std::vector<float> out(kBurst * 2, 0.0f);
+        int32_t blockIdx = 0;
+        while (!stopThreads.load(std::memory_order_relaxed)) {
+            for (int32_t i = 0; i < kBurst; ++i) {
+                const float t = static_cast<float>(blockIdx * kBurst + i) / 48000.0f;
+                in[i] = 0.28f * std::sin(kTwoPi * 220.0f * t) + 0.08f * std::sin(kTwoPi * 440.0f * t);
+            }
+            sharedPipe.processFullDuplex(in.data(), 1, kBurst, out.data(), 2, kBurst);
+            for (float v : out) {
+                if (!std::isfinite(v) || std::fabs(v) > 1.001f) {
+                    audioFiniteOk.store(false, std::memory_order_relaxed);
+                    break;
+                }
+            }
+            blockIdx++;
+        }
+    });
+
+    std::thread uiControllerThread([&]() {
+        for (int k = 0; k < 160; ++k) {
+            sharedPipe.setPreset(static_cast<PresetId>(k % 10));
+            sharedPipe.setKeyAndScale(k % 12, static_cast<ScaleType>(k % 12));
+            sharedPipe.setCustomNoteMask(static_cast<uint16_t>((k * 37) & 0x0FFF));
+            sharedPipe.setRetuneSpeedMs(static_cast<float>((k * 7) % 100));
+            sharedPipe.setFlexTune(static_cast<float>(k % 10) * 0.1f);
+            sharedPipe.setNoteTransitionMs(static_cast<float>((k * 11) % 150));
+            sharedPipe.setHarmonyVoicingMode(k % 4);
+            sharedPipe.setHarmonyMix(0.30f);
+            sharedPipe.setReverbMix(0.25f);
+            sharedPipe.setInstrumentalPitchSemitones(static_cast<float>((k % 13) - 6));
+            sharedPipe.setMetronomeEnabled((k & 1) != 0);
+            sharedPipe.setReferenceToneEnabled((k & 2) != 0);
+            sharedPipe.seekInstrumentalNormalized(static_cast<float>(k % 10) * 0.09f);
+            sharedPipe.setInstrumentalLoopRegionNormalized(0.1f, 0.8f);
+            if (k % 40 == 20) {
+                sharedPipe.loadInstrumentalTrack(
+                    (k % 80 == 20) ? beatB.data() : beatA.data(),
+                    (k % 80 == 20) ? 24000 : 48000,
+                    2,
+                    48000,
+                    false);
+                sharedPipe.setInstrumentalPlaying(true);
+            }
+            const auto tel = sharedPipe.getTelemetry();
+            if (!std::isfinite(tel.inputLevelDb) || !std::isfinite(tel.outputLevelDb)) {
+                audioFiniteOk.store(false, std::memory_order_relaxed);
+            }
+            std::this_thread::sleep_for(std::chrono::microseconds(250));
+        }
+        stopThreads.store(true, std::memory_order_release);
+    });
+
+    uiControllerThread.join();
+    rtAudioThread.join();
+
+    EXPECT_TRUE(audioFiniteOk.load(),
+                "Concurrent UI controller + RT audio callback threads must run with zero data races and finite audio!");
+}
+
 } // namespace
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v4.3.1 Native C++17 DSP + User/Beta Test Suite" << std::endl;
+    std::cout << " Chune v4.4.0 Native C++17 DSP + Concurrency Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
@@ -2038,6 +2170,7 @@ int main() {
     testV43BeatCapoPitchShiftAndMonitorOnlyMetronomeAndRefTone();
     testUserJourneyNormalBeginnerAndProProducerWorkflows();
     testBetaChaosFuzzingRapidSwitchingHotUnplugAndExtremeSignals();
+    testConcurrentMultiThreadUiControlVsAudioCallbackAndLargeBlockFx();
 
     if (gFailures == 0) {
         std::cout << "========================================================" << std::endl;

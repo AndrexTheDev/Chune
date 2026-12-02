@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(CHUNE_ENABLE_ASAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(CHUNE_ENABLE_TSAN "Enable ThreadSanitizer for lock-free concurrency verification" OFF)
 
 set(CHUNE_DSP_SOURCES
     app/src/main/cpp/dsp/UniversalMicConditioner.cpp
@@ -35,6 +36,11 @@ if(CHUNE_ENABLE_ASAN)
     target_link_options(chune_dsp_core PUBLIC -fsanitize=address,undefined)
     target_compile_options(chune_dsp_tests PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     target_link_options(chune_dsp_tests PRIVATE -fsanitize=address,undefined)
+elseif(CHUNE_ENABLE_TSAN)
+    target_compile_options(chune_dsp_core PUBLIC -fsanitize=thread -fno-omit-frame-pointer -g)
+    target_link_options(chune_dsp_core PUBLIC -fsanitize=thread)
+    target_compile_options(chune_dsp_tests PRIVATE -fsanitize=thread -fno-omit-frame-pointer -g)
+    target_link_options(chune_dsp_tests PRIVATE -fsanitize=thread)
 endif()
 
 enable_testing()
