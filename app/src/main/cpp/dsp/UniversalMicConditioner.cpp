@@ -25,6 +25,10 @@ void UniversalMicConditioner::prepare(float sampleRate) {
     // Dynamic De-Esser: 0.9 ms ultra-fast fricative catch, 35 ms transparent vowel recovery
     deEssAttackCoeff_ = calcOnePoleCoeff(0.9f, sampleRate_);
     deEssReleaseCoeff_ = calcOnePoleCoeff(35.0f, sampleRate_);
+    // Smooth the applied gain independently of the detector envelope to avoid
+    // per-sample gain jumps (and modulation distortion) on sustained sibilants.
+    deEssGainAttackCoeff_ = calcOnePoleCoeff(1.2f, sampleRate_);
+    deEssGainReleaseCoeff_ = calcOnePoleCoeff(28.0f, sampleRate_);
 
     rmsCoeff_ = calcOnePoleCoeff(180.0f, sampleRate_);
     gainSmoothUpCoeff_ = calcOnePoleCoeff(450.0f, sampleRate_);
@@ -214,7 +218,10 @@ void UniversalMicConditioner::process(float* samples, int32_t numFrames, bool is
             const float compressedGain = std::max(maxCut, std::pow(ratio, deEsserStrength_));
             targetDeEssGain = compressedGain;
         }
-        deEssGain_ = 0.85f * deEssGain_ + 0.15f * targetDeEssGain;
+        const float deEssGainCoeff = (targetDeEssGain < deEssGain_)
+            ? deEssGainAttackCoeff_ : deEssGainReleaseCoeff_;
+        deEssGain_ = deEssGainCoeff * deEssGain_ +
+                     (1.0f - deEssGainCoeff) * targetDeEssGain;
         x = lowMidBand + highBand * deEssGain_;
 
         // 2b. Singing-Safe Breath Control (Unvoiced Aspiration / Inhale Attenuator)

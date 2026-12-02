@@ -94,6 +94,8 @@ private:
     float vocalBroadEnv_ = 0.0f;
     float deEssAttackCoeff_ = 0.0f;
     float deEssReleaseCoeff_ = 0.0f;
+    float deEssGainAttackCoeff_ = 0.0f;
+    float deEssGainReleaseCoeff_ = 0.0f;
     float deEssGain_ = 1.0f;
 
     // Noise gate / downward expander
