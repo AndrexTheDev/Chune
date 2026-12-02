@@ -94,8 +94,12 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 ## Phase 12: Signal-Integrity Regression Audit
 - [x] **12.1** Verify the Bark denoiser attenuates stationary room hiss while retaining a sustained upper-register voiced tone after noise-floor learning.
 - [x] **12.2** Verify the phrase-safe gate both holds quiet phrase endings and returns smoothly to its configured floor.
-- [ ] **12.3** Cover denoiser bypass/re-enable state clearing, prevent stale overlap-add replay, and pass ASan/UBSan, TSan, release benchmark, and Android CI.
+- [x] **12.3** Cover denoiser bypass/re-enable state clearing, prevent stale overlap-add replay, and pass ASan/UBSan, TSan, release benchmark, and Android CI via PRs #24 and #25.
 
-## Phase 13: Chune v4.8.1 Denoiser Toggle Safety (in progress)
-- [ ] **13.1** Reset partial STFT and overlap-add state on enable/disable transitions so toggling cannot emit stale buffered audio.
-- [ ] **13.2** Bump to v4.8.1 (`versionCode=24`), document, run signal-integrity regressions, and merge after green C++/Android CI.
+## Phase 13: Chune v4.8.1 Denoiser Toggle Safety
+- [x] **13.1** Reset partial STFT and overlap-add state on enable/disable transitions so toggling cannot emit stale buffered audio.
+- [x] **13.2** Bump to v4.8.1 (`versionCode=24`), document, pass signal-integrity regressions and green C++/Android CI; merge via PR #25.
+
+## Phase 14: Microphone Profile Compatibility Matrix (in progress)
+- [ ] **14.1** Exercise built-in phone, USB, and wired-headset conditioning at 16, 44.1, and 48 kHz with hot/DC-offset signals and irregular callback chunks.
+- [ ] **14.2** Require finite, bounded output with ASan/UBSan and TSan coverage; retain the established release CPU budget.

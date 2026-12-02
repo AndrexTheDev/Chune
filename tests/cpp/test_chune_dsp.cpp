@@ -385,6 +385,40 @@ void testFastFftAndSubharmonicPyin() {
                 std::to_string(est.frequencyHz));
 }
 
+void testMicProfileSampleRateAndHotSignalMatrix() {
+    std::cout << "[RUN ] testMicProfileSampleRateAndHotSignalMatrix..." << std::endl;
+    const std::array<float, 3> rates = {16000.0f, 44100.0f, 48000.0f};
+    const std::array<MicProfile, 3> profiles = {
+        MicProfile::BuiltInPhoneMic, MicProfile::ExternalUsbMic, MicProfile::WiredHeadsetMic
+    };
+    for (const float rate : rates) {
+        for (const MicProfile profile : profiles) {
+            UniversalMicConditioner conditioner;
+            conditioner.prepare(rate);
+            conditioner.setMicProfile(profile);
+            const int32_t total = static_cast<int32_t>(rate * 0.12f);
+            std::vector<float> signal(static_cast<size_t>(total));
+            for (int32_t n = 0; n < total; ++n) {
+                const float t = static_cast<float>(n) / rate;
+                signal[static_cast<size_t>(n)] = 0.92f * std::sin(kTwoPi * 245.0f * t)
+                    + 0.28f * std::sin(kTwoPi * 6200.0f * t) + 0.06f;
+            }
+            bool finiteAndBounded = true;
+            constexpr int32_t burst = 113;
+            for (int32_t offset = 0; offset < total; offset += burst) {
+                const int32_t count = std::min(burst, total - offset);
+                conditioner.process(signal.data() + offset, count, true);
+                for (int32_t i = offset; i < offset + count; ++i) {
+                    const float sample = signal[static_cast<size_t>(i)];
+                    if (!std::isfinite(sample) || std::fabs(sample) > 0.951f) finiteAndBounded = false;
+                }
+            }
+            EXPECT_TRUE(finiteAndBounded,
+                "Mic conditioner must remain finite and bounded across sample-rate/profile combinations");
+        }
+    }
+}
+
 void testDynamicDeEsserAndBarkDenoiser() {
     std::cout << "[RUN ] testDynamicDeEsserBarkDenoiserAndPhraseSafeGate..." << std::endl;
     constexpr float kSr = 48000.0f;
@@ -2580,6 +2614,7 @@ int main() {
     testScaleQuantizerAndRetuneSpeed();
     testAutoKeyDetection();
     testUniversalPhoneMicAdaptation();
+    testMicProfileSampleRateAndHotSignalMatrix();
     testDynamicDeEsserAndBarkDenoiser();
     testLpcFormantPsolaAndDiatonicHarmony();
     testEndToEndAutoTunePipelineAndBenchmark();
