@@ -31,7 +31,13 @@ public:
     void prepare(float sampleRate);
     void reset();
 
-    void setEnabled(bool enabled) { enabled_ = enabled; }
+    void setEnabled(bool enabled) {
+        if (enabled_ != enabled) {
+            enabled_ = enabled;
+            // Drop partial STFT frames/overlap audio so an off/on toggle cannot replay stale samples.
+            reset();
+        }
+    }
     bool isEnabled() const { return enabled_; }
 
     void setSuppressionAmount(float amount01) {
