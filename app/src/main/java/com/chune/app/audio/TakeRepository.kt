@@ -53,6 +53,7 @@ class TakeRepository(private val context: Context) {
         doublerMix: Float = -1f,
         delayMix: Float = -1f,
         formantSemitones: Float = -99f,
+        backingPitchSemitones: Float = 0f,
         offlineCleanDenoise: Boolean = false
     ) {
         runCatching {
@@ -80,6 +81,7 @@ class TakeRepository(private val context: Context) {
                         doublerMix = doublerMix,
                         delayMix = delayMix,
                         formantSemitones = formantSemitones,
+                        backingPitchSemitones = backingPitchSemitones.coerceIn(-6f, 6f),
                         offlineCleanDenoise = offlineCleanDenoise
                     )
                 )
