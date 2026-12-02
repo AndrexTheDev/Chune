@@ -86,7 +86,12 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **10.3** Pro `SPATIAL & FX` control plus regression tests for mono collapse, width expansion, render parity, and realtime CPU.
 - [x] **10.4** Bump to v4.7.0 (`versionCode=22`), document, pass C++ sanitizer/benchmark and Android CI, and merge via PR #22.
 
-## Phase 11: Chune v4.8.0 Phrase-Safe Gate Release (in progress)
-- [ ] **11.1** Add a short hysteresis-gate hold below close threshold to preserve quiet phrase endings and reduce chatter.
-- [ ] **11.2** Smooth gate release and verify noise-floor closure, phrase-tail behavior, and real-time safety under sanitizer tests.
-- [ ] **11.3** Bump to v4.8.0 (`versionCode=23`), document, pass C++ sanitizer/benchmark and Android CI, then squash-merge.
+## Phase 11: Chune v4.8.0 Phrase-Safe Gate Release
+- [x] **11.1** Add a 65 ms hysteresis-gate hold below close threshold to preserve quiet phrase endings and reduce chatter.
+- [x] **11.2** Extend smooth release to 120 ms; regressions cover held phrase tails and gradual floor closure, with ASan/UBSan and TSan passing.
+- [x] **11.3** Bump to v4.8.0 (`versionCode=23`), document, pass C++ and Android CI, and merge via PR #23.
+
+## Phase 12: Signal-Integrity Regression Audit (in progress)
+- [ ] **12.1** Verify the Bark denoiser attenuates stationary room hiss while retaining a sustained upper-register voiced tone after noise-floor learning.
+- [ ] **12.2** Verify the phrase-safe gate both holds quiet phrase endings and returns smoothly to its configured floor.
+- [ ] **12.3** Pass ASan/UBSan, TSan, release benchmark, and Android CI; keep the audit behavior-preserving.
