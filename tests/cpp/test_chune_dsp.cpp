@@ -10,6 +10,7 @@
 #include "dsp/VocalEffectsChain.h"
 #include "dsp/YinPitchDetector.h"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -2416,22 +2417,29 @@ void testV46TubeDriveAndCompressorTelemetry() {
 void testV46ModalAutoKeyDetection() {
     std::cout << "[RUN ] Suite 30: v4.6 Modal Auto-Key Detection..." << std::endl;
     constexpr float sr = 48000.0f;
-    const float notes[] = {261.63f, 293.66f, 329.63f, 349.23f, 392.00f, 440.00f, 466.16f, 523.25f};
     const int framesPerNote = static_cast<int>(sr * 0.38f);
-    std::vector<float> audio(static_cast<size_t>(framesPerNote) * 8, 0.0f);
-    for (int n = 0; n < 8; ++n) {
-        for (int i = 0; i < framesPerNote; ++i) {
-            const float t = static_cast<float>(i) / sr;
-            const float env = std::min(1.0f, std::min(t / 0.025f, (0.38f - t) / 0.025f));
-            audio[static_cast<size_t>(n) * framesPerNote + i] = env * 0.22f * (
-                std::sin(kTwoPi * notes[n] * t) + 0.20f * std::sin(kTwoPi * notes[n] * 2.0f * t));
+    const auto checkMode = [&](const std::array<int, 8>& semitones, ScaleType expected, const char* label) {
+        std::vector<float> audio(static_cast<size_t>(framesPerNote) * semitones.size(), 0.0f);
+        for (size_t n = 0; n < semitones.size(); ++n) {
+            const float freq = 261.6256f * std::pow(2.0f, static_cast<float>(semitones[n]) / 12.0f);
+            for (int i = 0; i < framesPerNote; ++i) {
+                const float t = static_cast<float>(i) / sr;
+                const float env = std::min(1.0f, std::min(t / 0.025f, (0.38f - t) / 0.025f));
+                audio[n * static_cast<size_t>(framesPerNote) + i] = env * 0.22f * (
+                    std::sin(kTwoPi * freq * t) + 0.20f * std::sin(kTwoPi * freq * 2.0f * t));
+            }
         }
-    }
-    AutoKeyDetector detector;
-    const auto result = detector.analyzeBufferOffline(audio.data(), static_cast<int32_t>(audio.size()), 1, sr);
-    EXPECT_TRUE(result.locked, "Offline modal note phrase should lock auto-key");
-    EXPECT_TRUE(result.rootKey == 0 && result.scale == ScaleType::Mixolydian,
-                "C Mixolydian phrase (including characteristic Bb) should be detected as Mixolydian");
+        AutoKeyDetector detector;
+        const auto result = detector.analyzeBufferOffline(audio.data(), static_cast<int32_t>(audio.size()), 1, sr);
+        EXPECT_TRUE(result.locked, std::string(label) + " phrase should lock auto-key");
+        EXPECT_TRUE(result.rootKey == 0 && result.scale == expected,
+                    std::string("C ") + label + " phrase should preserve its characteristic mode; detected root=" +
+                    std::to_string(result.rootKey) + " scale=" + std::to_string(static_cast<int>(result.scale)));
+    };
+    checkMode({0, 2, 4, 5, 7, 9, 10, 12}, ScaleType::Mixolydian, "Mixolydian");
+    checkMode({0, 2, 3, 5, 7, 9, 10, 12}, ScaleType::Dorian, "Dorian");
+    checkMode({0, 1, 3, 5, 7, 8, 10, 12}, ScaleType::TrapPhrygian, "Trap Phrygian");
+    checkMode({0, 1, 4, 5, 7, 8, 10, 12}, ScaleType::PhrygianDom, "Phrygian Dominant");
 }
 
 void testV46BreathControlVoicedTransparency() {

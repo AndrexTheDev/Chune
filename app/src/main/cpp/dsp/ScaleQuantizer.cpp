@@ -423,16 +423,30 @@ void AutoKeyDetector::evaluateProfiles() {
         }
     }
 
-    // Stage 2: Modal Color Refinement (promotes to TrapPhrygian, Dorian, Mixolydian, or PhrygianDom
-    // ONLY when characteristic modal degrees unambiguously dominate AND improve Pearson correlation!)
-    const ScaleType modalCandidate = refineModalScale(chromaHistogram_, bestRoot, bestScale);
-    if (modalCandidate != bestScale) {
-        const float modalCorr = pearsonCorrelation(
-            chromaHistogram_, profileForDetectedScale(modalCandidate), bestRoot);
-        if (modalCorr >= bestCorr + 0.02f) {
-            bestScale = modalCandidate;
-            bestCorr = modalCorr;
+    // Stage 2: Modal Color Refinement. Scan all candidate tonics instead of only the winning
+    // Major/Minor tonic: relative-key ambiguity otherwise hides modal roots (e.g. C Phrygian Dominant
+    // can initially look like F Natural Minor). Strong characteristic-degree gates in
+    // refineModalScale() protect diatonic Major/Natural Minor from false promotion.
+    int32_t modalRoot = bestRoot;
+    ScaleType modalScale = bestScale;
+    float modalCorr = bestCorr;
+    constexpr ScaleType kBaseScales[2] = {ScaleType::Major, ScaleType::NaturalMinor};
+    for (int32_t root = 0; root < 12; ++root) {
+        for (const ScaleType base : kBaseScales) {
+            const ScaleType candidate = refineModalScale(chromaHistogram_, root, base);
+            if (candidate == base) continue;
+            const float corr = pearsonCorrelation(chromaHistogram_, profileForDetectedScale(candidate), root);
+            if (corr > modalCorr) {
+                modalRoot = root;
+                modalScale = candidate;
+                modalCorr = corr;
+            }
         }
+    }
+    if (modalScale != bestScale && modalCorr >= bestCorr - 0.01f) {
+        bestRoot = modalRoot;
+        bestScale = modalScale;
+        bestCorr = modalCorr;
     }
 
     // Hysteresis against key flipping unless new key correlation beats current key by margin
