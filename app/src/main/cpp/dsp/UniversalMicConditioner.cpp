@@ -34,6 +34,7 @@ void UniversalMicConditioner::prepare(float sampleRate) {
     plosiveBodyHpf_.setHighPass(sampleRate_, 280.0f, 0.707f);
     breathLowLpf_.setLowPass(sampleRate_, 450.0f, 0.707f);
     breathHighHpf_.setHighPass(sampleRate_, 1100.0f, 0.707f);
+    crossoverFilterInitialized_ = false;
     setDeEsserCrossoverHz(deEsserCrossoverHz_);
     setNoiseGateThresholdDb(-52.0f);
     updateFilters();
@@ -51,6 +52,8 @@ void UniversalMicConditioner::reset() {
     memsGentleTrim_.reset();
     ultrasonicLpf_.reset();
     sibilanceCrossoverHpf_.reset();
+    previousSibilanceCrossoverHpf_.reset();
+    crossoverFadeRemaining_ = 0;
     plosiveLowEnv_ = 0.0f;
     plosiveMidHighEnv_ = 0.0f;
     plosiveGain_ = 1.0f;
@@ -77,8 +80,19 @@ void UniversalMicConditioner::setMicProfile(MicProfile profile) {
 
 void UniversalMicConditioner::setDeEsserCrossoverHz(float frequencyHz) {
     const float maxUsableHz = std::max(3000.0f, std::min(9000.0f, sampleRate_ * 0.45f));
-    deEsserCrossoverHz_ = clampf(frequencyHz, 3000.0f, maxUsableHz);
+    const float clampedHz = clampf(frequencyHz, 3000.0f, maxUsableHz);
+    if (crossoverFilterInitialized_ && std::fabs(clampedHz - deEsserCrossoverHz_) < 0.5f) return;
+
+    deEsserCrossoverHz_ = clampedHz;
+    if (crossoverFilterInitialized_) {
+        // Keep the old filter state and crossfade to the new cutoff instead of exposing an
+        // abrupt coefficient/state change as a click when the user moves the Pro slider.
+        previousSibilanceCrossoverHpf_ = sibilanceCrossoverHpf_;
+    }
     sibilanceCrossoverHpf_.setHighPass(sampleRate_, deEsserCrossoverHz_, 0.707f);
+    crossoverFilterInitialized_ = true;
+    crossoverFadeSamples_ = std::max(1, static_cast<int32_t>(sampleRate_ * 0.010f));
+    crossoverFadeRemaining_ = crossoverFadeSamples_;
 }
 
 void UniversalMicConditioner::setNoiseGateThresholdDb(float thresholdDb) {
@@ -171,7 +185,14 @@ void UniversalMicConditioner::process(float* samples, int32_t numFrames, bool is
         // Splits x into lowMid (< 4.8 kHz) and highSibilance (> 4.8 kHz).
         // When high-band energy exceeds 0.42 * broadband vocal energy ("S/T/Sh" fricative),
         // dynamically attenuates ONLY the high sibilance band while leaving vowel body untouched!
-        const float highBand = sibilanceCrossoverHpf_.process(x);
+        float highBand = sibilanceCrossoverHpf_.process(x);
+        if (crossoverFadeRemaining_ > 0) {
+            const float previousHighBand = previousSibilanceCrossoverHpf_.process(x);
+            const float fade = 1.0f - static_cast<float>(crossoverFadeRemaining_) /
+                                      static_cast<float>(crossoverFadeSamples_);
+            highBand = previousHighBand + (highBand - previousHighBand) * fade;
+            --crossoverFadeRemaining_;
+        }
         const float lowMidBand = x - highBand;
 
         const float absHigh = std::fabs(highBand);

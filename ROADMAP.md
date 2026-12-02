@@ -113,3 +113,8 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **16.1** Expose a persistent 3–9 kHz Pro sibilance crossover control while preserving the existing strength control and mic-profile behavior.
 - [x] **16.2** Add regression coverage proving lower crossover catches lower sibilance frequencies more strongly; verify 16/44.1/48 kHz operation.
 - [x] **16.3** Bump to v4.10.0 (`versionCode=26`), pass sanitizer/benchmark and Android CI, then merge via PR #28.
+
+## Phase 17: Artifact-Free Live De-Esser Adjustment (in progress)
+- [x] **17.1** Crossfade the de-esser crossover filter over 10 ms when its Pro control changes, retaining filter state and avoiding abrupt coefficient updates.
+- [x] **17.2** Add a live-edit regression; ASan/UBSan, TSan, release benchmark, and diff checks pass locally.
+- [ ] **17.3** Complete Android CI and merge the DSP polish update.
