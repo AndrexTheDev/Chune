@@ -30,7 +30,7 @@ void ChuneDspPipeline::prepare(float sampleRate, int32_t maxBlockFrames) {
     // Control rate matches sub-block hop of 64 frames (~750 Hz @ 48 kHz)
     scaleQuantizer_.prepare(sampleRate_ / 64.0f);
     pitchCorrector_.prepare(sampleRate_);
-    vocalFx_.prepare(sampleRate_);
+    vocalFx_.prepare(sampleRate_, maxBlockFrames_);
     backingPlayer_.setEngineSampleRate(sampleRate_);
     overdubPlayer_.setEngineSampleRate(sampleRate_);
     overdubPlayer_.setVolume(0.85f);

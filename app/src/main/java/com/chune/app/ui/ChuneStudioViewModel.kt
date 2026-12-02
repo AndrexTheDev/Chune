@@ -1398,37 +1398,60 @@ class ChuneStudioViewModel(
         ChuneAudioForegroundService.stop(getApplication())
 
         val recFile = currentRecordingFile
-        if (recFile != null) {
-            val s = _uiState.value
-            val effectiveKey = if (s.autoKeyEnabled) s.telemetry.activeKey.pitchClass else s.selectedKey.pitchClass
-            val effectiveScale = if (s.autoKeyEnabled) s.telemetry.activeScale.nativeOrdinal else s.selectedScale.nativeOrdinal
-            val activeCustom = s.customPresets.firstOrNull { it.id == s.activeCustomPresetId }
-            takeRepository.writeTakeMetadata(
-                masterWavFile = recFile,
-                presetOrdinal = s.selectedPreset.nativeOrdinal,
-                backingStartFrame = engine.getLastRecordingBackingStartFrame(),
-                rootKeyPitchClass = effectiveKey,
-                scaleOrdinal = effectiveScale,
-                customNoteMask = s.customNoteMask,
-                customPresetLabel = activeCustom?.name,
-                retuneSpeedMs = s.retuneSpeedMs,
-                humanize = s.humanize,
-                flexTune = s.flexTune,
-                noteStabilizerMs = s.noteStabilizerMs,
-                noteTransitionMs = s.noteTransitionMs,
-                vibratoDepthCents = s.vibratoDepthCents,
-                transposeSemitones = s.transposeSemitones,
-                reverbMix = s.reverbMix,
-                harmonyMix = s.harmonyMix,
-                harmonyVoicingMode = s.harmonyVoicingMode.nativeOrdinal,
-                subOctaveMix = s.subOctaveMix,
-                doublerMix = s.doublerMix,
-                delayMix = s.delayMix,
-                formantSemitones = s.formantSemitones,
-                backingPitchSemitones = s.instrumentalPitchSemitones.toFloat()
-            )
-            currentRecordingFile = null
+        currentRecordingFile = null
+
+        // If user cancelled during the 4-beat count-in (0 audio frames -> <= 44-byte RIFF header),
+        // clean up the empty orphan WAV + dry stem files instead of writing orphan metadata!
+        val wasCancelledBeforeAudio = recFile == null || !recFile.exists() || recFile.length() <= 44L
+        if (wasCancelledBeforeAudio) {
+            if (recFile != null) {
+                runCatching { recFile.delete() }
+                runCatching {
+                    File(recFile.parentFile, "${recFile.nameWithoutExtension}.dry.wav").delete()
+                }
+                runCatching {
+                    File(recFile.parentFile, "${recFile.nameWithoutExtension}.meta.json").delete()
+                }
+            }
+            if (_uiState.value.instrumentalTrack != null) {
+                engine.setInstrumentalPlaying(false)
+            }
+            refreshSavedTakes()
+            _uiState.update {
+                it.copy(statusBannerMessage = "Count-in cancelled — no take recorded.")
+            }
+            clearBannerAfterDelay()
+            return
         }
+
+        val s = _uiState.value
+        val effectiveKey = if (s.autoKeyEnabled) s.telemetry.activeKey.pitchClass else s.selectedKey.pitchClass
+        val effectiveScale = if (s.autoKeyEnabled) s.telemetry.activeScale.nativeOrdinal else s.selectedScale.nativeOrdinal
+        val activeCustom = s.customPresets.firstOrNull { it.id == s.activeCustomPresetId }
+        takeRepository.writeTakeMetadata(
+            masterWavFile = recFile!!,
+            presetOrdinal = s.selectedPreset.nativeOrdinal,
+            backingStartFrame = engine.getLastRecordingBackingStartFrame(),
+            rootKeyPitchClass = effectiveKey,
+            scaleOrdinal = effectiveScale,
+            customNoteMask = s.customNoteMask,
+            customPresetLabel = activeCustom?.name,
+            retuneSpeedMs = s.retuneSpeedMs,
+            humanize = s.humanize,
+            flexTune = s.flexTune,
+            noteStabilizerMs = s.noteStabilizerMs,
+            noteTransitionMs = s.noteTransitionMs,
+            vibratoDepthCents = s.vibratoDepthCents,
+            transposeSemitones = s.transposeSemitones,
+            reverbMix = s.reverbMix,
+            harmonyMix = s.harmonyMix,
+            harmonyVoicingMode = s.harmonyVoicingMode.nativeOrdinal,
+            subOctaveMix = s.subOctaveMix,
+            doublerMix = s.doublerMix,
+            delayMix = s.delayMix,
+            formantSemitones = s.formantSemitones,
+            backingPitchSemitones = s.instrumentalPitchSemitones.toFloat()
+        )
 
         if (_uiState.value.instrumentalTrack != null) {
             engine.setInstrumentalPlaying(false)

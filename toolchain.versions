@@ -1,0 +1,27 @@
+# ==============================================================================
+# Chune Studio — Pinned Toolchain & Build Manifest (v4.4.0)
+# Single source of truth for reproducible local, container & CI/CD builds.
+# ==============================================================================
+CHUNE_VERSION_NAME=4.4.0
+CHUNE_VERSION_CODE=19
+
+# Java / Kotlin / Gradle Toolchain
+JAVA_MAJOR_VERSION=17
+GRADLE_VERSION=8.11.1
+ANDROID_GRADLE_PLUGIN_VERSION=8.7.3
+KOTLIN_VERSION=2.1.0
+COMPOSE_BOM_VERSION=2024.12.01
+
+# Android SDK & Native C++17 NDK Toolchain
+ANDROID_COMPILE_SDK=35
+ANDROID_MIN_SDK=29
+ANDROID_TARGET_SDK=35
+ANDROID_BUILD_TOOLS=35.0.0
+ANDROID_CMDLINE_TOOLS_REV=11076708
+ANDROID_NDK_VERSION=27.2.12479018
+CMAKE_VERSION=3.22.1
+ELF_MAX_PAGE_SIZE_BYTES=16384
+
+# Vendored Native Libraries (committed in-tree under third_party/)
+OBOE_VERSION=1.11.2
+OBOE_PATH=third_party/oboe

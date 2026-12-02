@@ -4,8 +4,9 @@
 
 namespace chune::dsp {
 
-void VocalEffectsChain::prepare(float sampleRate) {
+void VocalEffectsChain::prepare(float sampleRate, int32_t maxBlockFrames) {
     sampleRate_ = (sampleRate > 8000.0f) ? sampleRate : 48000.0f;
+    const size_t scratchCap = static_cast<size_t>(std::max(maxBlockFrames, 4096));
 
     compAttack_ = calcOnePoleCoeff(8.0f, sampleRate_);
     compRelease_ = calcOnePoleCoeff(110.0f, sampleRate_);
@@ -16,9 +17,9 @@ void VocalEffectsChain::prepare(float sampleRate) {
     harmonyLowShifter_.setFormantShiftSemitones(1.0f);   // Keep -4th harmony clear & warm
     subOctaveShifter_.prepare(sampleRate_);
     subOctaveShifter_.setFormantShiftSemitones(-2.4f);   // Deep resonant chest sub-octave
-    harmHighScratch_.assign(4096, 0.0f);
-    harmLowScratch_.assign(4096, 0.0f);
-    subOctaveScratch_.assign(4096, 0.0f);
+    harmHighScratch_.assign(scratchCap, 0.0f);
+    harmLowScratch_.assign(scratchCap, 0.0f);
+    subOctaveScratch_.assign(scratchCap, 0.0f);
 
     telHpf_.setHighPass(sampleRate_, 380.0f, 0.90f);
     telLpf_.setLowPass(sampleRate_, 3300.0f, 0.90f);
