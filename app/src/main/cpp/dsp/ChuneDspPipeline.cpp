@@ -227,6 +227,11 @@ void ChuneDspPipeline::setDeEsserStrength(float strength01) {
     micProDirty_.store(true, std::memory_order_release);
 }
 
+void ChuneDspPipeline::setDeEsserCrossoverHz(float frequencyHz) {
+    customDeEsserCrossoverHz_.store(clampf(frequencyHz, 3000.0f, 9000.0f), std::memory_order_relaxed);
+    micProDirty_.store(true, std::memory_order_release);
+}
+
 void ChuneDspPipeline::setPlosiveShieldStrength(float strength01) {
     customPlosive_.store(clampf(strength01, 0.0f, 1.0f), std::memory_order_relaxed);
     micProDirty_.store(true, std::memory_order_release);
@@ -256,6 +261,8 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
     if (micProDirty_.exchange(false, std::memory_order_acq_rel)) {
         const float deEss = customDeEsser_.load(std::memory_order_relaxed);
         if (deEss >= 0.0f) micConditioner_.setDeEsserStrength(deEss);
+        const float deEssCrossover = customDeEsserCrossoverHz_.load(std::memory_order_relaxed);
+        if (deEssCrossover >= 0.0f) micConditioner_.setDeEsserCrossoverHz(deEssCrossover);
         const float plosive = customPlosive_.load(std::memory_order_relaxed);
         if (plosive >= 0.0f) micConditioner_.setPlosiveShieldStrength(plosive);
         const float breath = customBreathControl_.load(std::memory_order_relaxed);

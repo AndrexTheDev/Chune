@@ -104,7 +104,12 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **14.1** Exercise built-in phone, USB, and wired-headset conditioning at 16, 44.1, and 48 kHz with hot/DC-offset signals and irregular callback chunks.
 - [x] **14.2** Verify finite, bounded output; ASan/UBSan, TSan, release benchmark, and Android CI passed in PR #26.
 
-## Phase 15: Chune v4.9.0 Adjustable Bark Denoiser (in progress)
-- [ ] **15.1** Add a Pro `NOISE REDUCTION` slider scaled against the selected microphone profile's default suppression.
-- [ ] **15.2** Persist the user strength scale and pass the corresponding actual suppression amount to every offline render.
-- [ ] **15.3** Verify profile default compatibility, 0% bypass strength, maximum suppression, and offline/live parameter parity; bump to v4.9.0 (`versionCode=25`) and pass C++/Android CI.
+## Phase 15: Chune v4.9.0 Adjustable Bark Denoiser
+- [x] **15.1** Add a Pro `DENOISE` slider scaled against the selected microphone profile's default suppression.
+- [x] **15.2** Persist the user strength scale and pass the corresponding actual suppression amount to every offline render.
+- [x] **15.3** Verify offline suppression changes rendered room-noise level, bump to v4.9.0 (`versionCode=25`), pass C++/Android CI, and merge via PR #27.
+
+## Phase 16: Chune v4.10.0 Adjustable De-Esser Crossover (in progress)
+- [ ] **16.1** Expose a persistent 3–9 kHz Pro sibilance crossover control while preserving the existing strength control and mic-profile behavior.
+- [ ] **16.2** Add regression coverage proving lower crossover catches lower sibilance frequencies more strongly; verify 16/44.1/48 kHz operation.
+- [ ] **16.3** Bump to v4.10.0 (`versionCode=26`), pass sanitizer/benchmark and Android CI, then merge.

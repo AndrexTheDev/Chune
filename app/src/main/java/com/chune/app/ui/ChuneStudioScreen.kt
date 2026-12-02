@@ -144,6 +144,7 @@ fun ChuneStudioScreen(
     onStereoWidthChange: (Float) -> Unit = {},
     onDelaySubdivisionChange: (DelaySubdivisionUi) -> Unit = {},
     onDeEsserStrengthChange: (Float) -> Unit,
+    onDeEsserCrossoverChange: (Float) -> Unit = {},
     onPlosiveShieldStrengthChange: (Float) -> Unit = {},
     onTubeDriveChange: (Float) -> Unit = {},
     onBreathControlChange: (Float) -> Unit = {},
@@ -760,6 +761,7 @@ fun ChuneStudioScreen(
                     onStereoWidthChange = onStereoWidthChange,
                     onDelaySubdivisionChange = onDelaySubdivisionChange,
                     onDeEsserStrengthChange = onDeEsserStrengthChange,
+                    onDeEsserCrossoverChange = onDeEsserCrossoverChange,
                     onPlosiveShieldStrengthChange = onPlosiveShieldStrengthChange,
                     onTubeDriveChange = onTubeDriveChange,
                     onBreathControlChange = onBreathControlChange,
@@ -1518,6 +1520,7 @@ private fun ProEngineerStudioSection(
     onStereoWidthChange: (Float) -> Unit,
     onDelaySubdivisionChange: (DelaySubdivisionUi) -> Unit,
     onDeEsserStrengthChange: (Float) -> Unit,
+    onDeEsserCrossoverChange: (Float) -> Unit,
     onPlosiveShieldStrengthChange: (Float) -> Unit,
     onTubeDriveChange: (Float) -> Unit,
     onBreathControlChange: (Float) -> Unit,
@@ -2182,6 +2185,17 @@ private fun ProEngineerStudioSection(
                         accentColor = ChuneCyberYellow,
                         onResetClick = { onDeEsserStrengthChange(0.75f) },
                         onValueChange = onDeEsserStrengthChange
+                    )
+
+                    StudioLabeledSliderRow(
+                        label = "SIBILANCE FREQ",
+                        value = state.deEsserCrossoverHz,
+                        valueRange = 3000f..9000f,
+                        valueText = String.format(Locale.US, "%.1fkHz", state.deEsserCrossoverHz / 1000f),
+                        accentColor = ChuneCyberYellow,
+                        labelWidthDp = 84,
+                        onResetClick = { onDeEsserCrossoverChange(4800f) },
+                        onValueChange = onDeEsserCrossoverChange
                     )
 
                     StudioLabeledSliderRow(

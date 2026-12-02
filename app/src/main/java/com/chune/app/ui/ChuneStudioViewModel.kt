@@ -66,6 +66,7 @@ data class StudioUiState(
     val delayMix: Float = 0.08f,
     val delaySubdivision: DelaySubdivisionUi = DelaySubdivisionUi.AUTO_ADAPTIVE,
     val deEsserStrength: Float = 0.75f,
+    val deEsserCrossoverHz: Float = 4800f,
     val plosiveShieldStrength: Float = 0.85f,
     val tubeDrive: Float = 0f,
     val breathControlStrength: Float = 0.45f,
@@ -166,6 +167,7 @@ class ChuneStudioViewModel(
                 engine.setDelaySubdivision(saved.delaySubdivision)
                 engine.setFormantSemitones(saved.formantSemitones)
                 engine.setDeEsserStrength(saved.deEsserStrength)
+                engine.setDeEsserCrossoverHz(saved.deEsserCrossoverHz)
                 engine.setPlosiveShieldStrength(saved.plosiveShieldStrength)
                 engine.setTubeDrive(saved.tubeDrive)
                 engine.setBreathControlStrength(saved.breathControlStrength)
@@ -211,6 +213,7 @@ class ChuneStudioViewModel(
                         delaySubdivision = DelaySubdivisionUi.fromOrdinal(saved.delaySubdivision),
                         formantSemitones = saved.formantSemitones,
                         deEsserStrength = saved.deEsserStrength,
+                        deEsserCrossoverHz = saved.deEsserCrossoverHz,
                         plosiveShieldStrength = saved.plosiveShieldStrength,
                         tubeDrive = saved.tubeDrive,
                         breathControlStrength = saved.breathControlStrength,
@@ -851,6 +854,13 @@ class ChuneStudioViewModel(
         engine.setDeEsserStrength(clamped)
         _uiState.update { it.copy(deEsserStrength = clamped) }
         persistProChain()
+    }
+
+    fun onDeEsserCrossoverChange(frequencyHz: Float) {
+        val frequency = frequencyHz.coerceIn(3000f, 9000f)
+        engine.setDeEsserCrossoverHz(frequency)
+        _uiState.update { it.copy(deEsserCrossoverHz = frequency) }
+        viewModelScope.launch { preferencesStore.saveDeEsserCrossoverHz(frequency) }
     }
 
     fun onTubeDriveChange(value: Float) {
