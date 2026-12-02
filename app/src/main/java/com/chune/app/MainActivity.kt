@@ -111,6 +111,8 @@ class MainActivity : ComponentActivity() {
                     onToggleBypass = studioViewModel::toggleBypassAutoTune,
                     onToggleLiveMonitor = studioViewModel::toggleLiveMonitor,
                     onToggleCountIn = studioViewModel::toggleCountIn,
+                    onToggleMetronome = studioViewModel::toggleMetronome,
+                    onToggleReferenceTone = studioViewModel::toggleReferenceTone,
                     onPickInstrumental = {
                         instrumentalPickerLauncher.launch("audio/*")
                     },
@@ -119,6 +121,7 @@ class MainActivity : ComponentActivity() {
                     onCycleAbLoop = studioViewModel::cycleAbSectionLoop,
                     onSeekInstrumental = studioViewModel::seekInstrumental,
                     onInstrumentalVolumeChange = studioViewModel::setInstrumentalVolume,
+                    onInstrumentalPitchSemitonesChange = studioViewModel::setInstrumentalPitchSemitones,
                     onClearInstrumental = studioViewModel::removeInstrumental,
                     onToggleRecord = studioViewModel::toggleRecordingTake,
                     onOpenTakes = { studioViewModel.setShowTakesSheet(true) },
@@ -128,6 +131,7 @@ class MainActivity : ComponentActivity() {
                     onRetuneTakeLiveChain = studioViewModel::retuneTakeWithLiveStudioChain,
                     onRetuneTake = studioViewModel::retuneTakeWithPreset,
                     onRetuneTakeCustom = studioViewModel::retuneTakeWithCustomPreset,
+                    onLoadTakeChainToStudio = studioViewModel::loadTakeChainIntoLiveStudio,
                     onToggleOverdubTake = studioViewModel::toggleOverdubLayer,
                     onDuplicateTake = studioViewModel::duplicateSavedTake,
                     onExportTake = studioViewModel::exportSavedTake,

@@ -69,6 +69,7 @@ struct NonDestructiveRemixParams {
     float delayMix = -1.0f;          // v4.0: < 0 uses preset default
     float vocalVolume = 1.0f;
     float backingVolume = 0.72f;
+    float backingPitchSemitones = 0.0f; // v4.3: Beat Key-Capo / Varispeed shift (-6..+6 st)
     float bpm = 120.0f;
     float latencyCompensationMs = 0.0f;
     double backingStartFrame = 0.0;
@@ -216,7 +217,23 @@ public:
     float getInstrumentalLoopEndNormalized() const { return backingPlayer_.getLoopEndNormalized(); }
     void seekInstrumentalNormalized(float pos01);
     void setInstrumentalVolume(float gain01);
+    void setInstrumentalPitchSemitones(float semitones) {
+        backingPlayer_.setPitchSemitones(semitones);
+    }
+    float getInstrumentalPitchSemitones() const { return backingPlayer_.getPitchSemitones(); }
     float getDetectedBpm() const { return detectedBpm_.load(std::memory_order_relaxed); }
+
+    // v4.3 Live BPM Metronome Click Track (Headphone Ear-Monitor ONLY — never bleeds into recorded WAVs!)
+    void setMetronomeEnabled(bool enabled) {
+        metronomeEnabled_.store(enabled, std::memory_order_release);
+    }
+    bool isMetronomeEnabled() const { return metronomeEnabled_.load(std::memory_order_acquire); }
+
+    // v4.3 Vocal Root Reference Tone Generator (Pure + Octave Warm-Up Tuner Pad in Ear-Monitor ONLY!)
+    void setReferenceToneEnabled(bool enabled) {
+        referenceToneEnabled_.store(enabled, std::memory_order_release);
+    }
+    bool isReferenceToneEnabled() const { return referenceToneEnabled_.load(std::memory_order_acquire); }
 
     // v2.0 Lead Vocal Overdub Layer API (play previous vocal take while recording ad-libs/doubles!)
     // `backingStartFrame` anchors the overdub vocal stem to the exact song position it was recorded at.
@@ -326,6 +343,15 @@ private:
     std::atomic<int32_t> countInCurrentBeat_{0};
     std::atomic<bool> countInSyncRestartBeat_{false};
     float countInClickPhase_ = 0.0f;
+
+    // v4.3 Live BPM Metronome & Root Reference Tone state (Headphone Monitor ONLY!)
+    std::atomic<bool> metronomeEnabled_{false};
+    int32_t metronomeFrameCounter_ = 0;
+    float metronomeClickPhase_ = 0.0f;
+    std::atomic<bool> referenceToneEnabled_{false};
+    float refTonePhaseFund_ = 0.0f;
+    float refTonePhaseOct_ = 0.0f;
+    float refToneEnv_ = 0.0f;
 
     std::atomic<float> customRetuneMs_{-1.0f};
     std::atomic<float> customAmount_{-1.0f};

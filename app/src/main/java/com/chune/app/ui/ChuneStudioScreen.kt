@@ -150,12 +150,15 @@ fun ChuneStudioScreen(
     onToggleBypass: () -> Unit,
     onToggleLiveMonitor: () -> Unit,
     onToggleCountIn: () -> Unit,
+    onToggleMetronome: () -> Unit,
+    onToggleReferenceTone: () -> Unit,
     onPickInstrumental: () -> Unit,
     onToggleInstrumentalPlay: () -> Unit,
     onToggleInstrumentalLoop: () -> Unit,
     onCycleAbLoop: () -> Unit,
     onSeekInstrumental: (Float) -> Unit,
     onInstrumentalVolumeChange: (Float) -> Unit,
+    onInstrumentalPitchSemitonesChange: (Int) -> Unit,
     onClearInstrumental: () -> Unit,
     onToggleRecord: () -> Unit,
     onOpenTakes: () -> Unit,
@@ -165,6 +168,7 @@ fun ChuneStudioScreen(
     onRetuneTakeLiveChain: (RecordedTake, Boolean, Boolean, Boolean) -> Unit,
     onRetuneTake: (RecordedTake, VocalPresetUi, Boolean, Boolean, Boolean) -> Unit,
     onRetuneTakeCustom: (RecordedTake, CustomUserPreset, Boolean, Boolean, Boolean) -> Unit,
+    onLoadTakeChainToStudio: (RecordedTake) -> Unit,
     onToggleOverdubTake: (RecordedTake) -> Unit,
     onDuplicateTake: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
@@ -670,6 +674,7 @@ fun ChuneStudioScreen(
                     onSelectKey = onSelectKey,
                     onToggleScaleNoteBypass = onToggleScaleNoteBypass,
                     onSelectScale = onSelectScale,
+                    onToggleReferenceTone = onToggleReferenceTone,
                     onSelectPreset = onSelectPreset,
                     onSelectCustomPreset = onSelectCustomPreset,
                     onDeleteCustomPreset = onDeleteCustomPreset,
@@ -708,6 +713,7 @@ fun ChuneStudioScreen(
                 progress = state.telemetry.backingProgress,
                 positionSec = state.telemetry.backingPositionSec,
                 volume = state.instrumentalVolume,
+                pitchSemitones = state.instrumentalPitchSemitones,
                 isProMode = isProMode,
                 onPickInstrumental = onPickInstrumental,
                 onTogglePlay = onToggleInstrumentalPlay,
@@ -715,6 +721,7 @@ fun ChuneStudioScreen(
                 onCycleAbLoop = onCycleAbLoop,
                 onSeek = onSeekInstrumental,
                 onVolumeChange = onInstrumentalVolumeChange,
+                onPitchSemitonesChange = onInstrumentalPitchSemitonesChange,
                 onClearTrack = onClearInstrumental
             )
 
@@ -825,6 +832,28 @@ fun ChuneStudioScreen(
                                 color = if (state.countInEnabled) ChuneCyberYellow else ChuneTextSecondary
                             )
                         }
+
+                        // v4.3 Live BPM Metronome Click Pill (Ear-Monitor ONLY — never recorded into takes!)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (state.metronomeEnabled) ChuneGreenGlow else ChuneElevatedCard)
+                                .border(
+                                    1.dp,
+                                    if (state.metronomeEnabled) ChuneNeonGreen else ChuneCardBorder,
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable(enabled = canRecord) { onToggleMetronome() }
+                                .padding(horizontal = 9.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "CLICK",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (state.metronomeEnabled) FontWeight.Bold else FontWeight.Normal,
+                                color = if (state.metronomeEnabled) ChuneNeonGreen else ChuneTextSecondary
+                            )
+                        }
                     }
                 }
 
@@ -895,6 +924,7 @@ fun ChuneStudioScreen(
                 onRetuneWithLiveChain = onRetuneTakeLiveChain,
                 onRetuneWithPreset = onRetuneTake,
                 onRetuneWithCustomPreset = onRetuneTakeCustom,
+                onLoadChainToStudio = onLoadTakeChainToStudio,
                 onToggleOverdubLayer = onToggleOverdubTake,
                 onDuplicateTake = onDuplicateTake,
                 onExportTake = onExportTake,
@@ -1393,6 +1423,7 @@ private fun ProEngineerStudioSection(
     onSelectKey: (MusicalKey) -> Unit,
     onToggleScaleNoteBypass: (MusicalKey) -> Unit,
     onSelectScale: (MusicalScale) -> Unit,
+    onToggleReferenceTone: () -> Unit,
     onSelectPreset: (VocalPresetUi) -> Unit,
     onSelectCustomPreset: (CustomUserPreset) -> Unit,
     onDeleteCustomPreset: (String) -> Unit,
@@ -1431,30 +1462,62 @@ private fun ProEngineerStudioSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (state.autoKeyEnabled) ChuneNeonGreen else ChuneElevatedCard)
-                    .border(
-                        1.dp,
-                        if (state.autoKeyEnabled) ChuneNeonGreen else ChuneCardBorder,
-                        RoundedCornerShape(10.dp)
-                    )
-                    .clickable { onToggleAutoKey(!state.autoKeyEnabled) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Default.AutoFixHigh,
-                    contentDescription = "Auto Key",
-                    tint = if (state.autoKeyEnabled) ChuneBlack else ChuneNeonGreen,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = if (state.autoKeyEnabled) "AUTO-KEY ON" else "MANUAL KEY",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (state.autoKeyEnabled) ChuneBlack else ChuneTextPrimary
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (state.autoKeyEnabled) ChuneNeonGreen else ChuneElevatedCard)
+                        .border(
+                            1.dp,
+                            if (state.autoKeyEnabled) ChuneNeonGreen else ChuneCardBorder,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable { onToggleAutoKey(!state.autoKeyEnabled) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AutoFixHigh,
+                        contentDescription = "Auto Key",
+                        tint = if (state.autoKeyEnabled) ChuneBlack else ChuneNeonGreen,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = if (state.autoKeyEnabled) "AUTO-KEY" else "MANUAL",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (state.autoKeyEnabled) ChuneBlack else ChuneTextPrimary
+                    )
+                }
+
+                // v4.3 Root Reference Tone Generator Pill (Warm Fundamental + Octave Pad in Ear-Monitor)
+                val refKeyLabel = if (state.autoKeyEnabled) {
+                    state.telemetry.activeKey.label
+                } else {
+                    state.selectedKey.label
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (state.referenceToneEnabled) ChuneYellowGlow else ChuneElevatedCard)
+                        .border(
+                            1.dp,
+                            if (state.referenceToneEnabled) ChuneCyberYellow else ChuneCardBorder,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable { onToggleReferenceTone() }
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (state.referenceToneEnabled) "TONE ${refKeyLabel}4" else "TONE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (state.referenceToneEnabled) FontWeight.Bold else FontWeight.Normal,
+                        color = if (state.referenceToneEnabled) ChuneCyberYellow else ChuneTextSecondary
+                    )
+                }
             }
 
             Box {
