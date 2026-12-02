@@ -449,6 +449,39 @@ void testDynamicDeEsserAndBarkDenoiser() {
     EXPECT_TRUE(cond.getDeEsserReductionDb() < 0.5f,
                 "De-esser gain reduction should return close to unity after a sufficiently long pause");
 
+    // Verify the gain envelope represents milliseconds, not a fixed number of samples.
+    const std::array<float, 3> deEssRates = {16000.0f, 44100.0f, 48000.0f};
+    std::array<float, 3> reductionAfterSustain{};
+    std::array<float, 3> reductionAfterPause{};
+    for (size_t rateIndex = 0; rateIndex < deEssRates.size(); ++rateIndex) {
+        const float rate = deEssRates[rateIndex];
+        UniversalMicConditioner rateConditioner;
+        rateConditioner.prepare(rate);
+        rateConditioner.setMicProfile(MicProfile::ExternalUsbMic);
+        rateConditioner.setAutoLevelEnabled(false);
+        rateConditioner.setDeEsserStrength(1.0f);
+        std::vector<float> tone(static_cast<size_t>(rate * 0.12f));
+        for (size_t n = 0; n < tone.size(); ++n) {
+            tone[n] = 0.38f * std::sin(kTwoPi * 6000.0f * static_cast<float>(n) / rate);
+        }
+        rateConditioner.process(tone.data(), static_cast<int32_t>(tone.size()));
+        reductionAfterSustain[rateIndex] = rateConditioner.getDeEsserReductionDb();
+        std::vector<float> pause(static_cast<size_t>(rate * 0.020f), 0.0f);
+        rateConditioner.process(pause.data(), static_cast<int32_t>(pause.size()));
+        reductionAfterPause[rateIndex] = rateConditioner.getDeEsserReductionDb();
+    }
+    const auto [minSustain, maxSustain] = std::minmax_element(
+        reductionAfterSustain.begin(), reductionAfterSustain.end());
+    EXPECT_TRUE(*maxSustain - *minSustain < 1.2f,
+                "Steady-state de-esser reduction should remain comparable at 16, 44.1, and 48 kHz");
+    for (size_t i = 0; i < reductionAfterPause.size(); ++i) {
+        reductionAfterPause[i] = reductionAfterSustain[i] - reductionAfterPause[i];
+    }
+    const auto [minRelease, maxRelease] = std::minmax_element(
+        reductionAfterPause.begin(), reductionAfterPause.end());
+    EXPECT_TRUE(*maxRelease - *minRelease < 0.1f,
+                "De-esser release timing should remain sample-rate consistent across supported rates");
+
     UniversalMicConditioner lowCrossover;
     UniversalMicConditioner highCrossover;
     lowCrossover.prepare(kSr);

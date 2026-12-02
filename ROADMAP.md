@@ -119,7 +119,11 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **17.2** Add a live-edit regression; ASan/UBSan, TSan, release benchmark, and diff checks pass locally.
 - [x] **17.3** Complete Android CI and merge the DSP polish update via PR #29.
 
-## Phase 18: Smooth De-Esser Gain Recovery (in progress)
+## Phase 18: Smooth De-Esser Gain Recovery
 - [x] **18.1** Replace fixed per-sample gain smoothing with sample-rate-aware attack and release envelopes to reduce abrupt gain modulation and preserve natural sibilant tails.
 - [x] **18.2** Add regression coverage for sustained reduction and smooth return to unity after a pause.
-- [ ] **18.3** Pass sanitizer/benchmark and Android CI, then merge.
+- [x] **18.3** Pass sanitizer/benchmark and Android CI; merge via PR #30.
+
+## Phase 19: Cross-Sample-Rate De-Esser Timing Verification (in progress)
+- [x] **19.1** Compare steady-state reduction and 20 ms recovery across 16, 44.1, and 48 kHz.
+- [ ] **19.2** Run complete validation and merge the regression coverage.
