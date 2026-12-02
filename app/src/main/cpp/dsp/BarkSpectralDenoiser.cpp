@@ -7,6 +7,13 @@ namespace chune::dsp {
 
 void BarkSpectralDenoiser::prepare(float sampleRate) {
     sampleRate_ = (sampleRate > 8000.0f) ? sampleRate : 48000.0f;
+    const float frameRate = sampleRate_ / static_cast<float>(kHopSize);
+    // Preserve the existing 48 kHz behavior (0.25/0.72 old-gain weights per hop)
+    // while keeping attack/release timing in milliseconds at other rates.
+    constexpr float kAttackMs = 3.85f;
+    constexpr float kReleaseMs = 15.4f;
+    gainAttackCoeff_ = calcOnePoleCoeff(kAttackMs, frameRate);
+    gainReleaseCoeff_ = calcOnePoleCoeff(kReleaseMs, frameRate);
 
     sqrtHannWindow_.resize(kFftSize);
     for (int32_t n = 0; n < kFftSize; ++n) {
@@ -150,7 +157,8 @@ void BarkSpectralDenoiser::processStftFrame(bool isVoicedSinging) {
         const float targetGain = clampf(wiener + singingBoost, minGain, 1.0f);
 
         // Fast attack (open immediately on consonant/note onset), smooth release (no musical birdies)
-        const float smooth = (targetGain > smoothedGainBark_[b]) ? 0.25f : 0.72f;
+        const float smooth = (targetGain > smoothedGainBark_[b])
+            ? gainAttackCoeff_ : gainReleaseCoeff_;
         smoothedGainBark_[b] = smooth * smoothedGainBark_[b] + (1.0f - smooth) * targetGain;
     }
 

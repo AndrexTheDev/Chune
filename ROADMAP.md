@@ -124,6 +124,11 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **18.2** Add regression coverage for sustained reduction and smooth return to unity after a pause.
 - [x] **18.3** Pass sanitizer/benchmark and Android CI; merge via PR #30.
 
-## Phase 19: Cross-Sample-Rate De-Esser Timing Verification (in progress)
+## Phase 19: Cross-Sample-Rate De-Esser Timing Verification
 - [x] **19.1** Compare steady-state reduction and 20 ms recovery across 16, 44.1, and 48 kHz.
-- [ ] **19.2** Run complete validation and merge the regression coverage.
+- [x] **19.2** Pass sanitizer/benchmark and Android CI; merge via PR #31.
+
+## Phase 20: Sample-Rate-Invariant Bark Denoiser Envelopes (in progress)
+- [x] **20.1** Derive Bark gain attack/release coefficients from millisecond time constants and STFT frame rate while preserving existing 48 kHz behavior.
+- [x] **20.2** Verify stationary-noise attenuation and sustained-vocal retention at 16, 44.1, and 48 kHz.
+- [ ] **20.3** Pass sanitizer/benchmark and Android CI, then merge.

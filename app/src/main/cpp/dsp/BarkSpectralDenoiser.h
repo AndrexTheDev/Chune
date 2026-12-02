@@ -70,6 +70,8 @@ private:
     std::array<int32_t, kNumBarkBands + 1> barkBinEdges_{};
     std::array<float, kNumBarkBands> noiseFloorBark_{};
     std::array<float, kNumBarkBands> smoothedGainBark_{};
+    float gainAttackCoeff_ = 0.25f;
+    float gainReleaseCoeff_ = 0.72f;
     std::vector<float> binGains_;
 };
 

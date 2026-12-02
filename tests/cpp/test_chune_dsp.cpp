@@ -593,6 +593,52 @@ void testDynamicDeEsserAndBarkDenoiser() {
                 "Singing-safe spectral denoiser should retain sustained upper-register harmonics; RMS ratio=" +
                 std::to_string(toneRetention));
 
+    // The STFT gain envelopes are measured per frame, so confirm noise cleanup and
+    // upper-register retention remain healthy at supported non-48-kHz rates too.
+    for (const float rate : {16000.0f, 44100.0f}) {
+        BarkSpectralDenoiser rateDenoiser;
+        rateDenoiser.prepare(rate);
+        rateDenoiser.setSuppressionAmount(0.80f);
+        uint32_t rateRng = 9876543U;
+        const int32_t rateNoiseLen = static_cast<int32_t>(rate * 0.4f);
+        std::vector<float> rateHiss(static_cast<size_t>(rateNoiseLen));
+        double rateInputPower = 0.0;
+        for (int32_t n = 0; n < rateNoiseLen; ++n) {
+            rateRng = rateRng * 1664525U + 1013904223U;
+            rateHiss[static_cast<size_t>(n)] =
+                (static_cast<float>(rateRng & 0xFFFFU) / 32768.0f - 1.0f) * 0.015f;
+            if (n >= rateNoiseLen / 2) {
+                rateInputPower += rateHiss[static_cast<size_t>(n)] * rateHiss[static_cast<size_t>(n)];
+            }
+        }
+        rateDenoiser.process(rateHiss.data(), rateNoiseLen, false);
+        double rateOutputPower = 0.0;
+        for (int32_t n = rateNoiseLen / 2; n < rateNoiseLen; ++n) {
+            rateOutputPower += rateHiss[static_cast<size_t>(n)] * rateHiss[static_cast<size_t>(n)];
+        }
+        const float rateNoiseReductionDb = 10.0f * std::log10(static_cast<float>(
+            rateInputPower / std::max(rateOutputPower, 1e-12)));
+        EXPECT_TRUE(rateNoiseReductionDb > 3.0f,
+                    "Bark denoiser should still reduce stationary noise at " + std::to_string(rate) + " Hz");
+
+        const int32_t rateToneLen = static_cast<int32_t>(rate * 0.25f);
+        std::vector<float> rateTone(static_cast<size_t>(rateToneLen));
+        double rateToneInputPower = 0.0;
+        for (int32_t n = 0; n < rateToneLen; ++n) {
+            rateTone[static_cast<size_t>(n)] = 0.22f * std::sin(kTwoPi * 880.0f * n / rate);
+            if (n >= rate / 10) rateToneInputPower += rateTone[static_cast<size_t>(n)] * rateTone[static_cast<size_t>(n)];
+        }
+        rateDenoiser.process(rateTone.data(), rateToneLen, true);
+        double rateToneOutputPower = 0.0;
+        for (int32_t n = rate / 10; n < rateToneLen; ++n) {
+            rateToneOutputPower += rateTone[static_cast<size_t>(n)] * rateTone[static_cast<size_t>(n)];
+        }
+        const float rateToneRetention = std::sqrt(static_cast<float>(
+            rateToneOutputPower / std::max(rateToneInputPower, 1e-12)));
+        EXPECT_TRUE(rateToneRetention > 0.72f,
+                    "Bark denoiser should preserve a sustained 880 Hz vocal at " + std::to_string(rate) + " Hz");
+    }
+
     // Toggling denoising must not replay audio left in the overlap-add buffer.
     BarkSpectralDenoiser toggleDenoiser;
     toggleDenoiser.prepare(kSr);
