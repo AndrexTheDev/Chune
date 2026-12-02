@@ -416,6 +416,10 @@ void testDynamicDeEsserAndBarkDenoiser() {
     gateCond.process(trailingSilence.data(), static_cast<int32_t>(trailingSilence.size()), false);
     EXPECT_TRUE(gateCond.getGateEnvelope() > 0.60f,
                 "Hysteresis gate hold should avoid slamming phrase tails shut before its smooth release");
+    std::vector<float> roomTone(static_cast<size_t>(kSr * 0.30f), 0.0f);
+    gateCond.process(roomTone.data(), static_cast<int32_t>(roomTone.size()), false);
+    EXPECT_TRUE(gateCond.getGateEnvelope() < 0.16f && gateCond.getGateEnvelope() >= 0.045f,
+                "After the phrase hold, the gate should close smoothly to its low floor without muting instantly");
 
     // Test 24-Bark Singing-Safe Spectral Denoiser
     BarkSpectralDenoiser denoiser;
@@ -440,6 +444,24 @@ void testDynamicDeEsserAndBarkDenoiser() {
     EXPECT_TRUE(reductionDb > 4.5f,
                 "BarkSpectralDenoiser must attenuate stationary room hiss by >4.5 dB, got " +
                 std::to_string(reductionDb) + " dB");
+
+    // After learning the room floor, preserve a sustained higher-register voiced tone.
+    const int32_t toneLen = static_cast<int32_t>(kSr * 0.35f);
+    std::vector<float> highNote(static_cast<size_t>(toneLen));
+    double inputTonePower = 0.0;
+    for (int32_t n = 0; n < toneLen; ++n) {
+        highNote[static_cast<size_t>(n)] = 0.22f * std::sin(kTwoPi * 880.0f * static_cast<float>(n) / kSr);
+        if (n >= 1024) inputTonePower += highNote[static_cast<size_t>(n)] * highNote[static_cast<size_t>(n)];
+    }
+    denoiser.process(highNote.data(), toneLen, true);
+    double outputTonePower = 0.0;
+    for (int32_t n = 1024; n < toneLen; ++n) {
+        outputTonePower += highNote[static_cast<size_t>(n)] * highNote[static_cast<size_t>(n)];
+    }
+    const float toneRetention = std::sqrt(static_cast<float>(outputTonePower / inputTonePower));
+    EXPECT_TRUE(toneRetention > 0.78f,
+                "Singing-safe spectral denoiser should retain sustained upper-register harmonics; RMS ratio=" +
+                std::to_string(toneRetention));
 }
 
 void testLpcFormantPsolaAndDiatonicHarmony() {
