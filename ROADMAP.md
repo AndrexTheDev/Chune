@@ -114,7 +114,12 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **16.2** Add regression coverage proving lower crossover catches lower sibilance frequencies more strongly; verify 16/44.1/48 kHz operation.
 - [x] **16.3** Bump to v4.10.0 (`versionCode=26`), pass sanitizer/benchmark and Android CI, then merge via PR #28.
 
-## Phase 17: Artifact-Free Live De-Esser Adjustment (in progress)
+## Phase 17: Artifact-Free Live De-Esser Adjustment
 - [x] **17.1** Crossfade the de-esser crossover filter over 10 ms when its Pro control changes, retaining filter state and avoiding abrupt coefficient updates.
 - [x] **17.2** Add a live-edit regression; ASan/UBSan, TSan, release benchmark, and diff checks pass locally.
-- [ ] **17.3** Complete Android CI and merge the DSP polish update.
+- [x] **17.3** Complete Android CI and merge the DSP polish update via PR #29.
+
+## Phase 18: Smooth De-Esser Gain Recovery (in progress)
+- [x] **18.1** Replace fixed per-sample gain smoothing with sample-rate-aware attack and release envelopes to reduce abrupt gain modulation and preserve natural sibilant tails.
+- [x] **18.2** Add regression coverage for sustained reduction and smooth return to unity after a pause.
+- [ ] **18.3** Pass sanitizer/benchmark and Android CI, then merge.

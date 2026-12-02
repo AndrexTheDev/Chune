@@ -438,6 +438,16 @@ void testDynamicDeEsserAndBarkDenoiser() {
     cond.process(sibilant.data(), len);
     EXPECT_TRUE(cond.getDeEsserReductionDb() > 2.5f,
                 "Split-band Dynamic De-Esser must clamp harsh 7.5 kHz sibilant burst (>2.5 dB reduction)");
+    const float heldReductionDb = cond.getDeEsserReductionDb();
+    std::vector<float> shortPause(static_cast<size_t>(kSr * 0.010f), 0.0f);
+    cond.process(shortPause.data(), static_cast<int32_t>(shortPause.size()));
+    EXPECT_TRUE(cond.getDeEsserReductionDb() > 0.2f &&
+                cond.getDeEsserReductionDb() < heldReductionDb + 0.1f,
+                "De-esser gain reduction should recover smoothly rather than snapping back after a sibilant");
+    std::vector<float> longPause(static_cast<size_t>(kSr * 0.30f), 0.0f);
+    cond.process(longPause.data(), static_cast<int32_t>(longPause.size()));
+    EXPECT_TRUE(cond.getDeEsserReductionDb() < 0.5f,
+                "De-esser gain reduction should return close to unity after a sufficiently long pause");
 
     UniversalMicConditioner lowCrossover;
     UniversalMicConditioner highCrossover;
