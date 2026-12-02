@@ -109,7 +109,7 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **15.2** Persist the user strength scale and pass the corresponding actual suppression amount to every offline render.
 - [x] **15.3** Verify offline suppression changes rendered room-noise level, bump to v4.9.0 (`versionCode=25`), pass C++/Android CI, and merge via PR #27.
 
-## Phase 16: Chune v4.10.0 Adjustable De-Esser Crossover (in progress)
-- [ ] **16.1** Expose a persistent 3–9 kHz Pro sibilance crossover control while preserving the existing strength control and mic-profile behavior.
-- [ ] **16.2** Add regression coverage proving lower crossover catches lower sibilance frequencies more strongly; verify 16/44.1/48 kHz operation.
-- [ ] **16.3** Bump to v4.10.0 (`versionCode=26`), pass sanitizer/benchmark and Android CI, then merge.
+## Phase 16: Chune v4.10.0 Adjustable De-Esser Crossover
+- [x] **16.1** Expose a persistent 3–9 kHz Pro sibilance crossover control while preserving the existing strength control and mic-profile behavior.
+- [x] **16.2** Add regression coverage proving lower crossover catches lower sibilance frequencies more strongly; verify 16/44.1/48 kHz operation.
+- [x] **16.3** Bump to v4.10.0 (`versionCode=26`), pass sanitizer/benchmark and Android CI, then merge via PR #28.
