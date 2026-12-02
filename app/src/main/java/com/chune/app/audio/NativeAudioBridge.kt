@@ -15,6 +15,7 @@ interface AudioEngineController {
     fun setVocalEarMonitorMuted(muted: Boolean)
     fun setBypassAutoTune(bypass: Boolean)
     fun setDenoiserEnabled(enabled: Boolean)
+    fun setDenoiserSuppressionAmount(amount01: Float)
     fun setPreset(presetOrdinal: Int)
     fun setAutoKeyEnabled(enabled: Boolean)
     fun setKeyAndScale(rootKey: Int, scaleOrdinal: Int)
@@ -101,6 +102,7 @@ interface AudioEngineController {
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean = false,
+        denoiserSuppressionAmount: Float = 0.65f,
         latencyShiftMode: Int = -1,
         bitsPerSample: Int
     ): Boolean
@@ -132,6 +134,7 @@ object NativeAudioBridge : AudioEngineController {
     external fun nativeSetVocalEarMonitorMuted(muted: Boolean)
     external fun nativeSetBypassAutoTune(bypass: Boolean)
     external fun nativeSetDenoiserEnabled(enabled: Boolean)
+    external fun nativeSetDenoiserSuppressionAmount(amount01: Float)
     external fun nativeSetPreset(presetOrdinal: Int)
     external fun nativeSetAutoKeyEnabled(enabled: Boolean)
     external fun nativeSetKeyAndScale(rootKey: Int, scaleOrdinal: Int)
@@ -218,6 +221,7 @@ object NativeAudioBridge : AudioEngineController {
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean,
+        denoiserSuppressionAmount: Float,
         latencyShiftMode: Int,
         bitsPerSample: Int
     ): Boolean
@@ -244,6 +248,7 @@ object NativeAudioBridge : AudioEngineController {
     override fun setVocalEarMonitorMuted(muted: Boolean) = nativeSetVocalEarMonitorMuted(muted)
     override fun setBypassAutoTune(bypass: Boolean) = nativeSetBypassAutoTune(bypass)
     override fun setDenoiserEnabled(enabled: Boolean) = nativeSetDenoiserEnabled(enabled)
+    override fun setDenoiserSuppressionAmount(amount01: Float) = nativeSetDenoiserSuppressionAmount(amount01)
     override fun setPreset(presetOrdinal: Int) = nativeSetPreset(presetOrdinal)
     override fun setAutoKeyEnabled(enabled: Boolean) = nativeSetAutoKeyEnabled(enabled)
     override fun setKeyAndScale(rootKey: Int, scaleOrdinal: Int) = nativeSetKeyAndScale(rootKey, scaleOrdinal)
@@ -342,6 +347,7 @@ object NativeAudioBridge : AudioEngineController {
         backingStartFrame: Double,
         includeBackingTrack: Boolean,
         enableDenoiser: Boolean,
+        denoiserSuppressionAmount: Float,
         latencyShiftMode: Int,
         bitsPerSample: Int
     ): Boolean = nativeRenderNonDestructiveTake(
@@ -375,6 +381,7 @@ object NativeAudioBridge : AudioEngineController {
         backingStartFrame,
         includeBackingTrack,
         enableDenoiser,
+        denoiserSuppressionAmount,
         latencyShiftMode,
         bitsPerSample
     )

@@ -152,6 +152,7 @@ fun ChuneStudioScreen(
     onNoiseGateThresholdChange: (Float) -> Unit,
     onVocalVolumeChange: (Float) -> Unit,
     onToggleDenoiser: () -> Unit,
+    onDenoiserSuppressionChange: (Float) -> Unit = {},
     onToggleLyricsPad: () -> Unit,
     onLyricsTextChange: (String) -> Unit,
     onClearOverdub: () -> Unit,
@@ -740,6 +741,7 @@ fun ChuneStudioScreen(
                     onSelectCustomPreset = onSelectCustomPreset,
                     onDeleteCustomPreset = onDeleteCustomPreset,
                     onToggleDenoiser = onToggleDenoiser,
+                    onDenoiserSuppressionChange = onDenoiserSuppressionChange,
                     onToggleBypass = onToggleBypass,
                     onRetuneSpeedChange = onRetuneSpeedChange,
                     onFlexTuneChange = onFlexTuneChange,
@@ -1497,6 +1499,7 @@ private fun ProEngineerStudioSection(
     onSelectCustomPreset: (CustomUserPreset) -> Unit,
     onDeleteCustomPreset: (String) -> Unit,
     onToggleDenoiser: () -> Unit,
+    onDenoiserSuppressionChange: (Float) -> Unit,
     onToggleBypass: () -> Unit,
     onRetuneSpeedChange: (Float) -> Unit,
     onFlexTuneChange: (Float) -> Unit,
@@ -2156,6 +2159,16 @@ private fun ProEngineerStudioSection(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
+
+                    StudioLabeledSliderRow(
+                        label = "DENOISE",
+                        value = state.denoiserSuppressionAmount,
+                        valueRange = 0f..1f,
+                        valueText = "${(state.denoiserSuppressionAmount * 100f).toInt()}%",
+                        accentColor = ChuneNeonGreen,
+                        onResetClick = { onDenoiserSuppressionChange(1.0f) },
+                        onValueChange = onDenoiserSuppressionChange
+                    )
 
                     StudioLabeledSliderRow(
                         label = "DE-ESSER",

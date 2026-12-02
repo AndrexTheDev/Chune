@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
                     onNoiseGateThresholdChange = studioViewModel::setNoiseGateThresholdDb,
                     onVocalVolumeChange = studioViewModel::setVocalVolume,
                     onToggleDenoiser = studioViewModel::toggleDenoiser,
+                    onDenoiserSuppressionChange = studioViewModel::onDenoiserSuppressionChange,
                     onToggleLyricsPad = studioViewModel::toggleLyricsPad,
                     onLyricsTextChange = studioViewModel::updateLyricsText,
                     onClearOverdub = studioViewModel::clearOverdubLayer,

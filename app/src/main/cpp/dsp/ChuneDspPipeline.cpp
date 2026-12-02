@@ -124,6 +124,11 @@ void ChuneDspPipeline::setMicProfile(MicProfile profile) {
     micProfileDirty_.store(true, std::memory_order_release);
 }
 
+void ChuneDspPipeline::setDenoiserSuppressionAmount(float amount01) {
+    // User amount is a 0..1 scale of the active mic profile's default suppression.
+    customDenoiserSuppression_.store(clampf(amount01, 0.0f, 1.0f), std::memory_order_release);
+}
+
 void ChuneDspPipeline::setKeyAndScale(int32_t rootKey, ScaleType scale) {
     const int32_t normRoot = ((rootKey % 12) + 12) % 12;
     manualRootKey_.store(normRoot, std::memory_order_relaxed);
@@ -238,12 +243,14 @@ void ChuneDspPipeline::applyPendingParameterUpdates() {
         micConditioner_.setMicProfile(profile);
         // Adapt Bark denoiser intensity to microphone noise characteristics:
         // Phone/Headset mics get clean ambient suppression; studio USB interfaces stay ultra-transparent
-        if (profile == MicProfile::ExternalUsbMic) {
-            spectralDenoiser_.setSuppressionAmount(0.25f);
-        } else {
-            spectralDenoiser_.setSuppressionAmount(0.65f);
-        }
+        denoiserProfileBaseAmount_ = (profile == MicProfile::ExternalUsbMic) ? 0.25f : 0.65f;
+        spectralDenoiser_.setSuppressionAmount(denoiserProfileBaseAmount_);
         micProDirty_.store(true, std::memory_order_release);
+    }
+
+    const float customDenoiserSuppression = customDenoiserSuppression_.load(std::memory_order_acquire);
+    if (customDenoiserSuppression >= 0.0f) {
+        spectralDenoiser_.setSuppressionAmount(denoiserProfileBaseAmount_ * customDenoiserSuppression);
     }
 
     if (micProDirty_.exchange(false, std::memory_order_acq_rel)) {
@@ -958,6 +965,7 @@ bool ChuneDspPipeline::renderNonDestructiveTake(
     VocalEffectsChain offlineFx;
 
     offlineDenoiser.prepare(fs);
+    offlineDenoiser.setSuppressionAmount(params.denoiserSuppressionAmount);
     offlineDenoiser.setEnabled(params.enableDenoiser);
     offlineDetector.prepare(fs, 65.0f, 1000.0f);
     offlineQuantizer.prepare(fs / 64.0f);

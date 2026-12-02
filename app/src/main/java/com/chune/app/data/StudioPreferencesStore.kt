@@ -51,6 +51,7 @@ data class PersistedStudioSettings(
     val inputTrimDb: Float = 0.0f,
     val a4ReferenceHz: Float = 440.0f,
     val denoiserEnabled: Boolean = true,
+    val denoiserSuppressionAmount: Float = 1.0f,
     val lyricsText: String = "",
     val customPresets: List<CustomUserPreset> = emptyList(),
     val calibratedDeviceLatenciesMs: Map<String, Float> = emptyMap()
@@ -96,6 +97,7 @@ class StudioPreferencesStore(private val context: Context) {
         val INPUT_TRIM_DB = floatPreferencesKey("input_trim_db_v28")
         val A4_REF_HZ = floatPreferencesKey("a4_reference_hz")
         val DENOISER_ENABLED = booleanPreferencesKey("denoiser_enabled")
+        val DENOISER_SUPPRESSION = floatPreferencesKey("denoiser_suppression_v49")
         val LYRICS_TEXT = stringPreferencesKey("lyrics_pad_text")
         val CUSTOM_PRESETS_DATA = stringPreferencesKey("custom_presets_v21")
         val DEVICE_LATENCY_MAP_DATA = stringPreferencesKey("device_latency_map_v21")
@@ -139,6 +141,7 @@ class StudioPreferencesStore(private val context: Context) {
             inputTrimDb = (prefs[Keys.INPUT_TRIM_DB] ?: 0.0f).coerceIn(-12f, 18f),
             a4ReferenceHz = (prefs[Keys.A4_REF_HZ] ?: 440.0f).coerceIn(415f, 466f),
             denoiserEnabled = prefs[Keys.DENOISER_ENABLED] ?: true,
+            denoiserSuppressionAmount = (prefs[Keys.DENOISER_SUPPRESSION] ?: 1.0f).coerceIn(0f, 1f),
             lyricsText = prefs[Keys.LYRICS_TEXT] ?: "",
             customPresets = parseCustomPresets(prefs[Keys.CUSTOM_PRESETS_DATA].orEmpty()),
             calibratedDeviceLatenciesMs = parseLatencyMap(prefs[Keys.DEVICE_LATENCY_MAP_DATA].orEmpty())
@@ -264,6 +267,12 @@ class StudioPreferencesStore(private val context: Context) {
     suspend fun saveDenoiserEnabled(enabled: Boolean) {
         context.chuneDataStore.edit { p ->
             p[Keys.DENOISER_ENABLED] = enabled
+        }
+    }
+
+    suspend fun saveDenoiserSuppressionAmount(amount01: Float) {
+        context.chuneDataStore.edit { p ->
+            p[Keys.DENOISER_SUPPRESSION] = amount01.coerceIn(0f, 1f)
         }
     }
 

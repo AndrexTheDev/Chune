@@ -99,6 +99,12 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeSetDenoiserEnabled(
 }
 
 JNIEXPORT void JNICALL
+Java_com_chune_app_audio_NativeAudioBridge_nativeSetDenoiserSuppressionAmount(
+    JNIEnv* /*env*/, jobject /*thiz*/, jfloat amount01) {
+    getOrCreateEngine()->dsp().setDenoiserSuppressionAmount(amount01);
+}
+
+JNIEXPORT void JNICALL
 Java_com_chune_app_audio_NativeAudioBridge_nativeSetPreset(
     JNIEnv* /*env*/,
     jobject /*thiz*/,
@@ -550,6 +556,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     jdouble backingStartFrame,
     jboolean includeBackingTrack,
     jboolean enableDenoiser,
+    jfloat denoiserSuppressionAmount,
     jint latencyShiftMode,
     jint bitsPerSample) {
 
@@ -603,6 +610,7 @@ Java_com_chune_app_audio_NativeAudioBridge_nativeRenderNonDestructiveTake(
     params.backingStartFrame = backingStartFrame;
     params.includeBackingTrack = (includeBackingTrack == JNI_TRUE);
     params.enableDenoiser = (enableDenoiser == JNI_TRUE);
+    params.denoiserSuppressionAmount = std::clamp(denoiserSuppressionAmount, 0.0f, 1.0f);
     params.latencyShiftMode = static_cast<int32_t>(latencyShiftMode);
     params.outputBitsPerSample = static_cast<int16_t>(bitsPerSample);
 

@@ -22,6 +22,7 @@ import com.chune.app.model.InstrumentalTrackInfo
 import com.chune.app.model.LivePitchTelemetry
 import com.chune.app.model.MusicalKey
 import com.chune.app.model.MusicalScale
+import com.chune.app.model.MicProfileType
 import com.chune.app.model.RecordedTake
 import com.chune.app.model.StudioViewMode
 import com.chune.app.model.VocalPresetUi
@@ -73,6 +74,7 @@ data class StudioUiState(
     val noiseGateThresholdDb: Float = -50.0f,
     val a4ReferenceHz: Float = 440.0f,
     val denoiserEnabled: Boolean = true,
+    val denoiserSuppressionAmount: Float = 1.0f,
     val bypassAutoTune: Boolean = false,
     val liveMonitorEnabled: Boolean = true,
     val countInEnabled: Boolean = false,
@@ -174,6 +176,7 @@ class ChuneStudioViewModel(
                 engine.setInputTrimDb(saved.inputTrimDb)
                 engine.setA4ReferenceHz(saved.a4ReferenceHz)
                 engine.setDenoiserEnabled(saved.denoiserEnabled)
+                engine.setDenoiserSuppressionAmount(saved.denoiserSuppressionAmount)
                 engine.setAutoKeyEnabled(saved.autoKeyEnabled)
                 if (!saved.autoKeyEnabled) {
                     engine.setKeyAndScale(key.pitchClass, scale.nativeOrdinal)
@@ -218,6 +221,7 @@ class ChuneStudioViewModel(
                         inputTrimDb = saved.inputTrimDb,
                         a4ReferenceHz = saved.a4ReferenceHz,
                         denoiserEnabled = saved.denoiserEnabled,
+                        denoiserSuppressionAmount = saved.denoiserSuppressionAmount,
                         lyricsText = saved.lyricsText,
                         customPresets = saved.customPresets
                     )
@@ -978,6 +982,13 @@ class ChuneStudioViewModel(
         }
     }
 
+    fun onDenoiserSuppressionChange(amount01: Float) {
+        val amount = amount01.coerceIn(0f, 1f)
+        engine.setDenoiserSuppressionAmount(amount)
+        _uiState.update { it.copy(denoiserSuppressionAmount = amount) }
+        viewModelScope.launch { preferencesStore.saveDenoiserSuppressionAmount(amount) }
+    }
+
     fun toggleLyricsPad() {
         _uiState.update { it.copy(showLyricsPad = !it.showLyricsPad) }
     }
@@ -1446,6 +1457,7 @@ class ChuneStudioViewModel(
                         backingStartFrame = 0.0,
                         includeBackingTrack = false,
                         enableDenoiser = take.offlineCleanDenoise,
+                        denoiserSuppressionAmount = s.denoiserSuppressionAmount * (if (s.route.micProfile == MicProfileType.EXTERNAL_USB_MIC) 0.25f else 0.65f),
                         latencyShiftMode = 1, // Shift vocal to align dead-on live BackingTrackPlayer!
                         bitsPerSample = 16
                     )
@@ -1640,6 +1652,7 @@ class ChuneStudioViewModel(
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
+                    denoiserSuppressionAmount = s.denoiserSuppressionAmount * (if (s.route.micProfile == MicProfileType.EXTERNAL_USB_MIC) 0.25f else 0.65f),
                     latencyShiftMode = if (withBeat) 1 else 0,
                     bitsPerSample = 16
                 )
@@ -1751,6 +1764,7 @@ class ChuneStudioViewModel(
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
+                    denoiserSuppressionAmount = s.denoiserSuppressionAmount * (if (s.route.micProfile == MicProfileType.EXTERNAL_USB_MIC) 0.25f else 0.65f),
                     latencyShiftMode = if (withBeat) 1 else 0,
                     bitsPerSample = 16
                 )
@@ -1879,6 +1893,7 @@ class ChuneStudioViewModel(
                     backingStartFrame = take.backingStartFrame,
                     includeBackingTrack = withBeat,
                     enableDenoiser = offlineCleanDenoise,
+                    denoiserSuppressionAmount = s.denoiserSuppressionAmount * (if (s.route.micProfile == MicProfileType.EXTERNAL_USB_MIC) 0.25f else 0.65f),
                     latencyShiftMode = if (withBeat) 1 else 0,
                     bitsPerSample = 16
                 )
@@ -1986,6 +2001,7 @@ class ChuneStudioViewModel(
                             backingStartFrame = 0.0,
                             includeBackingTrack = false, // Pure 24-bit studio vocal stem for DAWs!
                             enableDenoiser = take.offlineCleanDenoise,
+                            denoiserSuppressionAmount = s.denoiserSuppressionAmount * (if (s.route.micProfile == MicProfileType.EXTERNAL_USB_MIC) 0.25f else 0.65f),
                             latencyShiftMode = 0, // Zero-shift: 1:1 sample-aligned with 01_Dry_Vocal.wav!
                             bitsPerSample = 24
                         )
@@ -2042,6 +2058,7 @@ class ChuneStudioViewModel(
                             backingStartFrame = 0.0,
                             includeBackingTrack = false,
                             enableDenoiser = take.offlineCleanDenoise,
+                            denoiserSuppressionAmount = s.denoiserSuppressionAmount * (if (s.route.micProfile == MicProfileType.EXTERNAL_USB_MIC) 0.25f else 0.65f),
                             latencyShiftMode = 0, // Zero-shift: 1:1 sample-aligned with 01_Dry_Vocal.wav & 03_Master_Mix.wav!
                             bitsPerSample = 24
                         )

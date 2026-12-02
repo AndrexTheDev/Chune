@@ -1037,8 +1037,48 @@ void testConcertPitch432HzAndManualBpmAndOfflineDenoiser() {
     EXPECT_TRUE(rSr == 48000 && rCh == 2 && maxAbs > 0.10f && maxAbs <= 1.0f,
                 "Rendered 24-bit stereo WAV must have clean non-silent vocal energy without clipping");
 
+    // Verify offline suppression strength reaches the renderer, not just the live pipeline.
+    const std::string noiseDryPath = "/tmp/chune_v49_denoiser_noise.wav";
+    const std::string noiseOffPath = "/tmp/chune_v49_denoiser_off.wav";
+    const std::string noiseOnPath = "/tmp/chune_v49_denoiser_on.wav";
+    constexpr int32_t noiseFrames = 24000;
+    std::vector<float> roomNoise(static_cast<size_t>(noiseFrames));
+    uint32_t noiseRng = 1245789U;
+    for (float& sample : roomNoise) {
+        noiseRng = noiseRng * 1664525U + 1013904223U;
+        sample = (static_cast<float>(noiseRng >> 8) / 8388608.0f - 1.0f) * 0.012f;
+    }
+    EXPECT_TRUE(WavRecorder::writeOfflineWav(noiseDryPath, roomNoise.data(), noiseFrames, 48000, 1, 16),
+                "Write deterministic room-noise stem for offline suppression-strength comparison");
+    NonDestructiveRemixParams minimumSuppression = remix;
+    minimumSuppression.denoiserSuppressionAmount = 0.0f;
+    NonDestructiveRemixParams maximumSuppression = remix;
+    maximumSuppression.denoiserSuppressionAmount = 0.65f;
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(noiseDryPath, noiseOffPath, minimumSuppression),
+                "Offline render at zero denoiser suppression succeeds");
+    EXPECT_TRUE(pipeline.renderNonDestructiveTake(noiseDryPath, noiseOnPath, maximumSuppression),
+                "Offline render at profile-default denoiser suppression succeeds");
+    std::vector<float> noiseOffPcm, noiseOnPcm;
+    int32_t noiseOffSr = 0, noiseOffCh = 0, noiseOnSr = 0, noiseOnCh = 0;
+    WavRecorder::readMonoOrStereoWav(noiseOffPath, noiseOffPcm, noiseOffSr, noiseOffCh);
+    WavRecorder::readMonoOrStereoWav(noiseOnPath, noiseOnPcm, noiseOnSr, noiseOnCh);
+    double noiseOffPower = 0.0, noiseOnPower = 0.0;
+    const size_t commonFrames = std::min(noiseOffPcm.size(), noiseOnPcm.size());
+    for (size_t i = 0; i < commonFrames; ++i) {
+        noiseOffPower += static_cast<double>(noiseOffPcm[i]) * noiseOffPcm[i];
+        noiseOnPower += static_cast<double>(noiseOnPcm[i]) * noiseOnPcm[i];
+    }
+    const float offlineNoiseRatio = std::sqrt(static_cast<float>(noiseOnPower / std::max(noiseOffPower, 1e-18)));
+    EXPECT_TRUE(noiseOffSr == 48000 && noiseOnSr == 48000 && noiseOffCh == 2 && noiseOnCh == 2 &&
+                    offlineNoiseRatio < 0.90f,
+                "Offline denoiser suppression amount must measurably reduce stationary noise; ratio=" +
+                    std::to_string(offlineNoiseRatio));
+
     std::remove(dryPath.c_str());
     std::remove(outPath.c_str());
+    std::remove(noiseDryPath.c_str());
+    std::remove(noiseOffPath.c_str());
+    std::remove(noiseOnPath.c_str());
 }
 
 void testSubSampleOddFractionalChirpLatencyCalibrator() {
@@ -2606,7 +2646,7 @@ void testV46BreathControlVoicedTransparency() {
 
 int main() {
     std::cout << "========================================================" << std::endl;
-    std::cout << " Chune v4.8.1 Native C++17 DSP + Concurrency Test Suite" << std::endl;
+    std::cout << " Chune v4.9.0 Native C++17 DSP + Concurrency Test Suite" << std::endl;
     std::cout << "========================================================" << std::endl;
 
     testYinPitchAccuracy();
