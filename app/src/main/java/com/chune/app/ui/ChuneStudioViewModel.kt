@@ -22,6 +22,7 @@ import com.chune.app.model.EditorClip
 import com.chune.app.model.EditorHistory
 import com.chune.app.model.EditorTrack
 import com.chune.app.model.VocalEditorProject
+import com.chune.app.model.convertAudioFrames
 import com.chune.app.model.HarmonyVoicingUi
 import com.chune.app.model.InstrumentalTrackInfo
 import com.chune.app.model.LivePitchTelemetry
@@ -2233,8 +2234,9 @@ class ChuneStudioViewModel(
                 vocalClips = listOf(EditorClip(
                     sourceStartFrame = 0L,
                     sourceEndFrame = vocalFrames,
-                    timelineStartFrame = (take.backingStartFrame * projectRate / vocalRate)
-                        .toLong().coerceAtLeast(0L),
+                    timelineStartFrame = convertAudioFrames(
+                        take.backingStartFrame.toLong().coerceAtLeast(0L), beatRate, projectRate
+                    ),
                     sourceSampleRateHz = vocalRate
                 )),
                 instrumentalWaveformPeaks = instrumental?.waveformPeaks ?: emptyList(),

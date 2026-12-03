@@ -1,9 +1,17 @@
 package com.chune.app.model
 
 import java.util.UUID
+import kotlin.math.roundToLong
 
 /** Two-track, frame-addressed, non-destructive editor model. Source files are never edited in place. */
 enum class EditorTrack { VOCAL, INSTRUMENTAL }
+
+/** Convert a non-negative frame position between source and project sample-rate domains. */
+fun convertAudioFrames(frame: Long, sourceRateHz: Int, destinationRateHz: Int): Long {
+    require(frame >= 0L)
+    require(sourceRateHz in 8_000..192_000 && destinationRateHz in 8_000..192_000)
+    return (frame.toDouble() * destinationRateHz / sourceRateHz).roundToLong()
+}
 
 data class EditorClip(
     val id: String = UUID.randomUUID().toString(),

@@ -10,6 +10,7 @@ import com.chune.app.model.EditorClip
 import com.chune.app.model.EditorHistory
 import com.chune.app.model.EditorTrack
 import com.chune.app.model.VocalEditorProject
+import com.chune.app.model.convertAudioFrames
 import com.chune.app.model.BuiltInPresets
 import com.chune.app.model.CustomUserPreset
 import com.chune.app.model.DelaySubdivisionUi
@@ -51,6 +52,12 @@ class StudioModelsTest {
             timelineStartFrame = 0, sourceSampleRateHz = 44_100)
         assertEquals(48_000L, clip.durationFrames(48_000))
         assertEquals(22_050L, clip.sourceFrameAtTimelineFrame(24_000, 48_000))
+    }
+
+    @Test
+    fun `backing timeline offset converts from beat sample rate not vocal sample rate`() {
+        assertEquals(24_000L, convertAudioFrames(22_050L, 44_100, 48_000))
+        assertEquals(22_050L, convertAudioFrames(24_000L, 48_000, 44_100))
     }
 
     @Test
