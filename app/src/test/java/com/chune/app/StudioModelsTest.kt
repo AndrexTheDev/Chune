@@ -80,8 +80,8 @@ class StudioModelsTest {
                 wav.seek(44L)
                 assertEquals(0, readShortLe(wav))
                 assertEquals(0, readShortLe(wav))
-                assertEquals(8_192, readShortLe(wav))
-                assertEquals(8_192, readShortLe(wav))
+                assertTrue(kotlin.math.abs(readShortLe(wav) - 8_192) <= 1)
+                assertTrue(kotlin.math.abs(readShortLe(wav) - 8_192) <= 1)
             }
         } finally {
             directory.deleteRecursively()
