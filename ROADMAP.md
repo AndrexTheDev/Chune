@@ -148,10 +148,16 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **23.2** Pass sanitizer/benchmark and Android CI; merge via PR #36.
 
 ## Phase 24: Denoiser Suppression-Bypass Buffer Safety
-- [x] **24.1** Clear partial STFT and overlap-add state when suppression crosses the bypass threshold in either direction.
-- [x] **24.2** Add regression coverage proving a zero-suppression bypass cannot replay pre-bypass audio.
+- [x] **24.1** Prevent stale overlap-add replay across suppression bypass transitions; initial reset-on-transition implementation merged via PR #37.
+- [x] **24.2** Add zero-suppression transition regression coverage.
 - [x] **24.3** Pass sanitizer/benchmark and Android CI; merge via PR #37.
+- [ ] **Follow-up:** PR #39 replaces reset-based bypass with fixed-latency unity-gain processing to avoid a latency jump and short dropout.
 
-## Phase 25: Bark Denoiser Callback-Partition Invariance (in progress)
+## Phase 25: Bark Denoiser Callback-Partition Invariance
 - [x] **25.1** Compare contiguous processing with irregular sub-hop callback blocks, including one-sample and partial-hop boundaries.
-- [ ] **25.2** Complete validation and merge the regression test.
+- [x] **25.2** Pass sanitizer/benchmark and Android CI; merge via PR #38.
+
+## Phase 26: Fixed-Latency Zero-Suppression Mode (in progress)
+- [x] **26.1** Keep STFT processing active at zero suppression so changing the strength does not bypass the denoiser's fixed processing latency.
+- [x] **26.2** Verify unity-gain reconstruction with latency alignment at zero suppression.
+- [ ] **26.3** Pass sanitizer/benchmark and Android CI, then merge.

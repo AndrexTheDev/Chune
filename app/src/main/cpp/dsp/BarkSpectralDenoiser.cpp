@@ -73,7 +73,7 @@ void BarkSpectralDenoiser::reset() {
 
 void BarkSpectralDenoiser::process(float* samples, int32_t numFrames, bool isVoicedSinging) {
     if (!samples || numFrames <= 0) return;
-    if (!enabled_ || suppressionAmount_ < 0.02f) {
+    if (!enabled_) {
         return;
     }
 
