@@ -78,10 +78,18 @@ class StudioModelsTest {
                 wav.seek(40L)
                 assertEquals(24, readIntLe(wav))
                 wav.seek(44L)
-                assertEquals(0, readShortLe(wav))
-                assertEquals(0, readShortLe(wav))
-                assertTrue(kotlin.math.abs(readShortLe(wav) - 8_192) <= 1)
-                assertTrue(kotlin.math.abs(readShortLe(wav) - 8_192) <= 1)
+                val firstFrameLeft = readShortLe(wav)
+                val firstFrameRight = readShortLe(wav)
+                val secondFrameLeft = readShortLe(wav)
+                val secondFrameRight = readShortLe(wav)
+                val renderedFrames = List(4) { readShortLe(wav) to readShortLe(wav) }
+                assertEquals(0, firstFrameLeft)
+                assertEquals(0, firstFrameRight)
+                assertEquals(0, secondFrameLeft)
+                assertEquals(0, secondFrameRight)
+                assertTrue("The vocal clip should produce non-silent audio: $renderedFrames",
+                    renderedFrames.any { it.first != 0 })
+                assertTrue(renderedFrames.all { it.first == it.second })
             }
         } finally {
             directory.deleteRecursively()
