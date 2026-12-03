@@ -175,7 +175,7 @@ void BarkSpectralDenoiser::processStftFrame(bool isVoicedSinging) {
         const float postSnr = std::max(bandPower[b] - noise, 0.0f);
         const float wiener = postSnr / (postSnr + noise);
         // Protect core vocal fundamental & warmth bands (Bands 1..8: 100 Hz .. 1.1 kHz) while singing
-        const float singingBoost = (isVoicedSinging && b >= 1 && b <= 10) ? 0.30f : 0.0f;
+        const float singingBoost = (voiceProtected && b >= 1 && b <= 10) ? 0.30f : 0.0f;
         const float targetGain = clampf(wiener + singingBoost, minGain, 1.0f);
 
         // Fast attack (open immediately on consonant/note onset), smooth release (no musical birdies)
