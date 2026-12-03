@@ -147,7 +147,11 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **23.1** Verify the Bark denoiser relearns a persistent increase in ambient noise after initial room-floor calibration.
 - [x] **23.2** Pass sanitizer/benchmark and Android CI; merge via PR #36.
 
-## Phase 24: Denoiser Suppression-Bypass Buffer Safety (in progress)
+## Phase 24: Denoiser Suppression-Bypass Buffer Safety
 - [x] **24.1** Clear partial STFT and overlap-add state when suppression crosses the bypass threshold in either direction.
 - [x] **24.2** Add regression coverage proving a zero-suppression bypass cannot replay pre-bypass audio.
-- [ ] **24.3** Pass sanitizer/benchmark and Android CI, then merge.
+- [x] **24.3** Pass sanitizer/benchmark and Android CI; merge via PR #37.
+
+## Phase 25: Bark Denoiser Callback-Partition Invariance (in progress)
+- [x] **25.1** Compare contiguous processing with irregular sub-hop callback blocks, including one-sample and partial-hop boundaries.
+- [ ] **25.2** Complete validation and merge the regression test.
