@@ -174,6 +174,9 @@ fun VocalEditorScreen(
                     .coerceAtLeast(activeClip.timelineStartFrame + 1)
                 onProjectChange { it.trimEnd(EditorTrack.VOCAL, activeClip.id, newEnd) }
             }
+            EditButton("DELETE", Modifier.weight(1f)) {
+                onProjectChange { it.deleteClip(EditorTrack.VOCAL, activeClip.id) }
+            }
         }
         Text("Playhead: ${((playheadFrames / project.sampleRateHz).coerceAtLeast(0f)).toInt()} s",
             color = ChuneTextMuted, style = MaterialTheme.typography.labelSmall)
