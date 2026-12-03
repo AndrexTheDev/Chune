@@ -138,7 +138,11 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **21.2** Scale the ambient adaptation transition from conservative to faster tracking by elapsed time rather than a fixed frame count.
 - [x] **21.3** Pass sanitizer/benchmark and Android CI; merge via PR #33.
 
-## Phase 22: Bark Denoiser Voicing Hangover (in progress)
-- [x] **22.1** Protect the noise estimate through a 45 ms frame-rate-aware hangover after voiced detection falls, avoiding quick detector dropouts at note tails.
+## Phase 22: Bark Denoiser Voicing Hangover
+- [x] **22.1** Protect the noise estimate and singing-band gain boost through a 45 ms frame-rate-aware hangover after voiced detection falls, avoiding quick detector dropouts at note tails.
 - [x] **22.2** Add a regression comparing intermittent voicing dropouts against a continuously voiced reference signal.
-- [ ] **22.3** Pass sanitizer/benchmark and Android CI, then merge.
+- [x] **22.3** Pass sanitizer/benchmark and Android CI; merge via PRs #34 and #35.
+
+## Phase 23: Ambient Noise-Rise Adaptation Regression (in progress)
+- [x] **23.1** Verify the Bark denoiser relearns a persistent increase in ambient noise after initial room-floor calibration.
+- [ ] **23.2** Run full validation and merge the regression.

@@ -575,6 +575,47 @@ void testDynamicDeEsserAndBarkDenoiser() {
                 "BarkSpectralDenoiser must attenuate stationary room hiss by >4.5 dB, got " +
                 std::to_string(reductionDb) + " dB");
 
+    // After a sudden rise in ambient room noise, the unvoiced noise-floor tracker
+    // should adapt over time and restore useful attenuation rather than pumping.
+    BarkSpectralDenoiser changingRoom;
+    changingRoom.prepare(kSr);
+    changingRoom.setSuppressionAmount(0.80f);
+    uint32_t roomRng = 37621U;
+    auto makeNoise = [&roomRng](int32_t count, float amplitude) {
+        std::vector<float> result(static_cast<size_t>(count));
+        for (float& sample : result) {
+            roomRng = roomRng * 1664525U + 1013904223U;
+            sample = (static_cast<float>(roomRng & 0xFFFFU) / 32768.0f - 1.0f) * amplitude;
+        }
+        return result;
+    };
+    auto quietRoom = makeNoise(static_cast<int32_t>(kSr * 0.4f), 0.002f);
+    changingRoom.process(quietRoom.data(), static_cast<int32_t>(quietRoom.size()), false);
+    auto louderRoom = makeNoise(static_cast<int32_t>(kSr * 1.2f), 0.018f);
+    std::vector<float> louderInput = louderRoom;
+    changingRoom.process(louderRoom.data(), static_cast<int32_t>(louderRoom.size()), false);
+    double earlyInputPower = 0.0, earlyOutputPower = 0.0;
+    double lateInputPower = 0.0, lateOutputPower = 0.0;
+    const int32_t earlyStart = static_cast<int32_t>(kSr * 0.02f);
+    const int32_t earlyEnd = static_cast<int32_t>(kSr * 0.12f);
+    const int32_t lateStart = static_cast<int32_t>(kSr * 0.8f);
+    for (int32_t n = earlyStart; n < earlyEnd; ++n) {
+        earlyInputPower += louderInput[static_cast<size_t>(n)] * louderInput[static_cast<size_t>(n)];
+        earlyOutputPower += louderRoom[static_cast<size_t>(n)] * louderRoom[static_cast<size_t>(n)];
+    }
+    for (int32_t n = lateStart; n < static_cast<int32_t>(louderRoom.size()); ++n) {
+        lateInputPower += louderInput[static_cast<size_t>(n)] * louderInput[static_cast<size_t>(n)];
+        lateOutputPower += louderRoom[static_cast<size_t>(n)] * louderRoom[static_cast<size_t>(n)];
+    }
+    const float earlyRoomReductionDb = 10.0f * std::log10(static_cast<float>(
+        earlyInputPower / std::max(earlyOutputPower, 1e-12)));
+    const float lateRoomReductionDb = 10.0f * std::log10(static_cast<float>(
+        lateInputPower / std::max(lateOutputPower, 1e-12)));
+    EXPECT_TRUE(lateRoomReductionDb > earlyRoomReductionDb + 1.0f,
+                "Denoiser should relearn a sustained ambient noise rise; early=" +
+                std::to_string(earlyRoomReductionDb) + " dB, late=" +
+                std::to_string(lateRoomReductionDb) + " dB");
+
     // After learning the room floor, preserve a sustained higher-register voiced tone.
     const int32_t toneLen = static_cast<int32_t>(kSr * 0.35f);
     std::vector<float> highNote(static_cast<size_t>(toneLen));
