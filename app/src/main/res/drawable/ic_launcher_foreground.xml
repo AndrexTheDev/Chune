@@ -1,28 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Outer Neon Green Tuning Ring -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#00E676"
-        android:strokeWidth="4.5"
-        android:strokeLineCap="round"
-        android:pathData="M54,24 A30,30 0 1,1 28,69" />
-    <!-- Cyber Yellow Pitch Lock Arc -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFD600"
-        android:strokeWidth="4.5"
-        android:strokeLineCap="round"
-        android:pathData="M26,42 A30,30 0 0,1 46,25" />
-    <!-- Vocal Waveform Bars -->
-    <path
-        android:fillColor="#00E676"
-        android:pathData="M41,47h4v14h-4z M48,39h4v30h-4z M55,34h4v40h-4z M62,43h4v22h-4z" />
-    <path
-        android:fillColor="#FFD600"
-        android:pathData="M69,49h4v10h-4z" />
-</vector>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/chune_launcher_foreground"
+    android:gravity="fill" />

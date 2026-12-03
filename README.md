@@ -1,5 +1,9 @@
 # Chune — Real-Time Vocal Auto-Tune Studio for Android
 
+<p align="center">
+  <img src="app/src/main/res/drawable-nodpi/chune_brand_logo.webp" alt="Chune app logo" width="220" />
+</p>
+
 **Chune** is a native, ultra-low-latency real-time vocal pitch-correction ("Auto-Tune") studio application for Android, built with **Kotlin 2.1**, **Jetpack Compose (Material 3)**, **C++17 (Android NDK)**, and **Google Oboe v1.11.2 (AAudio)**.
 
 Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and Cyber Yellow (`#FFD600`)** studio interface in English, Chune delivers an effortless, zero-friction workflow: **open the app and immediately sing & record in real time**.

@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,6 +70,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -245,25 +248,16 @@ fun ChuneStudioScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
+                    Image(
+                        painter = painterResource(com.chune.app.R.drawable.chune_brand_logo),
+                        contentDescription = "Chune logo",
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(ChuneElevatedCard)
-                            .border(
-                                1.5.dp,
-                                if (isProMode) ChuneCyberYellow else ChuneNeonGreen,
-                                RoundedCornerShape(10.dp)
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.GraphicEq,
-                            contentDescription = "Chune Logo",
-                            tint = if (isProMode) ChuneCyberYellow else ChuneNeonGreen,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                            .border(1.dp, if (isProMode) ChuneCyberYellow else ChuneNeonGreen,
+                                RoundedCornerShape(10.dp))
+                    )
                     Spacer(Modifier.width(8.dp))
                     Column {
                         Text(
