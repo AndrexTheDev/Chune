@@ -1,5 +1,12 @@
 package com.chune.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,12 +45,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chune.app.audio.WavPeakReader
@@ -114,15 +124,21 @@ fun VocalEditorScreen(
             }
             IconButton(onClick = { onTogglePreview(playheadFrames.toLong()) },
                 enabled = instrumentalInfo != null && !previewLoading) {
-                Icon(
-                    if (previewPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
-                    contentDescription = when {
-                        previewLoading -> "Preparing synchronized preview"
-                        previewPlaying -> "Stop synchronized preview"
-                        else -> "Play synchronized preview"
-                    },
-                    tint = if (instrumentalInfo != null && !previewLoading) ChuneChrome else ChuneTextMuted
-                )
+                AnimatedContent(
+                    targetState = previewPlaying,
+                    transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.86f)) togetherWith fadeOut() },
+                    label = "Prism transport icon"
+                ) { isPlaying ->
+                    Icon(
+                        if (isPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                        contentDescription = when {
+                            previewLoading -> "Preparing synchronized preview"
+                            isPlaying -> "Stop synchronized preview"
+                            else -> "Play synchronized preview"
+                        },
+                        tint = if (instrumentalInfo != null && !previewLoading) ChuneChrome else ChuneTextMuted
+                    )
+                }
             }
             IconButton(onClick = onUndo, enabled = history.undo.isNotEmpty()) {
                 Icon(Icons.Default.Undo, "Undo", tint = if (history.undo.isNotEmpty()) ChuneMagenta else ChuneTextMuted)
@@ -255,17 +271,32 @@ private fun TrackLane(
     playhead: Float,
     onSeek: (Float) -> Unit
 ) {
+    val animatedPlayhead by animateFloatAsState(
+        targetValue = playhead.coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 1_400f),
+        label = "Prism playhead"
+    )
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ChuneCarbonSurface).padding(10.dp)) {
         Text(title, color = color, style = MaterialTheme.typography.labelMedium)
         Canvas(Modifier.fillMaxWidth().height(78.dp).pointerInput(project.id, project.revision) {
             detectTapGestures { tap -> onSeek((tap.x / size.width).coerceIn(0f, 1f)) }
         }) {
             val duration = project.durationFrames.coerceAtLeast(1L).toFloat()
+            val currentFrame = animatedPlayhead * duration
             clips.forEach { clip ->
                 val left = clip.timelineStartFrame / duration * size.width
                 val right = clip.timelineEndFrame(project.sampleRateHz) / duration * size.width
-                drawRoundRect(color.copy(alpha = 0.10f), Offset(left, 2f),
-                    Size(max(0f, right - left), size.height - 4f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f))
+                val isAudible = currentFrame >= clip.timelineStartFrame &&
+                    currentFrame < clip.timelineEndFrame(project.sampleRateHz) && !clip.muted
+                val bounds = Offset(left, 2f)
+                val clipSize = Size(max(0f, right - left), size.height - 4f)
+                val corners = androidx.compose.ui.geometry.CornerRadius(8f)
+                drawRoundRect(color.copy(alpha = if (isAudible) 0.16f else 0.10f),
+                    bounds, clipSize, cornerRadius = corners)
+                if (isAudible) {
+                    drawRoundRect(color.copy(alpha = 0.42f), bounds, clipSize,
+                        cornerRadius = corners, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                }
             }
             if (peaks.isNotEmpty()) {
                 val barStep = size.width / peaks.size
@@ -276,15 +307,27 @@ private fun TrackLane(
                         Offset(x, size.height / 2f + height / 2f), strokeWidth = max(1f, barStep * 0.55f), cap = StrokeCap.Round)
                 }
             } else drawLine(ChuneTextMuted, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
-            val playX = playhead.coerceIn(0f, 1f) * size.width
-            drawLine(ChuneChrome, Offset(playX, 0f), Offset(playX, size.height), 2.dp.toPx())
+            val playX = animatedPlayhead * size.width
+            drawLine(ChuneChrome.copy(alpha = 0.12f), Offset(playX, 0f),
+                Offset(playX, size.height), 12.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(ChuneMagenta.copy(alpha = 0.55f), Offset(playX, 0f),
+                Offset(playX, size.height), 4.dp.toPx(), cap = StrokeCap.Round)
+            drawLine(ChuneChrome, Offset(playX, 0f), Offset(playX, size.height), 1.5.dp.toPx())
         }
     }
 }
 
 @Composable
 private fun EditButton(label: String, modifier: Modifier = Modifier, action: () -> Unit) {
-    Button(onClick = action, modifier = modifier.height(46.dp),
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 700f),
+        label = "Prism press feedback"
+    )
+    Button(onClick = action, interactionSource = interactionSource,
+        modifier = modifier.height(46.dp).graphicsLayer { scaleX = scale; scaleY = scale },
         colors = ButtonDefaults.buttonColors(containerColor = ChuneCarbonSurface, contentColor = ChuneMagenta)) {
         Text(label, fontSize = 10.sp)
     }
