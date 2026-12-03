@@ -22,6 +22,7 @@ void BarkSpectralDenoiser::prepare(float sampleRate) {
     const int32_t fastAdaptFrameCount = std::max(1, static_cast<int32_t>(std::round(
         7.0f * frameRate / (48000.0f / static_cast<float>(kHopSize)))));
     ambientAdaptFramesBeforeFastUp_ = fastAdaptFrameCount - 1;
+    voicedHangoverFrames_ = std::max(1.0f, 45.0f * frameRate / 1000.0f);
 
     sqrtHannWindow_.resize(kFftSize);
     for (int32_t n = 0; n < kFftSize; ++n) {
@@ -64,6 +65,7 @@ void BarkSpectralDenoiser::reset() {
     outReadPos_ = 0;
     noiseInitialized_ = false;
     unvoicedFrameCount_ = 0;
+    voicedFrameCount_ = 0;
     noiseFloorBark_.fill(1e-6f);
     smoothedGainBark_.fill(1.0f);
     std::fill(binGains_.begin(), binGains_.end(), 1.0f);
@@ -121,8 +123,16 @@ void BarkSpectralDenoiser::processStftFrame(bool isVoicedSinging) {
     }
 
     // Singing-safe noise floor tracker:
-    // Initialize conservatively on low-energy ambient frames; NEVER raise noise floor while singing!
-    const bool quietAmbient = (!isVoicedSinging) && (framePower < 0.0008f);
+    // Smooth the external voiced/unvoiced indication into a frame-rate-aware hangover so brief
+    // detector dropouts at note tails do not immediately let the noise estimate chase the voice.
+    if (isVoicedSinging) {
+        voicedFrameCount_ = static_cast<int32_t>(std::ceil(voicedHangoverFrames_));
+    } else if (voicedFrameCount_ > 0) {
+        --voicedFrameCount_;
+    }
+    const bool voiceProtected = isVoicedSinging || voicedFrameCount_ > 0;
+    // Initialize conservatively on low-energy ambient frames; NEVER raise noise floor during singing.
+    const bool quietAmbient = !voiceProtected && (framePower < 0.0008f);
     if (!noiseInitialized_ && quietAmbient) {
         for (int32_t b = 0; b < kNumBarkBands; ++b) {
             noiseFloorBark_[b] = std::max(bandPower[b] * 1.15f, 1e-8f);
@@ -146,7 +156,7 @@ void BarkSpectralDenoiser::processStftFrame(bool isVoicedSinging) {
             }
         } else {
             unvoicedFrameCount_ = 0;
-            // Even while singing, allow downward-only minimum tracking if any band dips below estimate
+            // During voiced audio and its short detector hangover, only track lower minima.
             for (int32_t b = 0; b < kNumBarkBands; ++b) {
                 if (bandPower[b] < noiseFloorBark_[b]) {
                     noiseFloorBark_[b] = noiseFloorSingingDownCoeff_ * noiseFloorBark_[b] +
