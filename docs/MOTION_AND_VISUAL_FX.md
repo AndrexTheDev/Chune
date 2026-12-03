@@ -32,7 +32,7 @@ These are starting targets, not a mandate to animate every element. Existing Com
 ## Staged implementation
 
 - **Stage 1 (this slice):** document the motion contract; animate the synchronized editor playhead with a damped spring and a layered Prism halo; fade/scale the transport icon between play and stop; give edit buttons restrained press feedback. No new audio DSP and no continuously running glow.
-- **Stage 2:** apply fade-through on NORMAL/PRO control-group changes; animate selected clip/fade envelopes and macro value feedback while preserving static readable labels.
+- **Stage 2:** apply fade-through on NORMAL/PRO control-group changes; animate selected clip/fade envelopes and macro value feedback while preserving static readable labels. The mode content now uses a restrained 8–12 dp vertical fade-through; macro value tint follows normalized value over a short 140 ms effect transition.
 - **Stage 3:** add audio-reactive meter/FX visuals only where driven by actual telemetry or DSP state; profile on low-end devices and validate reduced-motion/accessibility behavior.
 
 ## Research notes

@@ -1,8 +1,14 @@
 package com.chune.app.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -740,7 +746,15 @@ fun ChuneStudioScreen(
             // =========================================================================
             // 5 & 6. VIEW-SPECIFIC WORKFLOW: NORMAL (Layperson) vs PRO (Studio Console)
             // =========================================================================
-            if (!isProMode) {
+            AnimatedContent(
+                targetState = isProMode,
+                transitionSpec = {
+                    (fadeIn() + slideInVertically(initialOffsetY = { it / 28 })) togetherWith
+                        (fadeOut() + slideOutVertically(targetOffsetY = { -it / 28 }))
+                },
+                label = "NORMAL / PRO fade-through"
+            ) { showProControls ->
+            if (!showProControls) {
                 NormalBeginnerStudioSection(
                     state = state,
                     onToggleAutoKey = onToggleAutoKey,
@@ -796,6 +810,7 @@ fun ChuneStudioScreen(
                     onNoiseGateThresholdChange = onNoiseGateThresholdChange,
                     onVocalVolumeChange = onVocalVolumeChange
                 )
+            }
             }
 
             // =========================================================================
@@ -2302,6 +2317,13 @@ private fun StudioLabeledSliderRow(
     onResetClick: () -> Unit,
     onValueChange: (Float) -> Unit
 ) {
+    val normalizedValue = ((value - valueRange.start) /
+        (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+    val valueTint by animateColorAsState(
+        targetValue = accentColor.copy(alpha = 0.68f + normalizedValue * 0.32f),
+        animationSpec = tween(durationMillis = 140),
+        label = "FX macro value feedback"
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -2330,7 +2352,7 @@ private fun StudioLabeledSliderRow(
         Text(
             text = valueText,
             style = MaterialTheme.typography.labelSmall,
-            color = accentColor,
+            color = valueTint,
             modifier = Modifier.width(valueWidthDp.dp),
             textAlign = TextAlign.End
         )
