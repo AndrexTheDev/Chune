@@ -97,6 +97,32 @@ class StudioModelsTest {
     }
 
     @Test
+    fun `editor preview applies persisted linear fades at clip boundaries`() {
+        val directory = createTempDir(prefix = "chune-editor-fades-")
+        try {
+            val source = File(directory, "source.wav")
+            val output = File(directory, "preview.wav")
+            writeMono16Wav(source, 8_000, shortArrayOf(16_384, 16_384, 16_384, 16_384))
+            val clip = EditorClip(id = "fade", sourceStartFrame = 0, sourceEndFrame = 4,
+                timelineStartFrame = 0, sourceSampleRateHz = 8_000)
+            val project = VocalEditorProject(title = "Fade test", sampleRateHz = 8_000,
+                vocalSourcePath = source.absolutePath, instrumentalSourcePath = null,
+                vocalClips = listOf(clip)).setClipFades(EditorTrack.VOCAL, "fade", 4, 4)
+            assertTrue(VocalEditorPreviewRenderer.render(project, output).isSuccess)
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(44L)
+                val frames = List(4) { readShortLe(wav) to readShortLe(wav) }
+                assertEquals(0, frames.first().first)
+                assertTrue(frames[1].first in 5_400..5_500)
+                assertTrue(frames[2].first in 5_400..5_500)
+                assertEquals(0, frames.last().first)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `backing timeline offset converts from beat sample rate not vocal sample rate`() {
         assertEquals(24_000L, convertAudioFrames(22_050L, 44_100, 48_000))
         assertEquals(22_050L, convertAudioFrames(24_000L, 48_000, 44_100))

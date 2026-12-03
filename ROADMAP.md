@@ -166,6 +166,9 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **27.1** Audit existing take, dry-stem, instrumental, offline DSP, and export paths; document architecture and staged implementation in `docs/RESEARCH_ON_THE_GO_VOCAL_EDITOR.md` (PR #40).
 - [x] **27.2** Implement a first editor slice: frame-addressed non-destructive clips, source-rate and beat-offset mapping, split/trim/delete/nudge, undo/redo, versioned project persistence, saved instrumental source copy, waveform overview, and two-track NORMAL/PRO screen entry from eligible takes.
 - [ ] **27.3** Add shared sample-synchronous preview transport, project-level effect state/render parity, remaining contextual NORMAL-only guidance, ripple/fade editing, and high-quality project export.
+  - [x] First preview slice: edited vocal clips render to a disposable PCM16 WAV and use the shared backing transport; playback, seek, and playhead follow the timeline.
+  - [x] First fade slice: per-clip linear fade-in/out settings persist with projects and are applied during preview rendering.
+  - [ ] Validate fade/preview behavior on devices; bring project effects into preview and match offline export quality.
 
 ## Phase 28: Chune Logo Rollout
 - [x] **28.1** Integrate the supplied un-redrawn logo into the studio header, adaptive launcher icons, and project README.

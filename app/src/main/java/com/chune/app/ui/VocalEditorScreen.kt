@@ -189,6 +189,16 @@ fun VocalEditorScreen(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EditButton(if (activeClip.fadeInFrames > 0L) "FADE IN ✓" else "FADE IN", Modifier.weight(1f)) {
+                val fade = if (activeClip.fadeInFrames > 0L) 0L else project.sampleRateHz / 5L
+                onProjectChange { it.setClipFades(EditorTrack.VOCAL, activeClip.id, fade, activeClip.fadeOutFrames) }
+            }
+            EditButton(if (activeClip.fadeOutFrames > 0L) "FADE OUT ✓" else "FADE OUT", Modifier.weight(1f)) {
+                val fade = if (activeClip.fadeOutFrames > 0L) 0L else project.sampleRateHz / 5L
+                onProjectChange { it.setClipFades(EditorTrack.VOCAL, activeClip.id, activeClip.fadeInFrames, fade) }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EditButton("SPLIT", Modifier.weight(1f)) {
                 val point = playheadFrames.toLong().coerceIn(
                     activeClip.timelineStartFrame + 1,
@@ -219,7 +229,7 @@ fun VocalEditorScreen(
             })
         Spacer(Modifier.weight(1f))
         if (viewMode == StudioViewMode.NORMAL) {
-            Text("Tap a waveform or drag the playhead, then use Play to hear the edited vocal locked to the instrumental. Undo restores clip edits; effect rendering/export is still being added.",
+            Text("Tap a waveform or drag the playhead, then use Play to hear the edited vocal locked to the instrumental. Fade buttons add or remove a short 200 ms edge fade. Undo restores clip edits; effect rendering/export is still being added.",
                 color = ChuneTextMuted, style = MaterialTheme.typography.bodySmall)
         }
     }

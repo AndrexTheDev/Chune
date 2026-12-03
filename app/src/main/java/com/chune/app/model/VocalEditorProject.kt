@@ -20,7 +20,9 @@ data class EditorClip(
     val timelineStartFrame: Long,
     val sourceSampleRateHz: Int = 48_000,
     val gain: Float = 1f,
-    val muted: Boolean = false
+    val muted: Boolean = false,
+    val fadeInFrames: Long = 0L,
+    val fadeOutFrames: Long = 0L
 ) {
     init {
         require(sourceStartFrame >= 0L)
@@ -28,6 +30,7 @@ data class EditorClip(
         require(timelineStartFrame >= 0L)
         require(sourceSampleRateHz in 8_000..192_000)
         require(gain in 0f..2f)
+        require(fadeInFrames >= 0L && fadeOutFrames >= 0L)
     }
 
     val lengthFrames: Long get() = sourceEndFrame - sourceStartFrame
@@ -138,6 +141,21 @@ data class VocalEditorProject(
         }
         require(track != EditorTrack.VOCAL || after.isNotEmpty()) { "Project must retain a vocal clip" }
         return replaceTrack(track, after)
+    }
+
+    fun setClipFades(track: EditorTrack, clipId: String, fadeInFrames: Long, fadeOutFrames: Long): VocalEditorProject {
+        require(track != EditorTrack.INSTRUMENTAL || !instrumentalLocked) { "Instrumental track is locked" }
+        require(fadeInFrames >= 0L && fadeOutFrames >= 0L)
+        val current = clips(track)
+        val index = current.indexOfFirst { it.id == clipId }
+        require(index >= 0) { "Clip not found" }
+        val clip = current[index]
+        return replaceTrack(track, current.toMutableList().apply {
+            this[index] = clip.copy(
+                fadeInFrames = fadeInFrames.coerceAtMost(clip.durationFrames(sampleRateHz)),
+                fadeOutFrames = fadeOutFrames.coerceAtMost(clip.durationFrames(sampleRateHz))
+            )
+        })
     }
 
     fun moveClip(track: EditorTrack, clipId: String, newTimelineStartFrame: Long): VocalEditorProject {

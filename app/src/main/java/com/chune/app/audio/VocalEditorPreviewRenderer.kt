@@ -116,8 +116,15 @@ object VocalEditorPreviewRenderer {
                 sample(lower, 1) * (1f - fraction) + sample(lower + 1L, 1) * fraction
             }
             val index = (timelineFrame - blockStart).toInt()
-            left[index] += l * clip.gain
-            right[index] += r * clip.gain
+            val clipFrame = timelineFrame - clip.timelineStartFrame
+            val remainingFrames = clip.timelineEndFrame(projectRateHz) - timelineFrame
+            val fadeIn = clip.fadeInFrames.takeIf { it > 0L }
+                ?.let { if (it == 1L) 0f else (clipFrame.toFloat() / (it - 1L)).coerceIn(0f, 1f) } ?: 1f
+            val fadeOut = clip.fadeOutFrames.takeIf { it > 0L }
+                ?.let { if (it == 1L) 0f else ((remainingFrames - 1L).toFloat() / (it - 1L)).coerceIn(0f, 1f) } ?: 1f
+            val envelope = minOf(fadeIn, fadeOut)
+            left[index] += l * clip.gain * envelope
+            right[index] += r * clip.gain * envelope
         }
     }
 

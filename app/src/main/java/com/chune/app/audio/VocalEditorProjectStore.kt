@@ -54,6 +54,8 @@ class VocalEditorProjectStore(context: Context) {
             put("sourceSampleRateHz", clip.sourceSampleRateHz)
             put("gain", clip.gain.toDouble())
             put("muted", clip.muted)
+            put("fadeInFrames", clip.fadeInFrames)
+            put("fadeOutFrames", clip.fadeOutFrames)
         }) }
     }
 
@@ -85,7 +87,9 @@ class VocalEditorProjectStore(context: Context) {
                 timelineStartFrame = clip.getLong("timelineStartFrame"),
                 sourceSampleRateHz = clip.optInt("sourceSampleRateHz", 48_000),
                 gain = clip.optDouble("gain", 1.0).toFloat().coerceIn(0f, 2f),
-                muted = clip.optBoolean("muted", false)
+                muted = clip.optBoolean("muted", false),
+                fadeInFrames = clip.optLong("fadeInFrames", 0L).coerceAtLeast(0L),
+                fadeOutFrames = clip.optLong("fadeOutFrames", 0L).coerceAtLeast(0L)
             ))
         }
     }
