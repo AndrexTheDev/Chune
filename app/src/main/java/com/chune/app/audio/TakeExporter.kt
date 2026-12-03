@@ -27,7 +27,7 @@ import kotlin.math.sin
  * Hardware-accelerated Android MediaCodec + MediaMuxer studio exporter:
  *   1. High-bitrate 256 kbps AAC (.m4a) audio export (~10x smaller than WAV for instant messaging)
  *   2. 1-Tap Neon Visualizer Video (.mp4, 720x1280 vertical H.264 + AAC) featuring Chune's
- *      signature Black/Green/Yellow aesthetic, reactive circular waveform & track badge for
+ *      signature midnight-navy/magenta/chrome aesthetic, reactive circular waveform & track badge for
  *      TikTok / Instagram Reels / YouTube Shorts!
  */
 object TakeExporter {
