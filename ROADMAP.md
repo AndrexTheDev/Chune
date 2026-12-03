@@ -171,3 +171,4 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **28.1** Integrate the supplied un-redrawn logo into the studio header, adaptive launcher icons, and project README.
 - [x] **28.2** Produce a compact WebP asset and adaptive-safe padded variant; retain a monochrome notification glyph for Android status-bar requirements.
 - [x] **28.3** Document shared asset usage and verify JVM tests, lint, debug/release APK builds, and native APK checks in CI.
+- [x] **28.4** Retheme Compose surfaces, accents, typography colors, system bars, pitch-meter traces, and branded visualizer rendering to the logo's midnight-navy / magenta / silver-lilac palette.

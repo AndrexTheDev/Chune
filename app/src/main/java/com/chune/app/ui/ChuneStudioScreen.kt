@@ -93,14 +93,14 @@ import com.chune.app.ui.components.formatDuration
 import com.chune.app.ui.theme.ChuneBlack
 import com.chune.app.ui.theme.ChuneCardBorder
 import com.chune.app.ui.theme.ChuneCarbonSurface
-import com.chune.app.ui.theme.ChuneCyberYellow
+import com.chune.app.ui.theme.ChuneChrome
 import com.chune.app.ui.theme.ChuneElevatedCard
-import com.chune.app.ui.theme.ChuneGreenGlow
-import com.chune.app.ui.theme.ChuneNeonGreen
+import com.chune.app.ui.theme.ChuneMagentaGlow
+import com.chune.app.ui.theme.ChuneMagenta
 import com.chune.app.ui.theme.ChuneTextMuted
 import com.chune.app.ui.theme.ChuneTextPrimary
 import com.chune.app.ui.theme.ChuneTextSecondary
-import com.chune.app.ui.theme.ChuneYellowGlow
+import com.chune.app.ui.theme.ChuneChromeGlow
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -255,7 +255,7 @@ fun ChuneStudioScreen(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, if (isProMode) ChuneCyberYellow else ChuneNeonGreen,
+                            .border(1.dp, if (isProMode) ChuneChrome else ChuneMagenta,
                                 RoundedCornerShape(10.dp))
                     )
                     Spacer(Modifier.width(8.dp))
@@ -264,7 +264,7 @@ fun ChuneStudioScreen(
                             text = "CHUNE",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold,
-                            color = ChuneNeonGreen
+                            color = ChuneMagenta
                         )
                         Text(
                             text = if (isProMode) {
@@ -296,10 +296,10 @@ fun ChuneStudioScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(18.dp))
-                            .background(if (state.showLyricsPad) ChuneGreenGlow else ChuneCarbonSurface)
+                            .background(if (state.showLyricsPad) ChuneMagentaGlow else ChuneCarbonSurface)
                             .border(
                                 1.dp,
-                                if (state.showLyricsPad) ChuneNeonGreen else ChuneCardBorder,
+                                if (state.showLyricsPad) ChuneMagenta else ChuneCardBorder,
                                 RoundedCornerShape(18.dp)
                             )
                             .clickable { onToggleLyricsPad() }
@@ -309,7 +309,7 @@ fun ChuneStudioScreen(
                         Icon(
                             imageVector = Icons.Default.EditNote,
                             contentDescription = "Lyrics Pad",
-                            tint = ChuneNeonGreen,
+                            tint = ChuneMagenta,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -327,7 +327,7 @@ fun ChuneStudioScreen(
                         Icon(
                             imageVector = Icons.Default.Album,
                             contentDescription = "Saved Takes",
-                            tint = ChuneCyberYellow,
+                            tint = ChuneChrome,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(4.dp))
@@ -356,10 +356,10 @@ fun ChuneStudioScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (state.route.isExternalUsbMic) ChuneGreenGlow else ChuneCarbonSurface)
+                                .background(if (state.route.isExternalUsbMic) ChuneMagentaGlow else ChuneCarbonSurface)
                                 .border(
                                     width = 1.dp,
-                                    color = if (state.route.isExternalUsbMic) ChuneNeonGreen else ChuneCardBorder,
+                                    color = if (state.route.isExternalUsbMic) ChuneMagenta else ChuneCardBorder,
                                     shape = RoundedCornerShape(12.dp)
                                 )
                                 .clickable {
@@ -373,7 +373,7 @@ fun ChuneStudioScreen(
                             Icon(
                                 imageVector = if (state.route.isExternalUsbMic) Icons.Default.Usb else Icons.Default.Mic,
                                 contentDescription = "Microphone Input",
-                                tint = ChuneNeonGreen,
+                                tint = ChuneMagenta,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(Modifier.width(6.dp))
@@ -396,7 +396,7 @@ fun ChuneStudioScreen(
                                         Text(
                                             text = option.displayName,
                                             color = if (option.deviceId == state.route.inputDeviceId) {
-                                                ChuneNeonGreen
+                                                ChuneMagenta
                                             } else {
                                                 ChuneTextPrimary
                                             }
@@ -416,10 +416,10 @@ fun ChuneStudioScreen(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (hpConnected) ChuneCarbonSurface else ChuneYellowGlow)
+                            .background(if (hpConnected) ChuneCarbonSurface else ChuneChromeGlow)
                             .border(
                                 width = 1.dp,
-                                color = if (hpConnected) ChuneCardBorder else ChuneCyberYellow,
+                                color = if (hpConnected) ChuneCardBorder else ChuneChrome,
                                 shape = RoundedCornerShape(12.dp)
                             )
                             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -428,7 +428,7 @@ fun ChuneStudioScreen(
                         Icon(
                             imageVector = Icons.Default.Headphones,
                             contentDescription = "Headphones",
-                            tint = if (hpConnected) ChuneNeonGreen else ChuneCyberYellow,
+                            tint = if (hpConnected) ChuneMagenta else ChuneChrome,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(5.dp))
@@ -439,7 +439,7 @@ fun ChuneStudioScreen(
                                 else -> "NO HEADPHONES"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (hpConnected) ChuneNeonGreen else ChuneCyberYellow
+                            color = if (hpConnected) ChuneMagenta else ChuneChrome
                         )
                     }
 
@@ -447,10 +447,10 @@ fun ChuneStudioScreen(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (state.telemetry.isCalibratingLatency) ChuneGreenGlow else ChuneCarbonSurface)
+                            .background(if (state.telemetry.isCalibratingLatency) ChuneMagentaGlow else ChuneCarbonSurface)
                             .border(
                                 width = 1.dp,
-                                color = if (state.telemetry.isCalibratingLatency) ChuneNeonGreen else ChuneCardBorder,
+                                color = if (state.telemetry.isCalibratingLatency) ChuneMagenta else ChuneCardBorder,
                                 shape = RoundedCornerShape(12.dp)
                             )
                             .clickable { showCalibrationDialog = true }
@@ -460,7 +460,7 @@ fun ChuneStudioScreen(
                         Icon(
                             imageVector = Icons.Default.Tune,
                             contentDescription = "Calibrate Latency & Mic Trim",
-                            tint = ChuneNeonGreen,
+                            tint = ChuneMagenta,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(Modifier.width(4.dp))
@@ -492,14 +492,14 @@ fun ChuneStudioScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(ChuneYellowGlow)
-                        .border(1.dp, ChuneCyberYellow, RoundedCornerShape(10.dp))
+                        .background(ChuneChromeGlow)
+                        .border(1.dp, ChuneChrome, RoundedCornerShape(10.dp))
                         .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = state.statusBannerMessage.orEmpty(),
                         style = MaterialTheme.typography.labelSmall,
-                        color = ChuneCyberYellow
+                        color = ChuneChrome
                     )
                 }
             }
@@ -513,14 +513,14 @@ fun ChuneStudioScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .background(ChuneElevatedCard)
-                        .border(1.5.dp, ChuneCyberYellow, RoundedCornerShape(18.dp))
+                        .border(1.5.dp, ChuneChrome, RoundedCornerShape(18.dp))
                         .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
                         imageVector = Icons.Default.MicOff,
                         contentDescription = null,
-                        tint = ChuneCyberYellow,
+                        tint = ChuneChrome,
                         modifier = Modifier.size(32.dp)
                     )
                     Spacer(Modifier.height(8.dp))
@@ -540,7 +540,7 @@ fun ChuneStudioScreen(
                     Button(
                         onClick = onRequestMicPermission,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ChuneNeonGreen,
+                            containerColor = ChuneMagenta,
                             contentColor = ChuneBlack
                         )
                     ) {
@@ -553,7 +553,7 @@ fun ChuneStudioScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .background(ChuneElevatedCard)
-                        .border(1.5.dp, ChuneCyberYellow, RoundedCornerShape(18.dp))
+                        .border(1.5.dp, ChuneChrome, RoundedCornerShape(18.dp))
                         .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -561,14 +561,14 @@ fun ChuneStudioScreen(
                         Icon(
                             imageVector = Icons.Default.Headphones,
                             contentDescription = "Connect Headphones",
-                            tint = ChuneCyberYellow,
+                            tint = ChuneChrome,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "Plug In Headphones to Sing",
                             style = MaterialTheme.typography.titleMedium,
-                            color = ChuneCyberYellow
+                            color = ChuneChrome
                         )
                     }
                     Spacer(Modifier.height(6.dp))
@@ -585,13 +585,13 @@ fun ChuneStudioScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(ChuneCarbonSurface)
-                        .border(1.dp, ChuneCyberYellow.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                        .border(1.dp, ChuneChrome.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = "Tip: Wired or USB-C headphones give instant (<10 ms) vocal monitoring. Bluetooth adds wireless delay.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = ChuneCyberYellow
+                        color = ChuneChrome
                     )
                 }
             }
@@ -604,8 +604,8 @@ fun ChuneStudioScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(ChuneYellowGlow)
-                        .border(1.dp, ChuneCyberYellow, RoundedCornerShape(12.dp))
+                        .background(ChuneChromeGlow)
+                        .border(1.dp, ChuneChrome, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -614,14 +614,14 @@ fun ChuneStudioScreen(
                         Icon(
                             imageVector = Icons.Default.Layers,
                             contentDescription = "Overdub Active",
-                            tint = ChuneCyberYellow,
+                            tint = ChuneChrome,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "OVERDUB LAYER: ${state.activeOverdubTitle}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ChuneCyberYellow,
+                            color = ChuneChrome,
                             maxLines = 1
                         )
                     }
@@ -632,7 +632,7 @@ fun ChuneStudioScreen(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Clear Overdub",
-                            tint = ChuneCyberYellow,
+                            tint = ChuneChrome,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -656,11 +656,11 @@ fun ChuneStudioScreen(
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = ChuneTextPrimary),
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ChuneNeonGreen,
+                        focusedBorderColor = ChuneMagenta,
                         unfocusedBorderColor = ChuneCardBorder,
                         focusedContainerColor = ChuneCarbonSurface,
                         unfocusedContainerColor = ChuneCarbonSurface,
-                        cursorColor = ChuneNeonGreen
+                        cursorColor = ChuneMagenta
                     )
                 )
             }
@@ -686,8 +686,8 @@ fun ChuneStudioScreen(
                     "${MusicalKey.fromPitchClass(state.sessionHighestMidi).label}${(state.sessionHighestMidi / 12) - 1}"
                 } else "—"
                 val accColor = when {
-                    state.sessionPitchAccuracyPct >= 75 -> ChuneNeonGreen
-                    state.sessionPitchAccuracyPct >= 48 -> ChuneCyberYellow
+                    state.sessionPitchAccuracyPct >= 75 -> ChuneMagenta
+                    state.sessionPitchAccuracyPct >= 48 -> ChuneChrome
                     else -> ChuneTextPrimary
                 }
                 Row(
@@ -720,7 +720,7 @@ fun ChuneStudioScreen(
                         text = "RESET",
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = ChuneCyberYellow,
+                        color = ChuneChrome,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .background(ChuneElevatedCard)
@@ -833,7 +833,7 @@ fun ChuneStudioScreen(
                     .background(ChuneCarbonSurface)
                     .border(
                         width = 1.dp,
-                        color = if (isRec) ChuneCyberYellow else ChuneCardBorder,
+                        color = if (isRec) ChuneChrome else ChuneCardBorder,
                         shape = RoundedCornerShape(24.dp)
                     )
                     .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -850,16 +850,16 @@ fun ChuneStudioScreen(
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 when {
-                                    state.liveMonitorEnabled && canRecord -> ChuneGreenGlow
-                                    directModeActive -> ChuneYellowGlow
+                                    state.liveMonitorEnabled && canRecord -> ChuneMagentaGlow
+                                    directModeActive -> ChuneChromeGlow
                                     else -> ChuneElevatedCard
                                 }
                             )
                             .border(
                                 1.dp,
                                 when {
-                                    state.liveMonitorEnabled && canRecord -> ChuneNeonGreen
-                                    directModeActive -> ChuneCyberYellow
+                                    state.liveMonitorEnabled && canRecord -> ChuneMagenta
+                                    directModeActive -> ChuneChrome
                                     else -> ChuneCardBorder
                                 },
                                 RoundedCornerShape(14.dp)
@@ -872,8 +872,8 @@ fun ChuneStudioScreen(
                             imageVector = if (state.liveMonitorEnabled && canRecord) Icons.Default.Headphones else Icons.Default.MicOff,
                             contentDescription = "Live Monitor",
                             tint = when {
-                                state.liveMonitorEnabled && canRecord -> ChuneNeonGreen
-                                directModeActive -> ChuneCyberYellow
+                                state.liveMonitorEnabled && canRecord -> ChuneMagenta
+                                directModeActive -> ChuneChrome
                                 else -> ChuneTextSecondary
                             },
                             modifier = Modifier.size(17.dp)
@@ -891,8 +891,8 @@ fun ChuneStudioScreen(
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = when {
-                                state.liveMonitorEnabled && canRecord -> ChuneNeonGreen
-                                directModeActive -> ChuneCyberYellow
+                                state.liveMonitorEnabled && canRecord -> ChuneMagenta
+                                directModeActive -> ChuneChrome
                                 else -> ChuneTextSecondary
                             }
                         )
@@ -903,10 +903,10 @@ fun ChuneStudioScreen(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (state.countInEnabled) ChuneYellowGlow else ChuneElevatedCard)
+                                .background(if (state.countInEnabled) ChuneChromeGlow else ChuneElevatedCard)
                                 .border(
                                     1.dp,
-                                    if (state.countInEnabled) ChuneCyberYellow else ChuneCardBorder,
+                                    if (state.countInEnabled) ChuneChrome else ChuneCardBorder,
                                     RoundedCornerShape(14.dp)
                                 )
                                 .clickable(enabled = !isRec) { onToggleCountIn() }
@@ -916,14 +916,14 @@ fun ChuneStudioScreen(
                             Icon(
                                 imageVector = Icons.Default.Timer,
                                 contentDescription = "4-Beat Count-In",
-                                tint = if (state.countInEnabled) ChuneCyberYellow else ChuneTextSecondary,
+                                tint = if (state.countInEnabled) ChuneChrome else ChuneTextSecondary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 text = "4B",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (state.countInEnabled) ChuneCyberYellow else ChuneTextSecondary
+                                color = if (state.countInEnabled) ChuneChrome else ChuneTextSecondary
                             )
                         }
 
@@ -931,10 +931,10 @@ fun ChuneStudioScreen(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (state.metronomeEnabled) ChuneGreenGlow else ChuneElevatedCard)
+                                .background(if (state.metronomeEnabled) ChuneMagentaGlow else ChuneElevatedCard)
                                 .border(
                                     1.dp,
-                                    if (state.metronomeEnabled) ChuneNeonGreen else ChuneCardBorder,
+                                    if (state.metronomeEnabled) ChuneMagenta else ChuneCardBorder,
                                     RoundedCornerShape(14.dp)
                                 )
                                 .clickable(enabled = canRecord) { onToggleMetronome() }
@@ -945,7 +945,7 @@ fun ChuneStudioScreen(
                                 text = "CLICK",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = if (state.metronomeEnabled) FontWeight.Bold else FontWeight.Normal,
-                                color = if (state.metronomeEnabled) ChuneNeonGreen else ChuneTextSecondary
+                                color = if (state.metronomeEnabled) ChuneMagenta else ChuneTextSecondary
                             )
                         }
                     }
@@ -958,8 +958,8 @@ fun ChuneStudioScreen(
                         .background(
                             when {
                                 !canRecord -> ChuneElevatedCard
-                                isRec -> ChuneCyberYellow
-                                else -> ChuneNeonGreen
+                                isRec -> ChuneChrome
+                                else -> ChuneMagenta
                             }
                         )
                         .clickable(enabled = canRecord) { onToggleRecord() }
@@ -976,7 +976,7 @@ fun ChuneStudioScreen(
                         Icon(
                             imageVector = if (isRec) Icons.Default.Stop else Icons.Default.FiberManualRecord,
                             contentDescription = if (isRec) "Stop Recording" else "Start Recording",
-                            tint = if (isRec) ChuneCyberYellow else ChuneNeonGreen,
+                            tint = if (isRec) ChuneChrome else ChuneMagenta,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -1037,7 +1037,7 @@ fun ChuneStudioScreen(
                     Text(
                         text = "Studio Sync & Mic Trim",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ChuneNeonGreen
+                        color = ChuneMagenta
                     )
                 },
                 text = {
@@ -1063,7 +1063,7 @@ fun ChuneStudioScreen(
                                 onClick = { onStartLatencyCalibration() },
                                 enabled = !state.telemetry.isCalibratingLatency,
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = ChuneNeonGreen,
+                                    containerColor = ChuneMagenta,
                                     contentColor = ChuneBlack
                                 )
                             ) {
@@ -1077,7 +1077,7 @@ fun ChuneStudioScreen(
                                 Text(
                                     text = "AUTO HW",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ChuneCyberYellow
+                                    color = ChuneChrome
                                 )
                             }
                         }
@@ -1095,7 +1095,7 @@ fun ChuneStudioScreen(
                                 Text(
                                     text = String.format(Locale.US, "%+.1f dB", state.inputTrimDb),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ChuneNeonGreen
+                                    color = ChuneMagenta
                                 )
                             }
                             Slider(
@@ -1103,8 +1103,8 @@ fun ChuneStudioScreen(
                                 onValueChange = onInputTrimChange,
                                 valueRange = -12f..18f,
                                 colors = SliderDefaults.colors(
-                                    thumbColor = ChuneNeonGreen,
-                                    activeTrackColor = ChuneNeonGreen,
+                                    thumbColor = ChuneMagenta,
+                                    activeTrackColor = ChuneMagenta,
                                     inactiveTrackColor = ChuneElevatedCard
                                 )
                             )
@@ -1123,7 +1123,7 @@ fun ChuneStudioScreen(
                                 Text(
                                     text = String.format(Locale.US, "%.0f Hz", state.a4ReferenceHz),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ChuneCyberYellow
+                                    color = ChuneChrome
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1133,10 +1133,10 @@ fun ChuneStudioScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(if (selected) ChuneYellowGlow else ChuneElevatedCard)
+                                            .background(if (selected) ChuneChromeGlow else ChuneElevatedCard)
                                             .border(
                                                 1.dp,
-                                                if (selected) ChuneCyberYellow else ChuneCardBorder,
+                                                if (selected) ChuneChrome else ChuneCardBorder,
                                                 RoundedCornerShape(8.dp)
                                             )
                                             .clickable { onA4ReferenceChange(hz) }
@@ -1146,7 +1146,7 @@ fun ChuneStudioScreen(
                                         Text(
                                             text = "${hz.toInt()} Hz",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (selected) ChuneCyberYellow else ChuneTextPrimary,
+                                            color = if (selected) ChuneChrome else ChuneTextPrimary,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                                         )
                                     }
@@ -1172,20 +1172,20 @@ fun ChuneStudioScreen(
                                     Text(
                                         text = "${state.telemetry.detectedBpm.toInt()} BPM",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = ChuneNeonGreen
+                                        color = ChuneMagenta
                                     )
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(ChuneGreenGlow)
-                                            .border(1.dp, ChuneNeonGreen, RoundedCornerShape(8.dp))
+                                            .background(ChuneMagentaGlow)
+                                            .border(1.dp, ChuneMagenta, RoundedCornerShape(8.dp))
                                             .clickable { onTapTempo() }
                                             .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
                                         Text(
                                             text = "TAP BPM",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = ChuneNeonGreen,
+                                            color = ChuneMagenta,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
@@ -1196,8 +1196,8 @@ fun ChuneStudioScreen(
                                 onValueChange = onManualBpmChange,
                                 valueRange = 65f..190f,
                                 colors = SliderDefaults.colors(
-                                    thumbColor = ChuneNeonGreen,
-                                    activeTrackColor = ChuneCyberYellow,
+                                    thumbColor = ChuneMagenta,
+                                    activeTrackColor = ChuneChrome,
                                     inactiveTrackColor = ChuneElevatedCard
                                 )
                             )
@@ -1206,7 +1206,7 @@ fun ChuneStudioScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = { showCalibrationDialog = false }) {
-                        Text("DONE", color = ChuneNeonGreen)
+                        Text("DONE", color = ChuneMagenta)
                     }
                 }
             )
@@ -1221,7 +1221,7 @@ fun ChuneStudioScreen(
                     Text(
                         text = "Save Custom Preset",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ChuneCyberYellow
+                        color = ChuneChrome
                     )
                 },
                 text = {
@@ -1231,11 +1231,11 @@ fun ChuneStudioScreen(
                         singleLine = true,
                         label = { Text("Preset Name", color = ChuneTextSecondary) },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ChuneCyberYellow,
+                            focusedBorderColor = ChuneChrome,
                             unfocusedBorderColor = ChuneCardBorder,
                             focusedTextColor = ChuneTextPrimary,
                             unfocusedTextColor = ChuneTextPrimary,
-                            cursorColor = ChuneCyberYellow
+                            cursorColor = ChuneChrome
                         )
                     )
                 },
@@ -1246,7 +1246,7 @@ fun ChuneStudioScreen(
                             showSavePresetDialog = false
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ChuneCyberYellow,
+                            containerColor = ChuneChrome,
                             contentColor = ChuneBlack
                         )
                     ) {
@@ -1282,7 +1282,7 @@ private fun StudioViewModeSegmentedToggle(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(15.dp))
-                .background(if (normalActive) ChuneNeonGreen else Color.Transparent)
+                .background(if (normalActive) ChuneMagenta else Color.Transparent)
                 .clickable { onSelectMode(StudioViewMode.NORMAL) }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center
@@ -1298,7 +1298,7 @@ private fun StudioViewModeSegmentedToggle(
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(15.dp))
-                .background(if (proActive) ChuneCyberYellow else Color.Transparent)
+                .background(if (proActive) ChuneChrome else Color.Transparent)
                 .clickable { onSelectMode(StudioViewMode.PRO) }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             contentAlignment = Alignment.Center
@@ -1362,10 +1362,10 @@ private fun NormalBeginnerStudioSection(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (state.autoKeyEnabled) ChuneGreenGlow else ChuneElevatedCard)
+                        .background(if (state.autoKeyEnabled) ChuneMagentaGlow else ChuneElevatedCard)
                         .border(
                             1.dp,
-                            if (state.autoKeyEnabled) ChuneNeonGreen else ChuneCardBorder,
+                            if (state.autoKeyEnabled) ChuneMagenta else ChuneCardBorder,
                             RoundedCornerShape(8.dp)
                         )
                         .clickable { onToggleAutoKey(true) }
@@ -1375,7 +1375,7 @@ private fun NormalBeginnerStudioSection(
                     Icon(
                         imageVector = Icons.Default.AutoFixHigh,
                         contentDescription = "Smart Auto-Key",
-                        tint = ChuneNeonGreen,
+                        tint = ChuneMagenta,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(Modifier.width(4.dp))
@@ -1386,7 +1386,7 @@ private fun NormalBeginnerStudioSection(
                             "TAP FOR SMART KEY"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = ChuneNeonGreen
+                        color = ChuneMagenta
                     )
                 }
 
@@ -1394,10 +1394,10 @@ private fun NormalBeginnerStudioSection(
                     text = if (state.bypassAutoTune) "OFF" else "ON",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = if (state.bypassAutoTune) ChuneCyberYellow else ChuneBlack,
+                    color = if (state.bypassAutoTune) ChuneChrome else ChuneBlack,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (state.bypassAutoTune) ChuneElevatedCard else ChuneNeonGreen)
+                        .background(if (state.bypassAutoTune) ChuneElevatedCard else ChuneMagenta)
                         .clickable { onToggleBypass() }
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 )
@@ -1419,7 +1419,7 @@ private fun NormalBeginnerStudioSection(
                         .background(if (selected) ChuneElevatedCard else ChuneBlack)
                         .border(
                             width = if (selected) 1.8.dp else 1.dp,
-                            color = if (selected) ChuneNeonGreen else ChuneCardBorder,
+                            color = if (selected) ChuneMagenta else ChuneCardBorder,
                             shape = RoundedCornerShape(14.dp)
                         )
                         .clickable { onSelectPreset(preset) }
@@ -1429,14 +1429,14 @@ private fun NormalBeginnerStudioSection(
                         text = preset.genreTag,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (selected) ChuneCyberYellow else ChuneTextMuted,
+                        color = if (selected) ChuneChrome else ChuneTextMuted,
                         maxLines = 1
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = preset.title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (selected) ChuneNeonGreen else ChuneTextPrimary,
+                        color = if (selected) ChuneMagenta else ChuneTextPrimary,
                         maxLines = 1
                     )
                     Spacer(Modifier.height(3.dp))
@@ -1464,7 +1464,7 @@ private fun NormalBeginnerStudioSection(
                     tuneIntensity01 >= 0.45f -> "MODERN"
                     else -> "NATURAL"
                 },
-                accentColor = ChuneNeonGreen,
+                accentColor = ChuneMagenta,
                 labelWidthDp = 82,
                 valueWidthDp = 64,
                 onResetClick = { onSimpleTuneIntensityChange(0.65f) },
@@ -1476,7 +1476,7 @@ private fun NormalBeginnerStudioSection(
                 value = spaceMacro01,
                 valueRange = 0f..1f,
                 valueText = "${(spaceMacro01 * 100f).toInt()}%",
-                accentColor = ChuneCyberYellow,
+                accentColor = ChuneChrome,
                 labelWidthDp = 82,
                 valueWidthDp = 64,
                 onResetClick = { onSimpleSpaceMacroChange(0.38f) },
@@ -1488,7 +1488,7 @@ private fun NormalBeginnerStudioSection(
                 value = state.vocalVolume,
                 valueRange = 0f..1.50f,
                 valueText = "${(state.vocalVolume * 100f).toInt()}%",
-                accentColor = ChuneNeonGreen,
+                accentColor = ChuneMagenta,
                 labelWidthDp = 82,
                 valueWidthDp = 64,
                 onResetClick = { onVocalVolumeChange(1.0f) },
@@ -1570,10 +1570,10 @@ private fun ProEngineerStudioSection(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (state.autoKeyEnabled) ChuneNeonGreen else ChuneElevatedCard)
+                        .background(if (state.autoKeyEnabled) ChuneMagenta else ChuneElevatedCard)
                         .border(
                             1.dp,
-                            if (state.autoKeyEnabled) ChuneNeonGreen else ChuneCardBorder,
+                            if (state.autoKeyEnabled) ChuneMagenta else ChuneCardBorder,
                             RoundedCornerShape(10.dp)
                         )
                         .clickable { onToggleAutoKey(!state.autoKeyEnabled) }
@@ -1583,7 +1583,7 @@ private fun ProEngineerStudioSection(
                     Icon(
                         imageVector = Icons.Default.AutoFixHigh,
                         contentDescription = "Auto Key",
-                        tint = if (state.autoKeyEnabled) ChuneBlack else ChuneNeonGreen,
+                        tint = if (state.autoKeyEnabled) ChuneBlack else ChuneMagenta,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(Modifier.width(5.dp))
@@ -1603,10 +1603,10 @@ private fun ProEngineerStudioSection(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (state.referenceToneEnabled) ChuneYellowGlow else ChuneElevatedCard)
+                        .background(if (state.referenceToneEnabled) ChuneChromeGlow else ChuneElevatedCard)
                         .border(
                             1.dp,
-                            if (state.referenceToneEnabled) ChuneCyberYellow else ChuneCardBorder,
+                            if (state.referenceToneEnabled) ChuneChrome else ChuneCardBorder,
                             RoundedCornerShape(10.dp)
                         )
                         .clickable { onToggleReferenceTone() }
@@ -1617,7 +1617,7 @@ private fun ProEngineerStudioSection(
                         text = if (state.referenceToneEnabled) "TONE ${refKeyLabel}4" else "TONE",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (state.referenceToneEnabled) FontWeight.Bold else FontWeight.Normal,
-                        color = if (state.referenceToneEnabled) ChuneCyberYellow else ChuneTextSecondary
+                        color = if (state.referenceToneEnabled) ChuneChrome else ChuneTextSecondary
                     )
                 }
             }
@@ -1627,7 +1627,7 @@ private fun ProEngineerStudioSection(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(ChuneElevatedCard)
-                        .border(1.dp, ChuneCyberYellow.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                        .border(1.dp, ChuneChrome.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
                         .clickable { onShowScaleMenuChange(true) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1639,7 +1639,7 @@ private fun ProEngineerStudioSection(
                             "SCALE: ${state.selectedScale.shortLabel.uppercase(Locale.US)}"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = ChuneCyberYellow
+                        color = ChuneChrome
                     )
                 }
 
@@ -1653,7 +1653,7 @@ private fun ProEngineerStudioSection(
                             text = {
                                 Text(
                                     text = scale.label,
-                                    color = if (scale == state.selectedScale) ChuneNeonGreen else ChuneTextPrimary
+                                    color = if (scale == state.selectedScale) ChuneMagenta else ChuneTextPrimary
                                 )
                             },
                             onClick = {
@@ -1688,7 +1688,7 @@ private fun ProEngineerStudioSection(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             when {
-                                isRoot -> ChuneNeonGreen
+                                isRoot -> ChuneMagenta
                                 inScale -> ChuneElevatedCard
                                 else -> ChuneBlack
                             }
@@ -1696,8 +1696,8 @@ private fun ProEngineerStudioSection(
                         .border(
                             width = 1.dp,
                             color = when {
-                                isRoot -> ChuneNeonGreen
-                                inScale && state.customNoteMask != 0 -> ChuneCyberYellow.copy(alpha = 0.7f)
+                                isRoot -> ChuneMagenta
+                                inScale && state.customNoteMask != 0 -> ChuneChrome.copy(alpha = 0.7f)
                                 inScale -> ChuneCardBorder
                                 else -> ChuneCardBorder.copy(alpha = 0.35f)
                             },
@@ -1761,20 +1761,20 @@ private fun ProEngineerStudioSection(
                     Icon(
                         imageVector = Icons.Default.BookmarkAdd,
                         contentDescription = "Save Custom Preset",
-                        tint = ChuneCyberYellow,
+                        tint = ChuneChrome,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(Modifier.width(3.dp))
                     Text(
                         text = "SAVE",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ChuneCyberYellow
+                        color = ChuneChrome
                     )
                 }
                 Text(
                     text = if (state.bypassAutoTune) "BYPASSED" else "TUNE ACTIVE",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (state.bypassAutoTune) ChuneCyberYellow else ChuneNeonGreen,
+                    color = if (state.bypassAutoTune) ChuneChrome else ChuneMagenta,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable { onToggleBypass() }
@@ -1798,7 +1798,7 @@ private fun ProEngineerStudioSection(
                         .background(if (isActive) ChuneElevatedCard else ChuneBlack)
                         .border(
                             width = if (isActive) 1.8.dp else 1.dp,
-                            color = if (isActive) ChuneCyberYellow else ChuneCardBorder,
+                            color = if (isActive) ChuneChrome else ChuneCardBorder,
                             shape = RoundedCornerShape(14.dp)
                         )
                         .clickable { onSelectCustomPreset(custom) }
@@ -1813,7 +1813,7 @@ private fun ProEngineerStudioSection(
                             text = "CUSTOM • USER",
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = ChuneCyberYellow
+                            color = ChuneChrome
                         )
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -1828,7 +1828,7 @@ private fun ProEngineerStudioSection(
                     Text(
                         text = custom.name,
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (isActive) ChuneCyberYellow else ChuneTextPrimary,
+                        color = if (isActive) ChuneChrome else ChuneTextPrimary,
                         maxLines = 1
                     )
                     Spacer(Modifier.height(3.dp))
@@ -1851,7 +1851,7 @@ private fun ProEngineerStudioSection(
                         .background(if (selected) ChuneElevatedCard else ChuneBlack)
                         .border(
                             width = if (selected) 1.8.dp else 1.dp,
-                            color = if (selected) ChuneNeonGreen else ChuneCardBorder,
+                            color = if (selected) ChuneMagenta else ChuneCardBorder,
                             shape = RoundedCornerShape(14.dp)
                         )
                         .clickable { onSelectPreset(preset) }
@@ -1861,14 +1861,14 @@ private fun ProEngineerStudioSection(
                         text = preset.genreTag,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (selected) ChuneCyberYellow else ChuneTextMuted,
+                        color = if (selected) ChuneChrome else ChuneTextMuted,
                         maxLines = 1
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
                         text = preset.title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (selected) ChuneNeonGreen else ChuneTextPrimary
+                        color = if (selected) ChuneMagenta else ChuneTextPrimary
                     )
                     Spacer(Modifier.height(3.dp))
                     Text(
@@ -1906,7 +1906,7 @@ private fun ProEngineerStudioSection(
                         .background(if (selected) ChuneElevatedCard else Color.Transparent)
                         .border(
                             1.dp,
-                            if (selected) ChuneCyberYellow else Color.Transparent,
+                            if (selected) ChuneChrome else Color.Transparent,
                             RoundedCornerShape(9.dp)
                         )
                         .clickable { onSelectProRackTab(idx) }
@@ -1917,7 +1917,7 @@ private fun ProEngineerStudioSection(
                         text = title,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (selected) ChuneCyberYellow else ChuneTextSecondary
+                        color = if (selected) ChuneChrome else ChuneTextSecondary
                     )
                 }
             }
@@ -1934,7 +1934,7 @@ private fun ProEngineerStudioSection(
                         value = state.retuneSpeedMs,
                         valueRange = 0f..120f,
                         valueText = if (state.retuneSpeedMs < 1f) "0 ms" else "${state.retuneSpeedMs.toInt()} ms",
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onRetuneSpeedChange(state.selectedPreset.defaultRetuneMs) },
                         onValueChange = onRetuneSpeedChange
                     )
@@ -1943,7 +1943,7 @@ private fun ProEngineerStudioSection(
                         value = state.flexTune,
                         valueRange = 0f..1f,
                         valueText = "${(state.flexTune * 100f).toInt()}%",
-                        accentColor = ChuneCyberYellow,
+                        accentColor = ChuneChrome,
                         onResetClick = { onFlexTuneChange(0f) },
                         onValueChange = onFlexTuneChange
                     )
@@ -1952,7 +1952,7 @@ private fun ProEngineerStudioSection(
                         value = state.humanize,
                         valueRange = 0f..1f,
                         valueText = "${(state.humanize * 100f).toInt()}%",
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onHumanizeChange(0.20f) },
                         onValueChange = onHumanizeChange
                     )
@@ -1961,7 +1961,7 @@ private fun ProEngineerStudioSection(
                         value = state.noteStabilizerMs,
                         valueRange = 0f..120f,
                         valueText = "${state.noteStabilizerMs.toInt()} ms",
-                        accentColor = ChuneCyberYellow,
+                        accentColor = ChuneChrome,
                         onResetClick = { onNoteStabilizerChange(0f) },
                         onValueChange = onNoteStabilizerChange
                     )
@@ -1970,7 +1970,7 @@ private fun ProEngineerStudioSection(
                         value = state.noteTransitionMs,
                         valueRange = 0f..200f,
                         valueText = "${state.noteTransitionMs.toInt()} ms",
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onNoteTransitionChange(0f) },
                         onValueChange = onNoteTransitionChange
                     )
@@ -1979,7 +1979,7 @@ private fun ProEngineerStudioSection(
                         value = state.vibratoDepthCents,
                         valueRange = 0f..35f,
                         valueText = "${state.vibratoDepthCents.toInt()} ct",
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onVibratoDepthChange(0f) },
                         onValueChange = onVibratoDepthChange
                     )
@@ -1992,7 +1992,7 @@ private fun ProEngineerStudioSection(
                         } else {
                             String.format(Locale.US, "%+.1fst", state.formantSemitones)
                         },
-                        accentColor = ChuneCyberYellow,
+                        accentColor = ChuneChrome,
                         onResetClick = { onFormantSemitonesChange(state.selectedPreset.defaultFormantSemitones) },
                         onValueChange = onFormantSemitonesChange
                     )
@@ -2005,7 +2005,7 @@ private fun ProEngineerStudioSection(
                         } else {
                             String.format(Locale.US, "%+.0f st", state.transposeSemitones)
                         },
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onTransposeSemitonesChange(0f) },
                         onValueChange = onTransposeSemitonesChange
                     )
@@ -2018,7 +2018,7 @@ private fun ProEngineerStudioSection(
                         value = state.reverbMix,
                         valueRange = 0f..0.55f,
                         valueText = "${((state.reverbMix / 0.55f) * 100f).toInt()}%",
-                        accentColor = ChuneCyberYellow,
+                        accentColor = ChuneChrome,
                         onResetClick = { onReverbMixChange(state.selectedPreset.defaultReverbMix) },
                         onValueChange = onReverbMixChange
                     )
@@ -2027,7 +2027,7 @@ private fun ProEngineerStudioSection(
                         value = state.harmonyMix,
                         valueRange = 0f..0.55f,
                         valueText = "${((state.harmonyMix / 0.55f) * 100f).toInt()}%",
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onHarmonyMixChange(state.selectedPreset.defaultHarmonyMix) },
                         onValueChange = onHarmonyMixChange
                     )
@@ -2053,7 +2053,7 @@ private fun ProEngineerStudioSection(
                                     .background(if (selectedVoicing) ChuneElevatedCard else ChuneBlack)
                                     .border(
                                         width = 1.dp,
-                                        color = if (selectedVoicing) ChuneNeonGreen else ChuneCardBorder,
+                                        color = if (selectedVoicing) ChuneMagenta else ChuneCardBorder,
                                         shape = RoundedCornerShape(7.dp)
                                     )
                                     .clickable { onHarmonyVoicingChange(mode) }
@@ -2064,7 +2064,7 @@ private fun ProEngineerStudioSection(
                                     text = mode.shortLabel,
                                     fontSize = 8.5.sp,
                                     fontWeight = if (selectedVoicing) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selectedVoicing) ChuneNeonGreen else ChuneTextSecondary
+                                    color = if (selectedVoicing) ChuneMagenta else ChuneTextSecondary
                                 )
                             }
                         }
@@ -2074,7 +2074,7 @@ private fun ProEngineerStudioSection(
                         value = state.subOctaveMix,
                         valueRange = 0f..0.60f,
                         valueText = "${((state.subOctaveMix / 0.60f) * 100f).toInt()}%",
-                        accentColor = ChuneCyberYellow,
+                        accentColor = ChuneChrome,
                         onResetClick = { onSubOctaveMixChange(0f) },
                         onValueChange = onSubOctaveMixChange
                     )
@@ -2083,7 +2083,7 @@ private fun ProEngineerStudioSection(
                         value = state.doublerMix,
                         valueRange = 0f..0.65f,
                         valueText = "${((state.doublerMix / 0.65f) * 100f).toInt()}%",
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onDoublerMixChange(0.14f) },
                         onValueChange = onDoublerMixChange
                     )
@@ -2096,7 +2096,7 @@ private fun ProEngineerStudioSection(
                             state.stereoWidth > 1.02f -> "${(state.stereoWidth * 100f).toInt()}% · WIDE"
                             else -> "100% · NEUTRAL"
                         },
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onStereoWidthChange(1.0f) },
                         onValueChange = onStereoWidthChange
                     )
@@ -2105,7 +2105,7 @@ private fun ProEngineerStudioSection(
                         value = state.delayMix,
                         valueRange = 0f..0.50f,
                         valueText = "${((state.delayMix / 0.50f) * 100f).toInt()}%",
-                        accentColor = ChuneCyberYellow,
+                        accentColor = ChuneChrome,
                         onResetClick = { onDelayMixChange(0.08f) },
                         onValueChange = onDelayMixChange
                     )
@@ -2131,7 +2131,7 @@ private fun ProEngineerStudioSection(
                                     .background(if (selectedSubdiv) ChuneElevatedCard else ChuneBlack)
                                     .border(
                                         width = 1.dp,
-                                        color = if (selectedSubdiv) ChuneCyberYellow else ChuneCardBorder,
+                                        color = if (selectedSubdiv) ChuneChrome else ChuneCardBorder,
                                         shape = RoundedCornerShape(7.dp)
                                     )
                                     .clickable { onDelaySubdivisionChange(subdiv) }
@@ -2142,7 +2142,7 @@ private fun ProEngineerStudioSection(
                                     text = subdiv.shortLabel,
                                     fontSize = 8.5.sp,
                                     fontWeight = if (selectedSubdiv) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selectedSubdiv) ChuneCyberYellow else ChuneTextSecondary
+                                    color = if (selectedSubdiv) ChuneChrome else ChuneTextSecondary
                                 )
                             }
                         }
@@ -2152,7 +2152,7 @@ private fun ProEngineerStudioSection(
                         value = state.vocalVolume,
                         valueRange = 0f..1.50f,
                         valueText = "${(state.vocalVolume * 100f).toInt()}%",
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onVocalVolumeChange(1.0f) },
                         onValueChange = onVocalVolumeChange
                     )
@@ -2176,10 +2176,10 @@ private fun ProEngineerStudioSection(
                             text = if (state.denoiserEnabled) "ACTIVE" else "BYPASSED",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (state.denoiserEnabled) ChuneBlack else ChuneCyberYellow,
+                            color = if (state.denoiserEnabled) ChuneBlack else ChuneChrome,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (state.denoiserEnabled) ChuneNeonGreen else ChuneElevatedCard)
+                                .background(if (state.denoiserEnabled) ChuneMagenta else ChuneElevatedCard)
                                 .clickable { onToggleDenoiser() }
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         )
@@ -2190,7 +2190,7 @@ private fun ProEngineerStudioSection(
                         value = state.denoiserSuppressionAmount,
                         valueRange = 0f..1f,
                         valueText = "${(state.denoiserSuppressionAmount * 100f).toInt()}%",
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onDenoiserSuppressionChange(1.0f) },
                         onValueChange = onDenoiserSuppressionChange
                     )
@@ -2204,7 +2204,7 @@ private fun ProEngineerStudioSection(
                         } else {
                             "${(state.deEsserStrength * 100f).toInt()}%"
                         },
-                        accentColor = ChuneCyberYellow,
+                        accentColor = ChuneChrome,
                         onResetClick = { onDeEsserStrengthChange(0.75f) },
                         onValueChange = onDeEsserStrengthChange
                     )
@@ -2214,7 +2214,7 @@ private fun ProEngineerStudioSection(
                         value = state.deEsserCrossoverHz,
                         valueRange = 3000f..9000f,
                         valueText = String.format(Locale.US, "%.1fkHz", state.deEsserCrossoverHz / 1000f),
-                        accentColor = ChuneCyberYellow,
+                        accentColor = ChuneChrome,
                         labelWidthDp = 84,
                         onResetClick = { onDeEsserCrossoverChange(4800f) },
                         onValueChange = onDeEsserCrossoverChange
@@ -2227,7 +2227,7 @@ private fun ProEngineerStudioSection(
                         valueText = if (state.telemetry.compReductionDb >= 0.1f) {
                             "OPTICAL COMP -${String.format(Locale.US, "%.1f", state.telemetry.compReductionDb)}dB"
                         } else "${(state.tubeDrive * 100f).toInt()}%",
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onTubeDriveChange(0f) },
                         onValueChange = onTubeDriveChange
                     )
@@ -2239,7 +2239,7 @@ private fun ProEngineerStudioSection(
                         valueText = if (state.telemetry.breathReductionDb >= 0.1f) {
                             "BREATH -${String.format(Locale.US, "%.1f", state.telemetry.breathReductionDb)}dB"
                         } else "${(state.breathControlStrength * 100f).toInt()}%",
-                        accentColor = ChuneCyberYellow,
+                        accentColor = ChuneChrome,
                         onResetClick = { onBreathControlChange(0.45f) },
                         onValueChange = onBreathControlChange
                     )
@@ -2253,7 +2253,7 @@ private fun ProEngineerStudioSection(
                         } else {
                             "${(state.plosiveShieldStrength * 100f).toInt()}%"
                         },
-                        accentColor = ChuneCyberYellow,
+                        accentColor = ChuneChrome,
                         onResetClick = { onPlosiveShieldStrengthChange(0.85f) },
                         onValueChange = onPlosiveShieldStrengthChange
                     )
@@ -2263,7 +2263,7 @@ private fun ProEngineerStudioSection(
                         value = state.noiseGateThresholdDb,
                         valueRange = -65f..-28f,
                         valueText = "${state.noiseGateThresholdDb.toInt()} dB",
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onNoiseGateThresholdChange(-50f) },
                         onValueChange = onNoiseGateThresholdChange
                     )
@@ -2273,7 +2273,7 @@ private fun ProEngineerStudioSection(
                         value = state.vocalVolume,
                         valueRange = 0f..1.50f,
                         valueText = "${(state.vocalVolume * 100f).toInt()}%",
-                        accentColor = ChuneNeonGreen,
+                        accentColor = ChuneMagenta,
                         onResetClick = { onVocalVolumeChange(1.0f) },
                         onValueChange = onVocalVolumeChange
                     )

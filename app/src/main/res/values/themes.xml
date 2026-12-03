@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Chune" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#070907</item>
-        <item name="android:navigationBarColor">#070907</item>
-        <item name="android:windowBackground">#070907</item>
+        <item name="android:statusBarColor">#050817</item>
+        <item name="android:navigationBarColor">#050817</item>
+        <item name="android:windowBackground">#050817</item>
     </style>
 </resources>

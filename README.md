@@ -6,7 +6,7 @@
 
 **Chune** is a native, ultra-low-latency real-time vocal pitch-correction ("Auto-Tune") studio application for Android, built with **Kotlin 2.1**, **Jetpack Compose (Material 3)**, **C++17 (Android NDK)**, and **Google Oboe v1.11.2 (AAudio)**.
 
-Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and Cyber Yellow (`#FFD600`)** studio interface in English, Chune delivers an effortless, zero-friction workflow: **open the app and immediately sing & record in real time**.
+Designed with a logo-matched **Midnight Navy (`#050817`), glossy Magenta (`#F13A91`), and Silver-Lilac Chrome (`#C7C9E2`)** studio interface in English, Chune delivers an effortless, zero-friction workflow: **open the app and immediately sing & record in real time**.
 
 ---
 
@@ -33,7 +33,7 @@ Designed with a sleek **Obsidian Black (`#070907`), Neon Green (`#00E676`), and 
 
 ### 3. Real-Time C++17 Auto-Tune DSP Engine v4.0 (`libchune_audio.so`)
 - **Sub-12 ms Low-Latency Oboe + ADPF Pipeline:** Exclusive-mode AAudio full-duplex callback with Android Dynamic Performance Framework (`setPerformanceHintEnabled(true)`), `oboe::LatencyTuner`, zero heap allocations (`~3.24%` single-core CPU @ 48 kHz!), and 16 KB ELF page alignment (Android 15/16 ready).
-- **FFT-Accelerated Probabilistic `pYIN` Pitch Tracker + Dual-Trace Pitch Staircase Visualizer + Vocal-to-MIDI Extractor:** Radix-2 Wiener-Khinchin cross-correlation (`FastFft` + ARM NEON) with multi-candidate Beta-prior valley scoring, rendered live as a dual-trace **Neon-Green Snapped Target Staircase + Cyber-Yellow Sung Pitch Curve** — plus offline `extractVocalMidiNotes` melody transcription to Standard `.mid` files.
+- **FFT-Accelerated Probabilistic `pYIN` Pitch Tracker + Dual-Trace Pitch Staircase Visualizer + Vocal-to-MIDI Extractor:** Radix-2 Wiener-Khinchin cross-correlation (`FastFft` + ARM NEON) with multi-candidate Beta-prior valley scoring, rendered live as a dual-trace **Magenta Snapped Target Staircase + Silver-Lilac Sung Pitch Curve** — plus offline `extractVocalMidiNotes` melody transcription to Standard `.mid` files.
 - **Smart Auto-Key, Flex-Tune, Note Stabilizer, Transpose, Concert Pitch (`432/440/444 Hz`), Tap-BPM & Custom 12-Note Bypass:** Real-time Krumhansl-Schmuckler chroma key detection + 12 root keys (`C`–`B`), 8 scales (*Chromatic, Major, Minor, Harmonic Minor, Major/Minor Pentatonic, Blues, Dark Trap Phrygian*), Antares-style `Flex-Tune` expressive window, Slate-style `Note Stabilizer` anti-flutter hold (`0–120 ms`), `-12..+12 st` pitch `Transpose`, selectable `432 / 440 / 444 Hz` concert pitch tuning, **persistent long-press per-semitone Note Bypass** (`uint16_t` 12-bit pitch-class mask), 18-cent hysteresis, and delayed-onset `5.6 Hz` sustained vibrato.
 - **GCI Epoch TD-PSOLA + 14-Pole LPC Throat/Formant Sculpting:** Glottal Closure Instant phase-locked overlap-add paired with 14-pole Levinson-Durbin Linear Predictive Coding vocal-tract envelope synthesis (`-4.0..+4.0 st` live Throat slider + saved per Custom Preset & Take) — keeping harmonies, deep Trap throat shifts, and Hyperpop vocal lifts clean and natural.
 

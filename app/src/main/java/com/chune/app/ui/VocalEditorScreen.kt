@@ -53,8 +53,8 @@ import com.chune.app.model.StudioViewMode
 import com.chune.app.model.VocalEditorProject
 import com.chune.app.ui.theme.ChuneBlack
 import com.chune.app.ui.theme.ChuneCarbonSurface
-import com.chune.app.ui.theme.ChuneCyberYellow
-import com.chune.app.ui.theme.ChuneNeonGreen
+import com.chune.app.ui.theme.ChuneChrome
+import com.chune.app.ui.theme.ChuneMagenta
 import com.chune.app.ui.theme.ChuneTextMuted
 import com.chune.app.ui.theme.ChuneTextPrimary
 import com.chune.app.ui.theme.ChuneTextSecondary
@@ -103,23 +103,23 @@ fun VocalEditorScreen(
                 Text("VOCAL  +  INSTRUMENTAL", color = ChuneTextSecondary, style = MaterialTheme.typography.labelSmall)
             }
             IconButton(onClick = onUndo, enabled = history.undo.isNotEmpty()) {
-                Icon(Icons.Default.Undo, "Undo", tint = if (history.undo.isNotEmpty()) ChuneNeonGreen else ChuneTextMuted)
+                Icon(Icons.Default.Undo, "Undo", tint = if (history.undo.isNotEmpty()) ChuneMagenta else ChuneTextMuted)
             }
             IconButton(onClick = onRedo, enabled = history.redo.isNotEmpty()) {
-                Icon(Icons.Default.Redo, "Redo", tint = if (history.redo.isNotEmpty()) ChuneNeonGreen else ChuneTextMuted)
+                Icon(Icons.Default.Redo, "Redo", tint = if (history.redo.isNotEmpty()) ChuneMagenta else ChuneTextMuted)
             }
         }
 
         Text("TIMELINE  •  ${(duration.toFloat() / project.sampleRateHz).toInt()} SEC",
-            color = ChuneCyberYellow, style = MaterialTheme.typography.labelMedium)
-        TrackLane("VOCAL", vocalPeaks, ChuneNeonGreen, project.vocalClips, project,
+            color = ChuneChrome, style = MaterialTheme.typography.labelMedium)
+        TrackLane("VOCAL", vocalPeaks, ChuneMagenta, project.vocalClips, project,
             playheadFrames / duration, { playheadFrames = it * duration })
         if (project.instrumentalSourcePath != null && project.instrumentalClips.isNotEmpty()) {
             TrackLane(
                 title = "INSTRUMENTAL${if (project.instrumentalLocked) "  •  LOCKED" else ""}",
                 peaks = instrumentalInfo?.waveformPeaks?.takeIf { it.isNotEmpty() }
                     ?: project.instrumentalWaveformPeaks,
-                color = ChuneCyberYellow,
+                color = ChuneChrome,
                 clips = project.instrumentalClips, project = project,
                 playhead = playheadFrames / duration, onSeek = { playheadFrames = it * duration }
             )
@@ -133,10 +133,10 @@ fun VocalEditorScreen(
         } else {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                 .background(ChuneCarbonSurface).padding(14.dp)) {
-                Text("INSTRUMENTAL", color = ChuneCyberYellow, style = MaterialTheme.typography.labelMedium)
+                Text("INSTRUMENTAL", color = ChuneChrome, style = MaterialTheme.typography.labelMedium)
                 Text("Add a backing track to edit both aligned tracks together.", color = ChuneTextSecondary)
                 Button(onClick = onLoadInstrumental, colors = ButtonDefaults.buttonColors(
-                    containerColor = ChuneCyberYellow, contentColor = ChuneBlack)) { Text("LOAD INSTRUMENTAL") }
+                    containerColor = ChuneChrome, contentColor = ChuneBlack)) { Text("LOAD INSTRUMENTAL") }
             }
         }
 
@@ -144,7 +144,7 @@ fun VocalEditorScreen(
             .background(ChuneCarbonSurface).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Text(if (viewMode == StudioViewMode.NORMAL) "QUICK VOCAL MIX" else "VOCAL DSP",
-                color = ChuneNeonGreen, style = MaterialTheme.typography.labelLarge)
+                color = ChuneMagenta, style = MaterialTheme.typography.labelLarge)
             MacroSlider("TUNE", tuneIntensity, "Natural", "Modern", onTuneChange)
             MacroSlider("CLEAN", denoiseIntensity, "Light", "Strong", onDenoiseChange)
             MacroSlider("SPACE", spaceIntensity, "Dry", "Wide", onSpaceChange)
@@ -242,7 +242,7 @@ private fun TrackLane(
                 }
             } else drawLine(ChuneTextMuted, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
             val playX = playhead.coerceIn(0f, 1f) * size.width
-            drawLine(ChuneCyberYellow, Offset(playX, 0f), Offset(playX, size.height), 2.dp.toPx())
+            drawLine(ChuneChrome, Offset(playX, 0f), Offset(playX, size.height), 2.dp.toPx())
         }
     }
 }
@@ -250,7 +250,7 @@ private fun TrackLane(
 @Composable
 private fun EditButton(label: String, modifier: Modifier = Modifier, action: () -> Unit) {
     Button(onClick = action, modifier = modifier.height(46.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = ChuneCarbonSurface, contentColor = ChuneNeonGreen)) {
+        colors = ButtonDefaults.buttonColors(containerColor = ChuneCarbonSurface, contentColor = ChuneMagenta)) {
         Text(label, fontSize = 10.sp)
     }
 }

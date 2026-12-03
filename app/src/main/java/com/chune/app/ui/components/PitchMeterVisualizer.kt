@@ -34,9 +34,9 @@ import com.chune.app.model.LivePitchTelemetry
 import com.chune.app.ui.theme.ChuneBlack
 import com.chune.app.ui.theme.ChuneCardBorder
 import com.chune.app.ui.theme.ChuneCarbonSurface
-import com.chune.app.ui.theme.ChuneCyberYellow
+import com.chune.app.ui.theme.ChuneChrome
 import com.chune.app.ui.theme.ChuneElevatedCard
-import com.chune.app.ui.theme.ChuneNeonGreen
+import com.chune.app.ui.theme.ChuneMagenta
 import com.chune.app.ui.theme.ChuneTextMuted
 import com.chune.app.ui.theme.ChuneTextPrimary
 import com.chune.app.ui.theme.ChuneTextSecondary
@@ -74,7 +74,7 @@ fun PitchMeterVisualizer(
                 Text(
                     text = if (isPeakHot) "HOT!" else "IN",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isPeakHot) ChuneCyberYellow else ChuneTextSecondary
+                    color = if (isPeakHot) ChuneChrome else ChuneTextSecondary
                 )
                 Spacer(Modifier.width(6.dp))
                 Box(
@@ -91,9 +91,9 @@ fun PitchMeterVisualizer(
                             .background(
                                 Brush.horizontalGradient(
                                     if (isPeakHot) {
-                                        listOf(ChuneCyberYellow, ChuneCyberYellow)
+                                        listOf(ChuneChrome, ChuneChrome)
                                     } else {
-                                        listOf(ChuneNeonGreen, ChuneCyberYellow)
+                                        listOf(ChuneMagenta, ChuneChrome)
                                     }
                                 )
                             )
@@ -112,8 +112,8 @@ fun PitchMeterVisualizer(
                 else -> "READY • SING NOW"
             }
             val statusColor = when {
-                bypassAutoTune -> ChuneCyberYellow
-                telemetry.isVoiced -> ChuneNeonGreen
+                bypassAutoTune -> ChuneChrome
+                telemetry.isVoiced -> ChuneMagenta
                 else -> ChuneTextSecondary
             }
             Text(
@@ -138,7 +138,7 @@ fun PitchMeterVisualizer(
 
                 // Background tuning gauge arc (150 deg -> 390 deg, total 240 deg)
                 drawArc(
-                    color = Color(0xFF1C261F),
+                    color = Color(0xFF202944),
                     startAngle = 150f,
                     sweepAngle = 240f,
                     useCenter = false,
@@ -149,7 +149,7 @@ fun PitchMeterVisualizer(
 
                 // Center 12-o'clock "In-Tune" target tick
                 drawArc(
-                    color = ChuneNeonGreen.copy(alpha = 0.45f),
+                    color = ChuneMagenta.copy(alpha = 0.45f),
                     startAngle = 266f,
                     sweepAngle = 8f,
                     useCenter = false,
@@ -162,7 +162,7 @@ fun PitchMeterVisualizer(
                     val clampedCents = telemetry.centsError.coerceIn(-50f, 50f)
                     val sweep = (clampedCents / 50f) * 110f
                     val inTune = abs(clampedCents) < 12f
-                    val arcColor = if (inTune && !bypassAutoTune) ChuneNeonGreen else ChuneCyberYellow
+                    val arcColor = if (inTune && !bypassAutoTune) ChuneMagenta else ChuneChrome
 
                     // Active pitch correction arc from 270 deg (top center)
                     drawArc(
@@ -182,14 +182,14 @@ fun PitchMeterVisualizer(
                     Text(
                         text = telemetry.targetNoteName,
                         style = MaterialTheme.typography.displayLarge,
-                        color = if (telemetry.isVoiced) ChuneNeonGreen else ChuneTextMuted
+                        color = if (telemetry.isVoiced) ChuneMagenta else ChuneTextMuted
                     )
                     if (telemetry.isVoiced && isProMode) {
                         Text(
                             text = telemetry.targetOctave.toString(),
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
-                            color = ChuneCyberYellow,
+                            color = ChuneChrome,
                             modifier = Modifier.padding(bottom = 8.dp, start = 2.dp)
                         )
                     }
@@ -251,7 +251,7 @@ fun PitchMeterVisualizer(
 
                     val count = pitchHistoryMidi.size.coerceAtLeast(2)
 
-                    // 1. Snapped Auto-Tune Target Staircase (Neon Green step trace when Auto-Tune active)
+                    // 1. Snapped Auto-Tune target staircase (logo-magenta step trace when Auto-Tune is active).
                     if (!bypassAutoTune && targetHistoryMidi.size == pitchHistoryMidi.size) {
                         val targetPath = Path()
                         var prevX = 0f
@@ -280,7 +280,7 @@ fun PitchMeterVisualizer(
 
                         drawPath(
                             path = targetPath,
-                            color = ChuneNeonGreen.copy(alpha = if (isProMode) 0.42f else 0.88f),
+                            color = ChuneMagenta.copy(alpha = if (isProMode) 0.42f else 0.88f),
                             style = Stroke(width = if (isProMode) 1.5.dp.toPx() else 2.4.dp.toPx(), cap = StrokeCap.Round)
                         )
 
@@ -305,13 +305,13 @@ fun PitchMeterVisualizer(
                             }
                             drawPath(
                                 path = smoothedPath,
-                                color = ChuneNeonGreen,
+                                color = ChuneMagenta,
                                 style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
                             )
                         }
                     }
 
-                    // 2. Raw Sung Input Pitch Curve (Cyber Yellow -> Neon Green depending on bypass)
+                    // 2. Raw sung-pitch curve (silver-lilac -> magenta depending on bypass).
                     val sungPath = Path()
                     var sungStarted = false
                     pitchHistoryMidi.forEachIndexed { idx, midi ->
@@ -334,9 +334,9 @@ fun PitchMeterVisualizer(
                         path = sungPath,
                         brush = Brush.horizontalGradient(
                             if (bypassAutoTune) {
-                                listOf(ChuneCyberYellow, ChuneNeonGreen)
+                                listOf(ChuneChrome, ChuneMagenta)
                             } else {
-                                listOf(ChuneCyberYellow.copy(alpha = 0.72f), ChuneCyberYellow)
+                                listOf(ChuneChrome.copy(alpha = 0.72f), ChuneChrome)
                             }
                         ),
                         style = Stroke(

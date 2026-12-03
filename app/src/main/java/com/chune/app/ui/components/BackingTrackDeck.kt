@@ -47,14 +47,14 @@ import com.chune.app.model.InstrumentalTrackInfo
 import com.chune.app.ui.theme.ChuneBlack
 import com.chune.app.ui.theme.ChuneCardBorder
 import com.chune.app.ui.theme.ChuneCarbonSurface
-import com.chune.app.ui.theme.ChuneCyberYellow
+import com.chune.app.ui.theme.ChuneChrome
 import com.chune.app.ui.theme.ChuneElevatedCard
-import com.chune.app.ui.theme.ChuneNeonGreen
-import com.chune.app.ui.theme.ChuneGreenGlow
+import com.chune.app.ui.theme.ChuneMagenta
+import com.chune.app.ui.theme.ChuneMagentaGlow
 import com.chune.app.ui.theme.ChuneTextMuted
 import com.chune.app.ui.theme.ChuneTextPrimary
 import com.chune.app.ui.theme.ChuneTextSecondary
-import com.chune.app.ui.theme.ChuneYellowGlow
+import com.chune.app.ui.theme.ChuneChromeGlow
 import java.util.Locale
 
 @Composable
@@ -99,7 +99,7 @@ fun BackingTrackDeck(
                     horizontalArrangement = Arrangement.Center
                 ) {
                     CircularProgressIndicator(
-                        color = ChuneCyberYellow,
+                        color = ChuneChrome,
                         strokeWidth = 2.5.dp,
                         modifier = Modifier.size(20.dp)
                     )
@@ -107,7 +107,7 @@ fun BackingTrackDeck(
                     Text(
                         text = "Decoding instrumental & detecting musical key...",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = ChuneCyberYellow
+                        color = ChuneChrome
                     )
                 }
             }
@@ -134,7 +134,7 @@ fun BackingTrackDeck(
                             Icon(
                                 imageVector = Icons.Default.LibraryMusic,
                                 contentDescription = "Load Instrumental",
-                                tint = ChuneCyberYellow,
+                                tint = ChuneChrome,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -155,7 +155,7 @@ fun BackingTrackDeck(
                     Text(
                         text = "IMPORT",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ChuneNeonGreen
+                        color = ChuneMagenta
                     )
                 }
             }
@@ -176,7 +176,7 @@ fun BackingTrackDeck(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(if (isPlaying) ChuneCyberYellow else ChuneNeonGreen)
+                                    .background(if (isPlaying) ChuneChrome else ChuneMagenta)
                             ) {
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -200,7 +200,7 @@ fun BackingTrackDeck(
                                 Text(
                                     text = "${formatDuration(positionSec)} / ${formatDuration(track.durationSec)}$keyTag$bpmTag",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = ChuneCyberYellow
+                                    color = ChuneChrome
                                 )
                             }
                         }
@@ -218,24 +218,24 @@ fun BackingTrackDeck(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = when {
-                                        abWaitingB -> ChuneCyberYellow
-                                        abActive -> ChuneNeonGreen
+                                        abWaitingB -> ChuneChrome
+                                        abActive -> ChuneMagenta
                                         else -> ChuneTextSecondary
                                     },
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(
                                             when {
-                                                abWaitingB -> ChuneYellowGlow
-                                                abActive -> ChuneGreenGlow
+                                                abWaitingB -> ChuneChromeGlow
+                                                abActive -> ChuneMagentaGlow
                                                 else -> ChuneElevatedCard
                                             }
                                         )
                                         .border(
                                             1.dp,
                                             when {
-                                                abWaitingB -> ChuneCyberYellow
-                                                abActive -> ChuneNeonGreen
+                                                abWaitingB -> ChuneChrome
+                                                abActive -> ChuneMagenta
                                                 else -> ChuneCardBorder
                                             },
                                             RoundedCornerShape(6.dp)
@@ -252,14 +252,14 @@ fun BackingTrackDeck(
                                 Icon(
                                     imageVector = Icons.Default.Repeat,
                                     contentDescription = "Loop Instrumental",
-                                    tint = if (isLooping) ChuneNeonGreen else ChuneTextSecondary,
+                                    tint = if (isLooping) ChuneMagenta else ChuneTextSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
                             Text(
                                 text = "CHANGE",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ChuneNeonGreen,
+                                color = ChuneMagenta,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable { onPickInstrumental() }
@@ -319,9 +319,9 @@ fun BackingTrackDeck(
 
                                 drawRoundRect(
                                     color = when {
-                                        inAbSection && played -> ChuneNeonGreen
-                                        inAbSection -> ChuneNeonGreen.copy(alpha = 0.45f)
-                                        played -> ChuneCyberYellow
+                                        inAbSection && played -> ChuneMagenta
+                                        inAbSection -> ChuneMagenta.copy(alpha = 0.45f)
+                                        played -> ChuneChrome
                                         else -> ChuneTextMuted.copy(alpha = 0.45f)
                                     },
                                     topLeft = Offset(x, y),
@@ -332,7 +332,7 @@ fun BackingTrackDeck(
                             if (loopStart01 != null) {
                                 val ax = (loopStart01 * size.width).coerceIn(0f, size.width)
                                 drawLine(
-                                    color = ChuneNeonGreen,
+                                    color = ChuneMagenta,
                                     start = Offset(ax, 0f),
                                     end = Offset(ax, size.height),
                                     strokeWidth = 2.dp.toPx()
@@ -341,7 +341,7 @@ fun BackingTrackDeck(
                             if (loopEnd01 != null) {
                                 val bx = (loopEnd01 * size.width).coerceIn(0f, size.width)
                                 drawLine(
-                                    color = ChuneCyberYellow,
+                                    color = ChuneChrome,
                                     start = Offset(bx, 0f),
                                     end = Offset(bx, size.height),
                                     strokeWidth = 2.dp.toPx()
@@ -374,8 +374,8 @@ fun BackingTrackDeck(
                             valueRange = 0f..1.2f,
                             modifier = Modifier.weight(1f).height(26.dp),
                             colors = SliderDefaults.colors(
-                                thumbColor = ChuneCyberYellow,
-                                activeTrackColor = ChuneCyberYellow,
+                                thumbColor = ChuneChrome,
+                                activeTrackColor = ChuneChrome,
                                 inactiveTrackColor = ChuneElevatedCard
                             )
                         )
@@ -409,7 +409,7 @@ fun BackingTrackDeck(
                                     text = "−1 st",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (pitchSemitones > -6) ChuneCyberYellow else ChuneTextMuted,
+                                    color = if (pitchSemitones > -6) ChuneChrome else ChuneTextMuted,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(ChuneElevatedCard)
@@ -429,13 +429,13 @@ fun BackingTrackDeck(
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (pitchSemitones == 0) ChuneTextPrimary else ChuneNeonGreen,
+                                    color = if (pitchSemitones == 0) ChuneTextPrimary else ChuneMagenta,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(if (pitchSemitones == 0) ChuneBlack else ChuneGreenGlow)
+                                        .background(if (pitchSemitones == 0) ChuneBlack else ChuneMagentaGlow)
                                         .border(
                                             1.dp,
-                                            if (pitchSemitones == 0) ChuneCardBorder else ChuneNeonGreen,
+                                            if (pitchSemitones == 0) ChuneCardBorder else ChuneMagenta,
                                             RoundedCornerShape(6.dp)
                                         )
                                         .clickable { onPitchSemitonesChange(0) }
@@ -445,7 +445,7 @@ fun BackingTrackDeck(
                                     text = "+1 st",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (pitchSemitones < 6) ChuneNeonGreen else ChuneTextMuted,
+                                    color = if (pitchSemitones < 6) ChuneMagenta else ChuneTextMuted,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(ChuneElevatedCard)
@@ -477,8 +477,8 @@ fun BackingTrackDeck(
                                 valueRange = 0f..1f,
                                 modifier = Modifier.weight(1f),
                                 colors = SliderDefaults.colors(
-                                    thumbColor = ChuneCyberYellow,
-                                    activeTrackColor = ChuneCyberYellow,
+                                    thumbColor = ChuneChrome,
+                                    activeTrackColor = ChuneChrome,
                                     inactiveTrackColor = ChuneCardBorder
                                 )
                             )
@@ -491,7 +491,7 @@ fun BackingTrackDeck(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (beatDuckingDb >= 0.25f) ChuneCyberYellow else ChuneTextPrimary,
+                                color = if (beatDuckingDb >= 0.25f) ChuneChrome else ChuneTextPrimary,
                                 modifier = Modifier.width(44.dp)
                             )
                         }
