@@ -71,7 +71,7 @@ object VocalEditorPreviewRenderer {
 
                     val bytes = ByteArray(count * bytesPerOutputFrame)
                     for (i in 0 until count) {
-                        val maxPcm = if (outputBits == 16) Short.MAX_VALUE else 8_388_607
+                        val maxPcm = if (outputBits == 16) Short.MAX_VALUE.toInt() else 8_388_607
                         val l = (left[i].coerceIn(-1f, 1f) * maxPcm).roundToInt()
                         val r = (right[i].coerceIn(-1f, 1f) * maxPcm).roundToInt()
                         val offset = i * bytesPerOutputFrame
