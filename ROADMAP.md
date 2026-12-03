@@ -133,7 +133,12 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **20.2** Verify stationary-noise attenuation and sustained-vocal retention at 16, 44.1, and 48 kHz.
 - [x] **20.3** Pass sanitizer/benchmark and Android CI; merge via PR #32.
 
-## Phase 21: Sample-Rate-Invariant Bark Noise-Floor Tracking (in progress)
+## Phase 21: Sample-Rate-Invariant Bark Noise-Floor Tracking
 - [x] **21.1** Convert ambient noise-floor attack, downward tracking, and singing-time minimum tracking to frame-rate-aware time constants.
 - [x] **21.2** Scale the ambient adaptation transition from conservative to faster tracking by elapsed time rather than a fixed frame count.
-- [ ] **21.3** Pass sanitizer/benchmark and Android CI, then merge.
+- [x] **21.3** Pass sanitizer/benchmark and Android CI; merge via PR #33.
+
+## Phase 22: Bark Denoiser Voicing Hangover (in progress)
+- [x] **22.1** Protect the noise estimate through a 45 ms frame-rate-aware hangover after voiced detection falls, avoiding quick detector dropouts at note tails.
+- [x] **22.2** Add a regression comparing intermittent voicing dropouts against a continuously voiced reference signal.
+- [ ] **22.3** Pass sanitizer/benchmark and Android CI, then merge.

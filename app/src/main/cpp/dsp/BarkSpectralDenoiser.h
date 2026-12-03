@@ -55,6 +55,8 @@ private:
     float suppressionAmount_ = 0.65f;
     bool noiseInitialized_ = false;
     int32_t unvoicedFrameCount_ = 0;
+    int32_t voicedFrameCount_ = 0;
+    float voicedHangoverFrames_ = 0.0f;
 
     std::vector<float> sqrtHannWindow_;
     std::vector<float> inFifo_;

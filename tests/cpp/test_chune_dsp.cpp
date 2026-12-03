@@ -639,6 +639,45 @@ void testDynamicDeEsserAndBarkDenoiser() {
                     "Bark denoiser should preserve a sustained 880 Hz vocal at " + std::to_string(rate) + " Hz");
     }
 
+    // Brief pitch-detector dropouts near sustained notes must not make the noise
+    // estimator learn the vocal as room tone. Compare with a continuously-voiced reference.
+    BarkSpectralDenoiser stableVoiceDenoiser;
+    BarkSpectralDenoiser dropoutVoiceDenoiser;
+    stableVoiceDenoiser.prepare(kSr);
+    dropoutVoiceDenoiser.prepare(kSr);
+    stableVoiceDenoiser.setSuppressionAmount(0.80f);
+    dropoutVoiceDenoiser.setSuppressionAmount(0.80f);
+    constexpr int32_t kVoiceFrames = static_cast<int32_t>(kSr * 0.9f);
+    std::vector<float> stableVoice(static_cast<size_t>(kVoiceFrames));
+    std::vector<float> dropoutVoice = stableVoice;
+    rng = 712367U;
+    for (int32_t n = 0; n < kVoiceFrames; ++n) {
+        rng = rng * 1664525U + 1013904223U;
+        const float roomNoise = (static_cast<float>(rng & 0xFFFFU) / 32768.0f - 1.0f) * 0.008f;
+        const float voice = 0.16f * std::sin(kTwoPi * 880.0f * static_cast<float>(n) / kSr);
+        stableVoice[static_cast<size_t>(n)] = voice + roomNoise;
+        dropoutVoice[static_cast<size_t>(n)] = voice + roomNoise;
+    }
+    constexpr int32_t kCallFrames = 256;
+    for (int32_t offset = 0; offset < kVoiceFrames; offset += kCallFrames) {
+        const int32_t count = std::min(kCallFrames, kVoiceFrames - offset);
+        stableVoiceDenoiser.process(stableVoice.data() + offset, count, true);
+        const int32_t frameNumber = offset / kCallFrames;
+        const bool occasionalDropout = frameNumber % 11 == 0 || frameNumber % 11 == 1;
+        dropoutVoiceDenoiser.process(dropoutVoice.data() + offset, count, !occasionalDropout);
+    }
+    double stableVoicePower = 0.0;
+    double dropoutVoicePower = 0.0;
+    for (int32_t n = kSr / 5; n < kVoiceFrames; ++n) {
+        stableVoicePower += stableVoice[static_cast<size_t>(n)] * stableVoice[static_cast<size_t>(n)];
+        dropoutVoicePower += dropoutVoice[static_cast<size_t>(n)] * dropoutVoice[static_cast<size_t>(n)];
+    }
+    const float dropoutRetention = std::sqrt(static_cast<float>(dropoutVoicePower /
+        std::max(stableVoicePower, 1e-12)));
+    EXPECT_TRUE(dropoutRetention > 0.88f,
+                "Short unvoiced detector dropouts should not cause sustained vocal attenuation; ratio=" +
+                std::to_string(dropoutRetention));
+
     // Toggling denoising must not replay audio left in the overlap-add buffer.
     BarkSpectralDenoiser toggleDenoiser;
     toggleDenoiser.prepare(kSr);
