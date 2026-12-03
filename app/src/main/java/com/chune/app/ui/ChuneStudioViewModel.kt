@@ -11,12 +11,17 @@ import com.chune.app.audio.NativeAudioBridge
 import com.chune.app.audio.StudioInterruptionEvent
 import com.chune.app.audio.TakeExporter
 import com.chune.app.audio.TakeRepository
+import com.chune.app.audio.VocalEditorProjectStore
 import com.chune.app.data.StudioPreferencesStore
 import com.chune.app.model.AudioRouteState
 import com.chune.app.model.BuiltInPresets
 import com.chune.app.model.CustomUserPreset
 import com.chune.app.model.DelaySubdivisionUi
 import com.chune.app.model.ExportFormat
+import com.chune.app.model.EditorClip
+import com.chune.app.model.EditorHistory
+import com.chune.app.model.EditorTrack
+import com.chune.app.model.VocalEditorProject
 import com.chune.app.model.HarmonyVoicingUi
 import com.chune.app.model.InstrumentalTrackInfo
 import com.chune.app.model.LivePitchTelemetry
@@ -110,7 +115,8 @@ data class StudioUiState(
     val playingTakeId: String? = null,
     val playingDryStem: Boolean = false,
     val processingTakeId: String? = null,
-    val showTakesSheet: Boolean = false
+    val showTakesSheet: Boolean = false,
+    val editorHistory: EditorHistory? = null
 )
 
 class ChuneStudioViewModel(
@@ -120,6 +126,7 @@ class ChuneStudioViewModel(
     private val engine: AudioEngineController = NativeAudioBridge
     private val routingMonitor = AudioRoutingMonitor(application.applicationContext)
     private val takeRepository = TakeRepository(application.applicationContext)
+    private val editorProjectStore = VocalEditorProjectStore(application.applicationContext)
     private val preferencesStore = StudioPreferencesStore(application.applicationContext)
 
     private val _uiState = MutableStateFlow(StudioUiState())
@@ -1058,6 +1065,18 @@ class ChuneStudioViewModel(
                 )
             }
             val context = getApplication<Application>().applicationContext
+            val preservedSourcePath = withContext(Dispatchers.IO) {
+                runCatching {
+                    val sourceDir = File(context.filesDir, "editor_sources/instrumentals").apply { mkdirs() }
+                    val suffix = (context.contentResolver.getType(uri)?.substringAfter('/') ?: "audio")
+                        .filter { it.isLetterOrDigit() }.take(12).ifBlank { "audio" }
+                    val destination = File(sourceDir, "instrumental_${System.currentTimeMillis()}.$suffix")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        destination.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("Could not open selected instrumental")
+                    destination.absolutePath
+                }.getOrNull()
+            }
             val result = InstrumentalDecoder.decodeFromUri(context, uri)
             result.fold(
                 onSuccess = { decoded ->
@@ -1079,7 +1098,9 @@ class ChuneStudioViewModel(
                         waveformPeaks = decoded.waveformPeaks,
                         detectedKey = detKey,
                         detectedScale = detScale,
-                        detectedBpm = detBpm
+                        detectedBpm = detBpm,
+                        sourcePath = preservedSourcePath,
+                        sampleRateHz = decoded.sampleRate
                     )
 
                     engine.setInstrumentalPitchSemitones(0f)
@@ -2186,6 +2207,94 @@ class ChuneStudioViewModel(
                 }
             }
         }
+    }
+
+    fun openVocalEditor(take: RecordedTake) {
+        val dryPath = take.dryStemPath?.takeIf { it.isNotBlank() }
+        if (dryPath == null) {
+            _uiState.update { it.copy(statusBannerMessage = "This take has no separate dry vocal track. Record a new take to edit vocals independently.") }
+            clearBannerAfterDelay()
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val vocalRate = takeRepository.readWavSampleRate(dryPath)
+            val projectRate = 48_000
+            val vocalFrames = (take.durationSec.coerceAtLeast(0.01f) * vocalRate).toLong().coerceAtLeast(1L)
+            val instrumental = _uiState.value.instrumentalTrack
+            val beatPath = instrumental?.sourcePath?.takeIf { File(it).exists() }
+            val beatRate = instrumental?.sampleRateHz ?: projectRate
+            val beatFrames = instrumental?.let { (it.durationSec * beatRate).toLong().coerceAtLeast(1L) } ?: 0L
+            val freshProject = VocalEditorProject(
+                id = java.util.UUID.nameUUIDFromBytes(take.id.toByteArray()).toString(),
+                title = take.title,
+                sampleRateHz = projectRate,
+                vocalSourcePath = dryPath,
+                instrumentalSourcePath = beatPath,
+                vocalClips = listOf(EditorClip(
+                    sourceStartFrame = 0L,
+                    sourceEndFrame = vocalFrames,
+                    timelineStartFrame = (take.backingStartFrame * projectRate / vocalRate)
+                        .toLong().coerceAtLeast(0L),
+                    sourceSampleRateHz = vocalRate
+                )),
+                instrumentalWaveformPeaks = instrumental?.waveformPeaks ?: emptyList(),
+                instrumentalClips = if (beatPath != null && beatFrames > 0L) listOf(EditorClip(
+                    sourceStartFrame = 0L,
+                    sourceEndFrame = beatFrames,
+                    timelineStartFrame = 0L,
+                    sourceSampleRateHz = beatRate
+                )) else emptyList()
+            )
+            val project = editorProjectStore.load(freshProject.id).getOrNull()
+                ?.takeIf { File(it.vocalSourcePath).exists() }
+                ?: freshProject
+            editorProjectStore.save(project)
+            withContext(Dispatchers.Main) {
+                _uiState.update { it.copy(showTakesSheet = false, editorHistory = EditorHistory(project)) }
+            }
+        }
+    }
+
+    fun closeVocalEditor() {
+        _uiState.update { it.copy(editorHistory = null) }
+    }
+
+    fun applyEditorChange(change: (VocalEditorProject) -> VocalEditorProject) {
+        var changedProject: VocalEditorProject? = null
+        _uiState.update { state ->
+            val history = state.editorHistory ?: return@update state
+            runCatching { history.apply(change(history.project)) }
+                .fold(
+                    onSuccess = { changed ->
+                        changedProject = changed.project
+                        state.copy(editorHistory = changed)
+                    },
+                    onFailure = { state.copy(statusBannerMessage = it.message ?: "Edit is not available") }
+                )
+        }
+        changedProject?.let { project ->
+            viewModelScope.launch(Dispatchers.IO) {
+                editorProjectStore.save(project).onFailure { error ->
+                    _uiState.update { it.copy(statusBannerMessage = "Project save failed: ${error.message ?: "storage error"}") }
+                }
+            }
+        }
+        clearBannerAfterDelay()
+    }
+
+    fun undoEditorChange() {
+        _uiState.update { state -> state.copy(editorHistory = state.editorHistory?.undo()) }
+        persistCurrentEditorProject()
+    }
+
+    fun redoEditorChange() {
+        _uiState.update { state -> state.copy(editorHistory = state.editorHistory?.redo()) }
+        persistCurrentEditorProject()
+    }
+
+    private fun persistCurrentEditorProject() {
+        val project = _uiState.value.editorHistory?.project ?: return
+        viewModelScope.launch(Dispatchers.IO) { editorProjectStore.save(project) }
     }
 
     fun setShowTakesSheet(visible: Boolean) {

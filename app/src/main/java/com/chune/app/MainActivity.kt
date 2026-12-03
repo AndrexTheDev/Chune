@@ -145,7 +145,12 @@ class MainActivity : ComponentActivity() {
                     onDuplicateTake = studioViewModel::duplicateSavedTake,
                     onExportTake = studioViewModel::exportSavedTake,
                     onRenameTake = studioViewModel::renameSavedTake,
-                    onDeleteTake = studioViewModel::deleteSavedTake
+                    onDeleteTake = studioViewModel::deleteSavedTake,
+                    onEditTake = studioViewModel::openVocalEditor,
+                    onCloseVocalEditor = studioViewModel::closeVocalEditor,
+                    onEditorChange = studioViewModel::applyEditorChange,
+                    onUndoEditor = studioViewModel::undoEditorChange,
+                    onRedoEditor = studioViewModel::redoEditorChange
                 )
             }
         }

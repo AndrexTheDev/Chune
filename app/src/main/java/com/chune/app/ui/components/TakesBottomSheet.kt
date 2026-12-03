@@ -96,7 +96,8 @@ fun TakesBottomSheet(
     onDuplicateTake: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
     onRename: (RecordedTake, String) -> Unit,
-    onDelete: (RecordedTake) -> Unit
+    onDelete: (RecordedTake) -> Unit,
+    onEdit: (RecordedTake) -> Unit = {}
 ) {
     var expandedRemixId by remember { mutableStateOf<String?>(null) }
     var retuneUseStudioKey by remember { mutableStateOf(false) }
@@ -259,6 +260,13 @@ fun TakesBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 if (take.hasNonDestructiveStem) {
+                                    ActionChipPill(
+                                        label = "EDIT VOCALS",
+                                        active = false,
+                                        accentYellow = false,
+                                        icon = Icons.Default.Edit,
+                                        onClick = { onEdit(take) }
+                                    )
                                     ActionChipPill(
                                         label = if (isPlayingDry) "STOP DRY" else "PLAY DRY",
                                         active = isPlayingDry,

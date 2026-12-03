@@ -183,7 +183,12 @@ fun ChuneStudioScreen(
     onDuplicateTake: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
     onRenameTake: (RecordedTake, String) -> Unit,
-    onDeleteTake: (RecordedTake) -> Unit
+    onDeleteTake: (RecordedTake) -> Unit,
+    onEditTake: (RecordedTake) -> Unit = {},
+    onCloseVocalEditor: () -> Unit = {},
+    onEditorChange: ((com.chune.app.model.VocalEditorProject) -> com.chune.app.model.VocalEditorProject) -> Unit = {},
+    onUndoEditor: () -> Unit = {},
+    onRedoEditor: () -> Unit = {}
 ) {
     val isProMode = state.viewMode == StudioViewMode.PRO
     val verticalScroll = rememberScrollState()
@@ -194,6 +199,28 @@ fun ChuneStudioScreen(
     var customPresetNameDraft by remember { mutableStateOf("") }
     // Pro Console Tab: 0 = PITCH SURGERY, 1 = SPATIAL FX, 2 = MIC & GATE
     var activeProRackTab by remember { mutableIntStateOf(0) }
+
+    state.editorHistory?.let { history ->
+        VocalEditorScreen(
+            history = history,
+            viewMode = state.viewMode,
+            instrumentalInfo = state.instrumentalTrack,
+            tuneIntensity = (1f - sqrt(state.retuneSpeedMs.coerceIn(0f, 95f) / 95f)).coerceIn(0f, 1f),
+            spaceIntensity = (state.reverbMix / 0.48f).coerceIn(0f, 1f),
+            denoiseIntensity = state.denoiserSuppressionAmount,
+            vocalLevel = state.vocalVolume,
+            onTuneChange = onSimpleTuneIntensityChange,
+            onSpaceChange = onSimpleSpaceMacroChange,
+            onDenoiseChange = onDenoiserSuppressionChange,
+            onVocalLevelChange = onVocalVolumeChange,
+            onProjectChange = onEditorChange,
+            onUndo = onUndoEditor,
+            onRedo = onRedoEditor,
+            onClose = onCloseVocalEditor,
+            onLoadInstrumental = onPickInstrumental
+        )
+        return
+    }
 
     Box(
         modifier = Modifier
@@ -1002,7 +1029,8 @@ fun ChuneStudioScreen(
                 onDuplicateTake = onDuplicateTake,
                 onExportTake = onExportTake,
                 onRename = onRenameTake,
-                onDelete = onDeleteTake
+                onDelete = onDeleteTake,
+                onEdit = onEditTake
             )
         }
 

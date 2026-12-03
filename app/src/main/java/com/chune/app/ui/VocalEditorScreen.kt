@@ -1,0 +1,242 @@
+package com.chune.app.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Redo
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.chune.app.audio.WavPeakReader
+import com.chune.app.model.EditorClip
+import com.chune.app.model.EditorHistory
+import com.chune.app.model.EditorTrack
+import com.chune.app.model.InstrumentalTrackInfo
+import com.chune.app.model.StudioViewMode
+import com.chune.app.model.VocalEditorProject
+import com.chune.app.ui.theme.ChuneBlack
+import com.chune.app.ui.theme.ChuneCarbonSurface
+import com.chune.app.ui.theme.ChuneCyberYellow
+import com.chune.app.ui.theme.ChuneNeonGreen
+import com.chune.app.ui.theme.ChuneTextMuted
+import com.chune.app.ui.theme.ChuneTextPrimary
+import com.chune.app.ui.theme.ChuneTextSecondary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+
+@Composable
+fun VocalEditorScreen(
+    history: EditorHistory,
+    viewMode: StudioViewMode,
+    instrumentalInfo: InstrumentalTrackInfo?,
+    tuneIntensity: Float,
+    spaceIntensity: Float,
+    denoiseIntensity: Float,
+    vocalLevel: Float,
+    onTuneChange: (Float) -> Unit,
+    onSpaceChange: (Float) -> Unit,
+    onDenoiseChange: (Float) -> Unit,
+    onVocalLevelChange: (Float) -> Unit,
+    onProjectChange: ((VocalEditorProject) -> VocalEditorProject) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onClose: () -> Unit,
+    onLoadInstrumental: () -> Unit
+) {
+    val project = history.project
+    var vocalPeaks by remember(project.vocalSourcePath) { mutableStateOf(emptyList<Float>()) }
+    var playheadFrames by remember(project.id) { mutableFloatStateOf(project.durationFrames / 2f) }
+    LaunchedEffect(project.vocalSourcePath) {
+        vocalPeaks = withContext(Dispatchers.IO) { WavPeakReader.read(project.vocalSourcePath) }
+    }
+    val duration = project.durationFrames.coerceAtLeast(1L)
+    val activeClip = project.vocalClips.firstOrNull {
+        playheadFrames.toLong() in it.timelineStartFrame..it.timelineEndFrame(project.sampleRateHz)
+    } ?: project.vocalClips.first()
+
+    Column(
+        Modifier.fillMaxSize().background(ChuneBlack).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close editor", tint = ChuneTextPrimary) }
+            Column(Modifier.weight(1f)) {
+                Text(project.title, color = ChuneTextPrimary, style = MaterialTheme.typography.titleLarge)
+                Text("VOCAL  +  INSTRUMENTAL", color = ChuneTextSecondary, style = MaterialTheme.typography.labelSmall)
+            }
+            IconButton(onClick = onUndo, enabled = history.undo.isNotEmpty()) {
+                Icon(Icons.Default.Undo, "Undo", tint = if (history.undo.isNotEmpty()) ChuneNeonGreen else ChuneTextMuted)
+            }
+            IconButton(onClick = onRedo, enabled = history.redo.isNotEmpty()) {
+                Icon(Icons.Default.Redo, "Redo", tint = if (history.redo.isNotEmpty()) ChuneNeonGreen else ChuneTextMuted)
+            }
+        }
+
+        Text("TIMELINE  •  ${(duration.toFloat() / project.sampleRateHz).toInt()} SEC",
+            color = ChuneCyberYellow, style = MaterialTheme.typography.labelMedium)
+        TrackLane("VOCAL", vocalPeaks, ChuneNeonGreen, project.vocalClips, project,
+            playheadFrames / duration, { playheadFrames = it * duration })
+        if (project.instrumentalSourcePath != null && project.instrumentalClips.isNotEmpty()) {
+            TrackLane(
+                title = "INSTRUMENTAL${if (project.instrumentalLocked) "  •  LOCKED" else ""}",
+                peaks = instrumentalInfo?.waveformPeaks?.takeIf { it.isNotEmpty() }
+                    ?: project.instrumentalWaveformPeaks,
+                color = ChuneCyberYellow,
+                clips = project.instrumentalClips, project = project,
+                playhead = playheadFrames / duration, onSeek = { playheadFrames = it * duration }
+            )
+            Text(
+                if (project.instrumentalLocked) "Beat is protected. Tap to unlock." else "Beat edits enabled.",
+                color = ChuneTextMuted, style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.clickable {
+                    onProjectChange { it.copy(instrumentalLocked = !it.instrumentalLocked, revision = it.revision + 1) }
+                }
+            )
+        } else {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                .background(ChuneCarbonSurface).padding(14.dp)) {
+                Text("INSTRUMENTAL", color = ChuneCyberYellow, style = MaterialTheme.typography.labelMedium)
+                Text("Add a backing track to edit both aligned tracks together.", color = ChuneTextSecondary)
+                Button(onClick = onLoadInstrumental, colors = ButtonDefaults.buttonColors(
+                    containerColor = ChuneCyberYellow, contentColor = ChuneBlack)) { Text("LOAD INSTRUMENTAL") }
+            }
+        }
+
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(ChuneCarbonSurface).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            Text(if (viewMode == StudioViewMode.NORMAL) "QUICK VOCAL MIX" else "VOCAL DSP",
+                color = ChuneNeonGreen, style = MaterialTheme.typography.labelLarge)
+            MacroSlider("TUNE", tuneIntensity, "Natural", "Modern", onTuneChange)
+            MacroSlider("CLEAN", denoiseIntensity, "Light", "Strong", onDenoiseChange)
+            MacroSlider("SPACE", spaceIntensity, "Dry", "Wide", onSpaceChange)
+            MacroSlider("VOCAL LEVEL", vocalLevel / 1.5f, "Low", "High", { onVocalLevelChange(it * 1.5f) })
+            if (viewMode == StudioViewMode.NORMAL) {
+                Text("These adjust the studio chain. Source audio is never overwritten.",
+                    color = ChuneTextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        Text("CUT & EDIT", color = ChuneTextSecondary, style = MaterialTheme.typography.labelMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EditButton("SPLIT", Modifier.weight(1f)) {
+                val point = playheadFrames.toLong().coerceIn(
+                    activeClip.timelineStartFrame + 1,
+                    activeClip.timelineEndFrame(project.sampleRateHz) - 1
+                )
+                onProjectChange { it.split(EditorTrack.VOCAL, activeClip.id, point) }
+            }
+            EditButton("TRIM START", Modifier.weight(1f)) {
+                val newStart = (activeClip.timelineStartFrame + project.sampleRateHz / 2L)
+                    .coerceAtMost(activeClip.timelineEndFrame(project.sampleRateHz) - 1)
+                onProjectChange { it.trimStart(EditorTrack.VOCAL, activeClip.id, newStart) }
+            }
+            EditButton("TRIM END", Modifier.weight(1f)) {
+                val newEnd = (activeClip.timelineEndFrame(project.sampleRateHz) - project.sampleRateHz / 2L)
+                    .coerceAtLeast(activeClip.timelineStartFrame + 1)
+                onProjectChange { it.trimEnd(EditorTrack.VOCAL, activeClip.id, newEnd) }
+            }
+        }
+        Text("Playhead: ${((playheadFrames / project.sampleRateHz).coerceAtLeast(0f)).toInt()} s",
+            color = ChuneTextMuted, style = MaterialTheme.typography.labelSmall)
+        Slider(value = (playheadFrames / duration).coerceIn(0f, 1f),
+            onValueChange = { playheadFrames = it * duration })
+        Spacer(Modifier.weight(1f))
+        if (viewMode == StudioViewMode.NORMAL) {
+            Text("Tap a waveform to place the playhead. Use SPLIT or trim actions; Undo restores the previous edit.",
+                color = ChuneTextMuted, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun MacroSlider(label: String, value: Float, low: String, high: String, onChange: (Float) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = ChuneTextPrimary, style = MaterialTheme.typography.labelSmall, modifier = Modifier.width(78.dp))
+        Text(low, color = ChuneTextMuted, fontSize = 9.sp)
+        Slider(value.coerceIn(0f, 1f), onValueChange = onChange, modifier = Modifier.weight(1f).height(34.dp))
+        Text(high, color = ChuneTextMuted, fontSize = 9.sp)
+    }
+}
+
+@Composable
+private fun TrackLane(
+    title: String,
+    peaks: List<Float>,
+    color: Color,
+    clips: List<EditorClip>,
+    project: VocalEditorProject,
+    playhead: Float,
+    onSeek: (Float) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ChuneCarbonSurface).padding(10.dp)) {
+        Text(title, color = color, style = MaterialTheme.typography.labelMedium)
+        Canvas(Modifier.fillMaxWidth().height(78.dp).pointerInput(project.id, project.revision) {
+            detectTapGestures { tap -> onSeek((tap.x / size.width).coerceIn(0f, 1f)) }
+        }) {
+            val duration = project.durationFrames.coerceAtLeast(1L).toFloat()
+            clips.forEach { clip ->
+                val left = clip.timelineStartFrame / duration * size.width
+                val right = clip.timelineEndFrame(project.sampleRateHz) / duration * size.width
+                drawRoundRect(color.copy(alpha = 0.10f), Offset(left, 2f),
+                    Size(max(0f, right - left), size.height - 4f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f))
+            }
+            if (peaks.isNotEmpty()) {
+                val barStep = size.width / peaks.size
+                peaks.forEachIndexed { index, peak ->
+                    val x = index * barStep + barStep / 2f
+                    val height = (peak.coerceIn(0f, 1f) * size.height * 0.82f).coerceAtLeast(2f)
+                    drawLine(color, Offset(x, size.height / 2f - height / 2f),
+                        Offset(x, size.height / 2f + height / 2f), strokeWidth = max(1f, barStep * 0.55f), cap = StrokeCap.Round)
+                }
+            } else drawLine(ChuneTextMuted, Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f), 1f)
+            val playX = playhead.coerceIn(0f, 1f) * size.width
+            drawLine(ChuneCyberYellow, Offset(playX, 0f), Offset(playX, size.height), 2.dp.toPx())
+        }
+    }
+}
+
+@Composable
+private fun EditButton(label: String, modifier: Modifier = Modifier, action: () -> Unit) {
+    Button(onClick = action, modifier = modifier.height(46.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = ChuneCarbonSurface, contentColor = ChuneNeonGreen)) {
+        Text(label, fontSize = 10.sp)
+    }
+}

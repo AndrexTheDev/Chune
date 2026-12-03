@@ -162,7 +162,7 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **26.2** Verify unity-gain reconstruction with latency alignment at zero suppression.
 - [x] **26.3** Pass sanitizer/benchmark and Android CI; merge via PR #39.
 
-## Phase 27: On-the-Go Two-Track Vocal Editor Research
-- [x] **27.1** Audit Chune's existing take, dry-stem, instrumental, offline DSP, and export paths.
-- [x] **27.2** Specify a two-track, non-destructive editor with shared timeline, synchronized preview, quick effects, high-quality export, and NORMAL-only contextual guidance.
-- [ ] **27.3** Review the design and begin staged implementation.
+## Phase 27: On-the-Go Two-Track Vocal Editor
+- [x] **27.1** Audit existing take, dry-stem, instrumental, offline DSP, and export paths; document architecture and staged implementation in `docs/RESEARCH_ON_THE_GO_VOCAL_EDITOR.md` (PR #40).
+- [x] **27.2** Implement a first editor slice: frame-addressed non-destructive clips, source-rate mapping, split/trim/undo/redo, versioned project persistence, saved instrumental source copy, waveform overview, and two-track NORMAL/PRO screen entry from eligible takes.
+- [ ] **27.3** Add a shared sample-synchronous preview transport, project-level effect state/render parity, contextual NORMAL-only guidance for all key states, ripple delete/clip move/fades, and high-quality project export.

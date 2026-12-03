@@ -260,7 +260,9 @@ data class InstrumentalTrackInfo(
     val waveformPeaks: List<Float>,
     val detectedKey: MusicalKey?,
     val detectedScale: MusicalScale?,
-    val detectedBpm: Int = 120
+    val detectedBpm: Int = 120,
+    val sourcePath: String? = null,
+    val sampleRateHz: Int = 48_000
 )
 
 enum class StudioViewMode {

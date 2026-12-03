@@ -6,6 +6,10 @@ import com.chune.app.audio.TakeMetadataCodec
 import com.chune.app.audio.TakeMetadataSnapshot
 import com.chune.app.data.StudioPreferencesStore
 import com.chune.app.model.AudioRouteState
+import com.chune.app.model.EditorClip
+import com.chune.app.model.EditorHistory
+import com.chune.app.model.EditorTrack
+import com.chune.app.model.VocalEditorProject
 import com.chune.app.model.BuiltInPresets
 import com.chune.app.model.CustomUserPreset
 import com.chune.app.model.DelaySubdivisionUi
@@ -17,11 +21,62 @@ import com.chune.app.model.RecordedTake
 import com.chune.app.ui.components.formatDuration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.sin
 
 class StudioModelsTest {
+
+    @Test
+    fun `editor split and trim preserve exact source frame mapping`() {
+        val source = EditorClip(id = "v1", sourceStartFrame = 100, sourceEndFrame = 1_100, timelineStartFrame = 0)
+        val project = VocalEditorProject(title = "Song", sampleRateHz = 48_000,
+            vocalSourcePath = "/takes/vocal.wav", instrumentalSourcePath = null,
+            vocalClips = listOf(source))
+        val split = project.split(EditorTrack.VOCAL, "v1", 400)
+        assertEquals(2, split.vocalClips.size)
+        assertEquals(100L, split.vocalClips[0].sourceStartFrame)
+        assertEquals(500L, split.vocalClips[0].sourceEndFrame)
+        assertEquals(500L, split.vocalClips[1].sourceStartFrame)
+        assertEquals(400L, split.vocalClips[1].timelineStartFrame)
+        val trimmed = split.trimStart(EditorTrack.VOCAL, "v1", 100)
+        assertEquals(200L, trimmed.vocalClips[0].sourceStartFrame)
+        assertEquals(100L, trimmed.vocalClips[0].timelineStartFrame)
+    }
+
+    @Test
+    fun `editor maps source frames to project timeline across sample rates`() {
+        val clip = EditorClip(id = "v44", sourceStartFrame = 0, sourceEndFrame = 44_100,
+            timelineStartFrame = 0, sourceSampleRateHz = 44_100)
+        assertEquals(48_000L, clip.durationFrames(48_000))
+        assertEquals(22_050L, clip.sourceFrameAtTimelineFrame(24_000, 48_000))
+    }
+
+    @Test
+    fun `editor locked beat prevents accidental edits and unlock enables operations`() {
+        val beat = EditorClip(id = "b1", sourceStartFrame = 0, sourceEndFrame = 2_000, timelineStartFrame = 0)
+        val project = VocalEditorProject(title = "Song", sampleRateHz = 48_000,
+            vocalSourcePath = "/takes/vocal.wav", instrumentalSourcePath = "/beats/beat.wav",
+            vocalClips = listOf(EditorClip(sourceStartFrame = 0, sourceEndFrame = 500, timelineStartFrame = 0)),
+            instrumentalClips = listOf(beat))
+        assertThrows(IllegalArgumentException::class.java) {
+            project.split(EditorTrack.INSTRUMENTAL, "b1", 1_000)
+        }
+        val unlocked = project.copy(instrumentalLocked = false)
+        assertEquals(2, unlocked.split(EditorTrack.INSTRUMENTAL, "b1", 1_000).instrumentalClips.size)
+    }
+
+    @Test
+    fun `editor undo redo restores immutable project revisions`() {
+        val project = VocalEditorProject(title = "Song", sampleRateHz = 48_000,
+            vocalSourcePath = "/takes/vocal.wav", instrumentalSourcePath = null,
+            vocalClips = listOf(EditorClip(id = "v1", sourceStartFrame = 0, sourceEndFrame = 1000, timelineStartFrame = 0)))
+        val history = EditorHistory(project).apply(project.trimEnd(EditorTrack.VOCAL, "v1", 750))
+        assertEquals(750L, history.project.vocalClips.single().sourceEndFrame)
+        assertEquals(1000L, history.undo().project.vocalClips.single().sourceEndFrame)
+        assertEquals(750L, history.undo().redo().project.vocalClips.single().sourceEndFrame)
+    }
 
     @Test
     fun `phone microphone without headphones requires headphone safety gate`() {
