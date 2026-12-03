@@ -143,6 +143,11 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **22.2** Add a regression comparing intermittent voicing dropouts against a continuously voiced reference signal.
 - [x] **22.3** Pass sanitizer/benchmark and Android CI; merge via PRs #34 and #35.
 
-## Phase 23: Ambient Noise-Rise Adaptation Regression (in progress)
+## Phase 23: Ambient Noise-Rise Adaptation Regression
 - [x] **23.1** Verify the Bark denoiser relearns a persistent increase in ambient noise after initial room-floor calibration.
-- [ ] **23.2** Run full validation and merge the regression.
+- [x] **23.2** Pass sanitizer/benchmark and Android CI; merge via PR #36.
+
+## Phase 24: Denoiser Suppression-Bypass Buffer Safety (in progress)
+- [x] **24.1** Clear partial STFT and overlap-add state when suppression crosses the bypass threshold in either direction.
+- [x] **24.2** Add regression coverage proving a zero-suppression bypass cannot replay pre-bypass audio.
+- [ ] **24.3** Pass sanitizer/benchmark and Android CI, then merge.

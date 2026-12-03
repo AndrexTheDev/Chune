@@ -737,6 +737,28 @@ void testDynamicDeEsserAndBarkDenoiser() {
         [](float a, float b) { return std::fabs(a) < std::fabs(b); });
     EXPECT_TRUE(std::fabs(stalePeak) < 1e-6f,
                 "Denoiser off/on toggle must not emit stale overlap-add audio from before bypass");
+
+    BarkSpectralDenoiser suppressionBypass;
+    suppressionBypass.prepare(kSr);
+    std::vector<float> pendingBeforeBypass(1024, 0.0f);
+    for (size_t n = 0; n < pendingBeforeBypass.size(); ++n) {
+        pendingBeforeBypass[n] = 0.25f * std::sin(kTwoPi * 330.0f * static_cast<float>(n) / kSr);
+    }
+    suppressionBypass.process(pendingBeforeBypass.data(), static_cast<int32_t>(pendingBeforeBypass.size()), true);
+    suppressionBypass.setSuppressionAmount(0.0f);
+    std::vector<float> bypassedInput(1024, 0.0f);
+    suppressionBypass.process(bypassedInput.data(), static_cast<int32_t>(bypassedInput.size()), false);
+    EXPECT_TRUE(std::all_of(bypassedInput.begin(), bypassedInput.end(),
+                [](float sample) { return sample == 0.0f; }),
+                "Zero-suppression bypass should leave input samples untouched");
+    suppressionBypass.setSuppressionAmount(0.65f);
+    std::vector<float> silenceAfterSuppressionToggle(1024, 0.0f);
+    suppressionBypass.process(silenceAfterSuppressionToggle.data(),
+        static_cast<int32_t>(silenceAfterSuppressionToggle.size()), false);
+    const float suppressionTogglePeak = *std::max_element(silenceAfterSuppressionToggle.begin(),
+        silenceAfterSuppressionToggle.end(), [](float a, float b) { return std::fabs(a) < std::fabs(b); });
+    EXPECT_TRUE(std::fabs(suppressionTogglePeak) < 1e-6f,
+                "Zero-suppression off/on transition must not replay stale overlap-add audio");
 }
 
 void testLpcFormantPsolaAndDiatonicHarmony() {
