@@ -41,15 +41,9 @@ public:
     bool isEnabled() const { return enabled_; }
 
     void setSuppressionAmount(float amount01) {
-        const float clamped = clampf(amount01, 0.0f, 1.0f);
-        const bool wasBypassed = suppressionAmount_ < 0.02f;
-        const bool willBeBypassed = clamped < 0.02f;
-        suppressionAmount_ = clamped;
-        if (wasBypassed != willBeBypassed) {
-            // Like enable/disable transitions, entering or leaving zero-suppression
-            // bypass must discard pending STFT/overlap-add audio to prevent stale replay.
-            reset();
-        }
+        // Keep the STFT running at zero suppression too: bypassing its processing would
+        // change signal latency, while resetting overlap-add state would create a gap.
+        suppressionAmount_ = clampf(amount01, 0.0f, 1.0f);
     }
 
     // Zero-allocation real-time block processor

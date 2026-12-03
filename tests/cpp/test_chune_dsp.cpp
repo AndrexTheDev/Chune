@@ -774,27 +774,30 @@ void testDynamicDeEsserAndBarkDenoiser() {
     EXPECT_TRUE(std::fabs(stalePeak) < 1e-6f,
                 "Denoiser off/on toggle must not emit stale overlap-add audio from before bypass");
 
-    BarkSpectralDenoiser suppressionBypass;
-    suppressionBypass.prepare(kSr);
-    std::vector<float> pendingBeforeBypass(1024, 0.0f);
-    for (size_t n = 0; n < pendingBeforeBypass.size(); ++n) {
-        pendingBeforeBypass[n] = 0.25f * std::sin(kTwoPi * 330.0f * static_cast<float>(n) / kSr);
+    BarkSpectralDenoiser zeroSuppression;
+    zeroSuppression.prepare(kSr);
+    zeroSuppression.setSuppressionAmount(0.0f);
+    constexpr int32_t kZeroSuppressionFrames = 4096;
+    std::vector<float> zeroSuppressionTone(static_cast<size_t>(kZeroSuppressionFrames));
+    for (int32_t n = 0; n < kZeroSuppressionFrames; ++n) {
+        zeroSuppressionTone[static_cast<size_t>(n)] =
+            0.25f * std::sin(kTwoPi * 330.0f * static_cast<float>(n) / kSr);
     }
-    suppressionBypass.process(pendingBeforeBypass.data(), static_cast<int32_t>(pendingBeforeBypass.size()), true);
-    suppressionBypass.setSuppressionAmount(0.0f);
-    std::vector<float> bypassedInput(1024, 0.0f);
-    suppressionBypass.process(bypassedInput.data(), static_cast<int32_t>(bypassedInput.size()), false);
-    EXPECT_TRUE(std::all_of(bypassedInput.begin(), bypassedInput.end(),
-                [](float sample) { return sample == 0.0f; }),
-                "Zero-suppression bypass should leave input samples untouched");
-    suppressionBypass.setSuppressionAmount(0.65f);
-    std::vector<float> silenceAfterSuppressionToggle(1024, 0.0f);
-    suppressionBypass.process(silenceAfterSuppressionToggle.data(),
-        static_cast<int32_t>(silenceAfterSuppressionToggle.size()), false);
-    const float suppressionTogglePeak = *std::max_element(silenceAfterSuppressionToggle.begin(),
-        silenceAfterSuppressionToggle.end(), [](float a, float b) { return std::fabs(a) < std::fabs(b); });
-    EXPECT_TRUE(std::fabs(suppressionTogglePeak) < 1e-6f,
-                "Zero-suppression off/on transition must not replay stale overlap-add audio");
+    const std::vector<float> zeroSuppressionInput = zeroSuppressionTone;
+    zeroSuppression.process(zeroSuppressionTone.data(), kZeroSuppressionFrames, true);
+    double bypassAlignedError = 0.0;
+    double bypassReferencePower = 0.0;
+    // The first complete causal STFT frame imposes one FFT-window of latency.
+    for (int32_t n = BarkSpectralDenoiser::kFftSize; n < kZeroSuppressionFrames; ++n) {
+        const float expected = zeroSuppressionInput[static_cast<size_t>(n - BarkSpectralDenoiser::kFftSize)];
+        const float actual = zeroSuppressionTone[static_cast<size_t>(n)];
+        bypassAlignedError += (actual - expected) * (actual - expected);
+        bypassReferencePower += expected * expected;
+    }
+    const float bypassAlignedRmsError = std::sqrt(static_cast<float>(bypassAlignedError /
+        std::max(bypassReferencePower, 1e-12)));
+    EXPECT_TRUE(bypassAlignedRmsError < 1e-4f,
+                "Zero suppression should preserve the STFT's fixed latency and reconstruct an unattenuated signal");
 }
 
 void testLpcFormantPsolaAndDiatonicHarmony() {
