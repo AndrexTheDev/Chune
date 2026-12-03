@@ -15,7 +15,14 @@ object VocalEditorPreviewRenderer {
     private const val BLOCK_FRAMES = 2_048
     private const val MAX_PREVIEW_SECONDS = 600L
 
-    fun render(project: VocalEditorProject, output: File): Result<File> = runCatching {
+    fun render(project: VocalEditorProject, output: File): Result<File> =
+        renderInternal(project, output, OUTPUT_BITS)
+
+    /** Render the edited vocal to full-resolution PCM24 WAV for project export. */
+    fun render24Bit(project: VocalEditorProject, output: File): Result<File> =
+        renderInternal(project, output, 24)
+
+    private fun renderInternal(project: VocalEditorProject, output: File, outputBits: Int): Result<File> = runCatching {
         require(project.sampleRateHz in 8_000..192_000)
         val outputFrames = project.durationFrames.coerceAtLeast(1L)
         require(outputFrames <= project.sampleRateHz.toLong() * MAX_PREVIEW_SECONDS) {
@@ -35,13 +42,15 @@ object VocalEditorPreviewRenderer {
                 }
                 require(clip.sourceEndFrame <= wav.frameCount) { "Vocal clip extends past the source WAV" }
             }
-            val bytesPerOutputFrame = OUTPUT_CHANNELS * (OUTPUT_BITS / 8)
+            require(outputBits == 16 || outputBits == 24)
+            val bytesPerSample = outputBits / 8
+            val bytesPerOutputFrame = OUTPUT_CHANNELS * bytesPerSample
             val outputDataBytes = outputFrames * bytesPerOutputFrame
             require(outputDataBytes <= 0xFFFF_FFFFL - 36L) { "Preview WAV is too large" }
 
             RandomAccessFile(output, "rw").use { target ->
                 target.setLength(0L)
-                writePcm16StereoHeader(target, project.sampleRateHz, outputFrames.toInt())
+                writePcmStereoHeader(target, project.sampleRateHz, outputFrames.toInt(), outputBits)
                 var blockStart = 0L
                 while (blockStart < outputFrames) {
                     val count = minOf(BLOCK_FRAMES.toLong(), outputFrames - blockStart).toInt()
@@ -62,13 +71,14 @@ object VocalEditorPreviewRenderer {
 
                     val bytes = ByteArray(count * bytesPerOutputFrame)
                     for (i in 0 until count) {
-                        val l = (left[i].coerceIn(-1f, 1f) * Short.MAX_VALUE).roundToInt().toShort().toInt()
-                        val r = (right[i].coerceIn(-1f, 1f) * Short.MAX_VALUE).roundToInt().toShort().toInt()
+                        val maxPcm = if (outputBits == 16) Short.MAX_VALUE else 8_388_607
+                        val l = (left[i].coerceIn(-1f, 1f) * maxPcm).roundToInt()
+                        val r = (right[i].coerceIn(-1f, 1f) * maxPcm).roundToInt()
                         val offset = i * bytesPerOutputFrame
-                        bytes[offset] = l.toByte()
-                        bytes[offset + 1] = (l shr 8).toByte()
-                        bytes[offset + 2] = r.toByte()
-                        bytes[offset + 3] = (r shr 8).toByte()
+                        repeat(bytesPerSample) { byte ->
+                            bytes[offset + byte] = (l shr (byte * 8)).toByte()
+                            bytes[offset + bytesPerSample + byte] = (r shr (byte * 8)).toByte()
+                        }
                     }
                     target.write(bytes)
                     blockStart = blockEnd
@@ -184,8 +194,9 @@ object VocalEditorPreviewRenderer {
         return WavInfo(channels, sampleRate, bytesPerFrame, dataOffset, frameCount)
     }
 
-    private fun writePcm16StereoHeader(file: RandomAccessFile, sampleRateHz: Int, frames: Int) {
-        val dataSize = frames.toLong() * OUTPUT_CHANNELS * (OUTPUT_BITS / 8)
+    private fun writePcmStereoHeader(file: RandomAccessFile, sampleRateHz: Int, frames: Int, bits: Int) {
+        val bytesPerSample = bits / 8
+        val dataSize = frames.toLong() * OUTPUT_CHANNELS * bytesPerSample
         file.writeBytes("RIFF")
         writeIntLE(file, (dataSize + 36L).toInt())
         file.writeBytes("WAVEfmt ")
@@ -193,9 +204,9 @@ object VocalEditorPreviewRenderer {
         writeShortLE(file, 1)
         writeShortLE(file, OUTPUT_CHANNELS)
         writeIntLE(file, sampleRateHz)
-        writeIntLE(file, sampleRateHz * OUTPUT_CHANNELS * (OUTPUT_BITS / 8))
-        writeShortLE(file, OUTPUT_CHANNELS * (OUTPUT_BITS / 8))
-        writeShortLE(file, OUTPUT_BITS)
+        writeIntLE(file, sampleRateHz * OUTPUT_CHANNELS * bytesPerSample)
+        writeShortLE(file, OUTPUT_CHANNELS * bytesPerSample)
+        writeShortLE(file, bits)
         file.writeBytes("data")
         writeIntLE(file, dataSize.toInt())
     }

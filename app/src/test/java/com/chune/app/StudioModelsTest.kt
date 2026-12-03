@@ -123,6 +123,33 @@ class StudioModelsTest {
     }
 
     @Test
+    fun `editor project export renders stereo PCM24 without quantizing to preview PCM16`() {
+        val directory = createTempDir(prefix = "chune-editor-pcm24-")
+        try {
+            val source = File(directory, "source.wav")
+            val output = File(directory, "project-24bit.wav")
+            writeMono16Wav(source, 8_000, shortArrayOf(16_384, -16_384))
+            val project = VocalEditorProject(title = "24-bit export", sampleRateHz = 8_000,
+                vocalSourcePath = source.absolutePath, instrumentalSourcePath = null,
+                vocalClips = listOf(EditorClip(sourceStartFrame = 0, sourceEndFrame = 2,
+                    timelineStartFrame = 0, sourceSampleRateHz = 8_000)))
+            assertTrue(VocalEditorPreviewRenderer.render24Bit(project, output).isSuccess)
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(34L)
+                assertEquals(24, readShortLe(wav))
+                wav.seek(44L)
+                val b0 = wav.read()
+                val b1 = wav.read()
+                val b2 = wav.read()
+                val left = b0 or (b1 shl 8) or (b2 shl 16)
+                assertEquals(4_194_304, left)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `backing timeline offset converts from beat sample rate not vocal sample rate`() {
         assertEquals(24_000L, convertAudioFrames(22_050L, 44_100, 48_000))
         assertEquals(22_050L, convertAudioFrames(24_000L, 48_000, 44_100))
