@@ -157,7 +157,12 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **25.1** Compare contiguous processing with irregular sub-hop callback blocks, including one-sample and partial-hop boundaries.
 - [x] **25.2** Pass sanitizer/benchmark and Android CI; merge via PR #38.
 
-## Phase 26: Fixed-Latency Zero-Suppression Mode (in progress)
+## Phase 26: Fixed-Latency Zero-Suppression Mode
 - [x] **26.1** Keep STFT processing active at zero suppression so changing the strength does not bypass the denoiser's fixed processing latency.
 - [x] **26.2** Verify unity-gain reconstruction with latency alignment at zero suppression.
-- [ ] **26.3** Pass sanitizer/benchmark and Android CI, then merge.
+- [x] **26.3** Pass sanitizer/benchmark and Android CI; merge via PR #39.
+
+## Phase 27: On-the-Go Two-Track Vocal Editor Research
+- [x] **27.1** Audit Chune's existing take, dry-stem, instrumental, offline DSP, and export paths.
+- [x] **27.2** Specify a two-track, non-destructive editor with shared timeline, synchronized preview, quick effects, high-quality export, and NORMAL-only contextual guidance.
+- [ ] **27.3** Review the design and begin staged implementation.
