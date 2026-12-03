@@ -719,6 +719,42 @@ void testDynamicDeEsserAndBarkDenoiser() {
                 "Short unvoiced detector dropouts should not cause sustained vocal attenuation; ratio=" +
                 std::to_string(dropoutRetention));
 
+    // Block partitioning must not change STFT state or output for the same stream,
+    // including calls that end mid-hop or split a hop across callbacks.
+    BarkSpectralDenoiser contiguousDenoiser;
+    BarkSpectralDenoiser irregularDenoiser;
+    contiguousDenoiser.prepare(kSr);
+    irregularDenoiser.prepare(kSr);
+    contiguousDenoiser.setSuppressionAmount(0.73f);
+    irregularDenoiser.setSuppressionAmount(0.73f);
+    constexpr int32_t kPartitionFrames = 12347;
+    std::vector<float> contiguousSignal(static_cast<size_t>(kPartitionFrames));
+    for (int32_t n = 0; n < kPartitionFrames; ++n) {
+        const float time = static_cast<float>(n) / kSr;
+        contiguousSignal[static_cast<size_t>(n)] = 0.21f * std::sin(kTwoPi * 440.0f * time) +
+            0.025f * std::sin(kTwoPi * 7100.0f * time) +
+            0.003f * std::sin(kTwoPi * 173.0f * time);
+    }
+    std::vector<float> irregularSignal = contiguousSignal;
+    contiguousDenoiser.process(contiguousSignal.data(), kPartitionFrames, true);
+    constexpr std::array<int32_t, 7> irregularChunks = {1, 113, 17, 509, 256, 41, 997};
+    int32_t partitionOffset = 0;
+    size_t chunkIndex = 0;
+    while (partitionOffset < kPartitionFrames) {
+        const int32_t count = std::min(irregularChunks[chunkIndex % irregularChunks.size()],
+                                       kPartitionFrames - partitionOffset);
+        irregularDenoiser.process(irregularSignal.data() + partitionOffset, count, true);
+        partitionOffset += count;
+        ++chunkIndex;
+    }
+    float maxPartitionDifference = 0.0f;
+    for (int32_t n = 0; n < kPartitionFrames; ++n) {
+        maxPartitionDifference = std::max(maxPartitionDifference,
+            std::fabs(contiguousSignal[static_cast<size_t>(n)] - irregularSignal[static_cast<size_t>(n)]));
+    }
+    EXPECT_TRUE(maxPartitionDifference < 1e-6f,
+                "Bark denoiser output should be invariant to irregular callback chunk boundaries");
+
     // Toggling denoising must not replay audio left in the overlap-add buffer.
     BarkSpectralDenoiser toggleDenoiser;
     toggleDenoiser.prepare(kSr);
