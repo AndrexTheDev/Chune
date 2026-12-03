@@ -150,7 +150,9 @@ class MainActivity : ComponentActivity() {
                     onCloseVocalEditor = studioViewModel::closeVocalEditor,
                     onEditorChange = studioViewModel::applyEditorChange,
                     onUndoEditor = studioViewModel::undoEditorChange,
-                    onRedoEditor = studioViewModel::redoEditorChange
+                    onRedoEditor = studioViewModel::redoEditorChange,
+                    onToggleEditorPreview = studioViewModel::toggleEditorPreview,
+                    onSeekEditorPreview = studioViewModel::seekEditorPreview
                 )
             }
         }

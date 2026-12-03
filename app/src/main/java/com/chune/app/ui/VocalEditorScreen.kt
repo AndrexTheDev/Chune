@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Redo
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Button
@@ -67,6 +69,11 @@ fun VocalEditorScreen(
     history: EditorHistory,
     viewMode: StudioViewMode,
     instrumentalInfo: InstrumentalTrackInfo?,
+    previewLoading: Boolean,
+    previewPlaying: Boolean,
+    previewPositionFrames: Long,
+    onTogglePreview: (Long) -> Unit,
+    onSeekPreview: (Long) -> Unit,
     tuneIntensity: Float,
     spaceIntensity: Float,
     denoiseIntensity: Float,
@@ -87,6 +94,9 @@ fun VocalEditorScreen(
     LaunchedEffect(project.vocalSourcePath) {
         vocalPeaks = withContext(Dispatchers.IO) { WavPeakReader.read(project.vocalSourcePath) }
     }
+    LaunchedEffect(previewPositionFrames, previewPlaying) {
+        if (previewPlaying) playheadFrames = previewPositionFrames.toFloat()
+    }
     val duration = project.durationFrames.coerceAtLeast(1L)
     val activeClip = project.vocalClips.firstOrNull {
         playheadFrames.toLong() in it.timelineStartFrame..it.timelineEndFrame(project.sampleRateHz)
@@ -101,6 +111,18 @@ fun VocalEditorScreen(
             Column(Modifier.weight(1f)) {
                 Text(project.title, color = ChuneTextPrimary, style = MaterialTheme.typography.titleLarge)
                 Text("VOCAL  +  INSTRUMENTAL", color = ChuneTextSecondary, style = MaterialTheme.typography.labelSmall)
+            }
+            IconButton(onClick = { onTogglePreview(playheadFrames.toLong()) },
+                enabled = instrumentalInfo != null && !previewLoading) {
+                Icon(
+                    if (previewPlaying) Icons.Default.Stop else Icons.Default.PlayArrow,
+                    contentDescription = when {
+                        previewLoading -> "Preparing synchronized preview"
+                        previewPlaying -> "Stop synchronized preview"
+                        else -> "Play synchronized preview"
+                    },
+                    tint = if (instrumentalInfo != null && !previewLoading) ChuneChrome else ChuneTextMuted
+                )
             }
             IconButton(onClick = onUndo, enabled = history.undo.isNotEmpty()) {
                 Icon(Icons.Default.Undo, "Undo", tint = if (history.undo.isNotEmpty()) ChuneMagenta else ChuneTextMuted)
@@ -191,10 +213,13 @@ fun VocalEditorScreen(
         Text("Playhead: ${((playheadFrames / project.sampleRateHz).coerceAtLeast(0f)).toInt()} s",
             color = ChuneTextMuted, style = MaterialTheme.typography.labelSmall)
         Slider(value = (playheadFrames / duration).coerceIn(0f, 1f),
-            onValueChange = { playheadFrames = it * duration })
+            onValueChange = {
+                playheadFrames = it * duration
+                onSeekPreview(playheadFrames.toLong())
+            })
         Spacer(Modifier.weight(1f))
         if (viewMode == StudioViewMode.NORMAL) {
-            Text("Tap a waveform to place the playhead. Use SPLIT or trim actions; Undo restores the previous edit.",
+            Text("Tap a waveform or drag the playhead, then use Play to hear the edited vocal locked to the instrumental. Undo restores clip edits; effect rendering/export is still being added.",
                 color = ChuneTextMuted, style = MaterialTheme.typography.bodySmall)
         }
     }

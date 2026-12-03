@@ -191,7 +191,9 @@ fun ChuneStudioScreen(
     onCloseVocalEditor: () -> Unit = {},
     onEditorChange: ((com.chune.app.model.VocalEditorProject) -> com.chune.app.model.VocalEditorProject) -> Unit = {},
     onUndoEditor: () -> Unit = {},
-    onRedoEditor: () -> Unit = {}
+    onRedoEditor: () -> Unit = {},
+    onToggleEditorPreview: (Long) -> Unit = {},
+    onSeekEditorPreview: (Long) -> Unit = {}
 ) {
     val isProMode = state.viewMode == StudioViewMode.PRO
     val verticalScroll = rememberScrollState()
@@ -208,6 +210,11 @@ fun ChuneStudioScreen(
             history = history,
             viewMode = state.viewMode,
             instrumentalInfo = state.instrumentalTrack,
+            previewLoading = state.editorPreviewLoading,
+            previewPlaying = state.editorPreviewPlaying,
+            previewPositionFrames = state.editorPreviewPositionFrames,
+            onTogglePreview = onToggleEditorPreview,
+            onSeekPreview = onSeekEditorPreview,
             tuneIntensity = (1f - sqrt(state.retuneSpeedMs.coerceIn(0f, 95f) / 95f)).coerceIn(0f, 1f),
             spaceIntensity = (state.reverbMix / 0.48f).coerceIn(0f, 1f),
             denoiseIntensity = state.denoiserSuppressionAmount,

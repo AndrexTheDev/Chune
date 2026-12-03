@@ -4,6 +4,7 @@ import com.chune.app.audio.InstrumentalDecoder
 import com.chune.app.audio.TakeExporter
 import com.chune.app.audio.TakeMetadataCodec
 import com.chune.app.audio.TakeMetadataSnapshot
+import com.chune.app.audio.VocalEditorPreviewRenderer
 import com.chune.app.data.StudioPreferencesStore
 import com.chune.app.model.AudioRouteState
 import com.chune.app.model.EditorClip
@@ -24,6 +25,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import java.io.File
+import java.io.RandomAccessFile
 import org.junit.Test
 import kotlin.math.sin
 
@@ -52,6 +55,37 @@ class StudioModelsTest {
             timelineStartFrame = 0, sourceSampleRateHz = 44_100)
         assertEquals(48_000L, clip.durationFrames(48_000))
         assertEquals(22_050L, clip.sourceFrameAtTimelineFrame(24_000, 48_000))
+    }
+
+    @Test
+    fun `editor preview renders non destructive clips at timeline offsets without changing source`() {
+        val directory = createTempDir(prefix = "chune-editor-preview-")
+        try {
+            val source = File(directory, "source.wav")
+            val output = File(directory, "preview.wav")
+            writeMono16Wav(source, 8_000, shortArrayOf(8_192, 16_384, 0, -8_192))
+            val originalBytes = source.readBytes()
+            val project = VocalEditorProject(
+                title = "Preview test", sampleRateHz = 8_000, vocalSourcePath = source.absolutePath,
+                instrumentalSourcePath = null,
+                vocalClips = listOf(EditorClip(sourceStartFrame = 0, sourceEndFrame = 4, timelineStartFrame = 2,
+                    sourceSampleRateHz = 8_000))
+            )
+
+            assertTrue(VocalEditorPreviewRenderer.render(project, output).isSuccess)
+            assertTrue(originalBytes.contentEquals(source.readBytes()))
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(40L)
+                assertEquals(24, readIntLe(wav))
+                wav.seek(44L)
+                assertEquals(0, readShortLe(wav))
+                assertEquals(0, readShortLe(wav))
+                assertEquals(8_192, readShortLe(wav))
+                assertEquals(8_192, readShortLe(wav))
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test
@@ -676,5 +710,48 @@ class StudioModelsTest {
         val legacyDecoded = TakeMetadataCodec.decodeJson(legacyJson)
         assertEquals(0, legacyDecoded.delaySubdivision)
         assertEquals(0f, legacyDecoded.beatDuckingAmount, 0.001f)
+    }
+
+    private fun writeMono16Wav(file: File, sampleRate: Int, samples: ShortArray) {
+        RandomAccessFile(file, "rw").use { wav ->
+            val dataBytes = samples.size * 2
+            wav.writeBytes("RIFF")
+            writeIntLe(wav, 36 + dataBytes)
+            wav.writeBytes("WAVEfmt ")
+            writeIntLe(wav, 16)
+            writeShortLe(wav, 1)
+            writeShortLe(wav, 1)
+            writeIntLe(wav, sampleRate)
+            writeIntLe(wav, sampleRate * 2)
+            writeShortLe(wav, 2)
+            writeShortLe(wav, 16)
+            wav.writeBytes("data")
+            writeIntLe(wav, dataBytes)
+            samples.forEach { writeShortLe(wav, it.toInt()) }
+        }
+    }
+
+    private fun writeIntLe(file: RandomAccessFile, value: Int) {
+        repeat(4) { shift -> file.write(value ushr (shift * 8) and 0xFF) }
+    }
+
+    private fun writeShortLe(file: RandomAccessFile, value: Int) {
+        file.write(value and 0xFF)
+        file.write(value ushr 8 and 0xFF)
+    }
+
+    private fun readIntLe(file: RandomAccessFile): Int {
+        val bytes = ByteArray(4)
+        file.readFully(bytes)
+        return bytes[0].toInt() and 0xFF or
+            ((bytes[1].toInt() and 0xFF) shl 8) or
+            ((bytes[2].toInt() and 0xFF) shl 16) or
+            ((bytes[3].toInt() and 0xFF) shl 24)
+    }
+
+    private fun readShortLe(file: RandomAccessFile): Int {
+        val low = file.read()
+        val high = file.read()
+        return (low or (high shl 8)).toShort().toInt()
     }
 }

@@ -12,6 +12,7 @@ import com.chune.app.audio.StudioInterruptionEvent
 import com.chune.app.audio.TakeExporter
 import com.chune.app.audio.TakeRepository
 import com.chune.app.audio.VocalEditorProjectStore
+import com.chune.app.audio.VocalEditorPreviewRenderer
 import com.chune.app.data.StudioPreferencesStore
 import com.chune.app.model.AudioRouteState
 import com.chune.app.model.BuiltInPresets
@@ -117,7 +118,10 @@ data class StudioUiState(
     val playingDryStem: Boolean = false,
     val processingTakeId: String? = null,
     val showTakesSheet: Boolean = false,
-    val editorHistory: EditorHistory? = null
+    val editorHistory: EditorHistory? = null,
+    val editorPreviewLoading: Boolean = false,
+    val editorPreviewPlaying: Boolean = false,
+    val editorPreviewPositionFrames: Long = 0L
 )
 
 class ChuneStudioViewModel(
@@ -137,6 +141,10 @@ class ChuneStudioViewModel(
     private var bannerClearJob: Job? = null
     private val tapTempoEpochsMs = ArrayDeque<Long>(6)
     private var currentRecordingFile: File? = null
+    private var editorPreviewFile: File? = null
+    private var editorPreviewWasBackingPlaying = false
+    private var editorPreviewBackingPosition01 = 0f
+    private var editorPreviewActiveOverdubId: String? = null
     private var calibratedLatencyMap: MutableMap<String, Float> = mutableMapOf()
     private var wasCalibratingInTelemetry: Boolean = false
     private var focusPausedMonitor: Boolean = false
@@ -323,6 +331,7 @@ class ChuneStudioViewModel(
     fun onAppPaused() {
         // Keep low-latency recording running via Android 14/15 Foreground Service if recording a take!
         if (!_uiState.value.telemetry.isRecording) {
+            stopEditorPreview()
             telemetryJob?.cancel()
             engine.stopEngine()
             routingMonitor.abandonStudioAudioFocus()
@@ -2211,6 +2220,8 @@ class ChuneStudioViewModel(
     }
 
     fun openVocalEditor(take: RecordedTake) {
+        takeRepository.stopPreview()
+        _uiState.update { it.copy(playingTakeId = null, playingDryStem = false) }
         val dryPath = take.dryStemPath?.takeIf { it.isNotBlank() }
         if (dryPath == null) {
             _uiState.update { it.copy(statusBannerMessage = "This take has no separate dry vocal track. Record a new take to edit vocals independently.") }
@@ -2252,16 +2263,119 @@ class ChuneStudioViewModel(
                 ?: freshProject
             editorProjectStore.save(project)
             withContext(Dispatchers.Main) {
-                _uiState.update { it.copy(showTakesSheet = false, editorHistory = EditorHistory(project)) }
+                _uiState.update { it.copy(showTakesSheet = false, editorHistory = EditorHistory(project),
+                    editorPreviewLoading = false, editorPreviewPlaying = false, editorPreviewPositionFrames = 0L) }
             }
         }
     }
 
     fun closeVocalEditor() {
-        _uiState.update { it.copy(editorHistory = null) }
+        stopEditorPreview()
+        _uiState.update { it.copy(editorHistory = null, editorPreviewLoading = false) }
+    }
+
+    fun toggleEditorPreview(requestedPositionFrames: Long) {
+        if (_uiState.value.editorPreviewLoading) return
+        if (_uiState.value.editorPreviewPlaying) {
+            stopEditorPreview()
+            return
+        }
+        val state = _uiState.value
+        val project = state.editorHistory?.project ?: return
+        if (state.instrumentalTrack == null) {
+            _uiState.update { it.copy(statusBannerMessage = "Load an instrumental to preview both tracks in sync.") }
+            clearBannerAfterDelay()
+            return
+        }
+        if (!state.hasMicPermission) {
+            _uiState.update { it.copy(statusBannerMessage = "Allow microphone access to start the low-latency audio engine for preview.") }
+            clearBannerAfterDelay()
+            return
+        }
+        if (!state.engineRunning) startLiveAudioIfPermitted()
+        if (!_uiState.value.engineRunning) {
+            _uiState.update { it.copy(statusBannerMessage = "Audio engine could not start; check your audio route and try again.") }
+            clearBannerAfterDelay()
+            return
+        }
+        val position = requestedPositionFrames.coerceIn(0L, project.durationFrames)
+        val previewFile = File(getApplication<Application>().cacheDir, "editor_preview/${project.id}_preview.wav")
+        _uiState.update { it.copy(editorPreviewLoading = true, statusBannerMessage = "Preparing synchronized preview…") }
+        viewModelScope.launch {
+            val renderResult = withContext(Dispatchers.IO) { VocalEditorPreviewRenderer.render(project, previewFile) }
+            renderResult.onFailure { error ->
+                _uiState.update { it.copy(editorPreviewLoading = false,
+                    statusBannerMessage = "Preview could not be rendered: ${error.message ?: "unsupported source WAV"}") }
+                clearBannerAfterDelay()
+            }.onSuccess {
+                val latestProject = _uiState.value.editorHistory?.project
+                if (latestProject == null || latestProject.id != project.id || latestProject.revision != project.revision) {
+                    previewFile.delete()
+                    _uiState.update { it.copy(editorPreviewLoading = false) }
+                    return@onSuccess
+                }
+                val latest = _uiState.value
+                editorPreviewWasBackingPlaying = latest.telemetry.backingPlaying
+                editorPreviewBackingPosition01 = latest.telemetry.backingProgress.coerceIn(0f, 1f)
+                editorPreviewActiveOverdubId = latest.activeOverdubTakeId
+                engine.setInstrumentalPlaying(false)
+                val previewLoaded = withContext(Dispatchers.IO) {
+                    engine.loadOverdubReference(previewFile.absolutePath, 0.0)
+                }
+                if (!previewLoaded) {
+                    previewFile.delete()
+                    _uiState.update { it.copy(editorPreviewLoading = false,
+                        statusBannerMessage = "Native audio engine could not load the preview audio.") }
+                    clearBannerAfterDelay()
+                    return@onSuccess
+                }
+                editorPreviewFile = previewFile
+                engine.setVocalEarMonitorMuted(true)
+                val backingDuration = latest.instrumentalTrack?.durationSec?.coerceAtLeast(0.01f) ?: 1f
+                val position01 = (position.toFloat() / project.sampleRateHz / backingDuration).coerceIn(0f, 1f)
+                engine.seekInstrumental(position01)
+                engine.setInstrumentalPlaying(true)
+                _uiState.update {
+                    it.copy(editorPreviewLoading = false, editorPreviewPlaying = true, editorPreviewPositionFrames = position,
+                        statusBannerMessage = "Synchronized preview playing")
+                }
+                clearBannerAfterDelay()
+            }
+        }
+    }
+
+    fun seekEditorPreview(positionFrames: Long) {
+        val project = _uiState.value.editorHistory?.project ?: return
+        val position = positionFrames.coerceIn(0L, project.durationFrames)
+        _uiState.update { it.copy(editorPreviewPositionFrames = position) }
+        if (_uiState.value.editorPreviewPlaying) {
+            val backingDuration = _uiState.value.instrumentalTrack?.durationSec?.coerceAtLeast(0.01f) ?: 1f
+            engine.seekInstrumental((position.toFloat() / project.sampleRateHz / backingDuration).coerceIn(0f, 1f))
+        }
+    }
+
+    private fun stopEditorPreview() {
+        val current = _uiState.value
+        if (!current.editorPreviewPlaying && editorPreviewFile == null) return
+        engine.setInstrumentalPlaying(false)
+        engine.clearOverdubReference()
+        editorPreviewActiveOverdubId?.let { activeId ->
+            current.savedTakes.firstOrNull { it.id == activeId }?.let { take ->
+                val source = take.dryStemPath?.takeIf { File(it).isFile } ?: take.filePath
+                engine.loadOverdubReference(source, take.backingStartFrame)
+            }
+        }
+        engine.seekInstrumental(editorPreviewBackingPosition01)
+        if (editorPreviewWasBackingPlaying) engine.setInstrumentalPlaying(true)
+        engine.setVocalEarMonitorMuted(!current.liveMonitorEnabled)
+        editorPreviewFile?.delete()
+        editorPreviewFile = null
+        editorPreviewActiveOverdubId = null
+        _uiState.update { it.copy(editorPreviewPlaying = false) }
     }
 
     fun applyEditorChange(change: (VocalEditorProject) -> VocalEditorProject) {
+        if (_uiState.value.editorPreviewPlaying) stopEditorPreview()
         var changedProject: VocalEditorProject? = null
         _uiState.update { state ->
             val history = state.editorHistory ?: return@update state
@@ -2285,11 +2399,13 @@ class ChuneStudioViewModel(
     }
 
     fun undoEditorChange() {
+        if (_uiState.value.editorPreviewPlaying) stopEditorPreview()
         _uiState.update { state -> state.copy(editorHistory = state.editorHistory?.undo()) }
         persistCurrentEditorProject()
     }
 
     fun redoEditorChange() {
+        if (_uiState.value.editorPreviewPlaying) stopEditorPreview()
         _uiState.update { state -> state.copy(editorHistory = state.editorHistory?.redo()) }
         persistCurrentEditorProject()
     }
@@ -2501,7 +2617,14 @@ class ChuneStudioViewModel(
                         sessionPitchAccuracyPct = accuracyPct,
                         sessionLowestMidi = coachMinMidi,
                         sessionHighestMidi = coachMaxMidi,
-                        sessionVoicedFrames = coachVoicedFrames
+                        sessionVoicedFrames = coachVoicedFrames,
+                        editorPreviewPositionFrames = if (prev.editorPreviewPlaying) {
+                            val previewProject = prev.editorHistory?.project
+                            if (previewProject != null && snap.backingDurationSec > 0f) {
+                                (snap.backingPositionSec * previewProject.sampleRateHz)
+                                    .toLong().coerceIn(0L, previewProject.durationFrames)
+                            } else prev.editorPreviewPositionFrames
+                        } else prev.editorPreviewPositionFrames
                     )
                 }
                 delay(24L)
@@ -2510,6 +2633,7 @@ class ChuneStudioViewModel(
     }
 
     override fun onCleared() {
+        stopEditorPreview()
         telemetryJob?.cancel()
         ChuneAudioForegroundService.stop(getApplication())
         takeRepository.stopPreview()
