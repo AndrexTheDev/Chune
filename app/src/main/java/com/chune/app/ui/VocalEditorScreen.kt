@@ -297,6 +297,19 @@ private fun TrackLane(
                     drawRoundRect(color.copy(alpha = 0.42f), bounds, clipSize,
                         cornerRadius = corners, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
                 }
+                val clipFrames = clip.durationFrames(project.sampleRateHz).coerceAtLeast(1L)
+                val fadeInWidth = (clip.fadeInFrames.toFloat() / clipFrames).coerceIn(0f, 1f) * (right - left)
+                val fadeOutWidth = (clip.fadeOutFrames.toFloat() / clipFrames).coerceIn(0f, 1f) * (right - left)
+                val envelopeY = size.height * 0.28f
+                val baseY = size.height * 0.78f
+                if (fadeInWidth > 0f) {
+                    drawLine(ChuneChrome.copy(alpha = 0.82f), Offset(left, baseY),
+                        Offset(left + fadeInWidth, envelopeY), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                }
+                if (fadeOutWidth > 0f) {
+                    drawLine(ChuneChrome.copy(alpha = 0.82f), Offset(right - fadeOutWidth, envelopeY),
+                        Offset(right, baseY), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                }
             }
             if (peaks.isNotEmpty()) {
                 val barStep = size.width / peaks.size

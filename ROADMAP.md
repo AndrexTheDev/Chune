@@ -182,4 +182,5 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **29.1** Research and document a restrained, accessible motion system and staged visual-FX direction in `docs/MOTION_AND_VISUAL_FX.md`.
 - [x] **29.2** Add a spring-tracked, layered playhead halo, active-clip highlight, play/stop fade-through, and restrained edit-button press feedback to the vocal editor.
 - [x] **29.3** Extend the motion tokens to NORMAL/PRO view-mode transitions and effect-macro value feedback; platform profiling and reduced-motion device validation remain follow-ups.
-- [ ] **29.4** Add telemetry-driven FX visualization only when it truthfully reflects active signal/DSP state; ensure these visuals never imply unprocessed FX.
+- [x] **29.4** Visualize persisted clip fade envelopes in the timeline; do not add reactive FX without effect-specific telemetry.
+- [ ] **29.5** Profile on low-end devices and verify reduced-motion/accessibility behavior; add telemetry-driven FX only when tied to actual DSP state.
