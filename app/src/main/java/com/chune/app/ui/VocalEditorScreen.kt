@@ -157,6 +157,16 @@ fun VocalEditorScreen(
 
         Text("CUT & EDIT", color = ChuneTextSecondary, style = MaterialTheme.typography.labelMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            EditButton("MOVE −0.5s", Modifier.weight(1f)) {
+                val movedTo = (activeClip.timelineStartFrame - project.sampleRateHz / 2L).coerceAtLeast(0L)
+                onProjectChange { it.moveClip(EditorTrack.VOCAL, activeClip.id, movedTo) }
+            }
+            EditButton("MOVE +0.5s", Modifier.weight(1f)) {
+                onProjectChange { it.moveClip(EditorTrack.VOCAL, activeClip.id,
+                    activeClip.timelineStartFrame + project.sampleRateHz / 2L) }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EditButton("SPLIT", Modifier.weight(1f)) {
                 val point = playheadFrames.toLong().coerceIn(
                     activeClip.timelineStartFrame + 1,
