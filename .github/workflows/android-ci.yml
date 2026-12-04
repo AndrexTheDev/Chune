@@ -82,6 +82,30 @@ jobs:
               grep -E '(^e: |FAILURE:|FAILED|Exception|AssertionError|Caused by:|Error:)' /tmp/chune-instrumentation.log | tail -n 40 | while IFS= read -r line; do
                 echo "::error::$line"
               done
+              python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path("app/build/outputs/androidTest-results/connected/debug").glob("**/*.xml"))
+          failed = []
+          for report in reports:
+              try:
+                  root = ET.parse(report).getroot()
+              except ET.ParseError as exc:
+                  failed.append(f"{report.name}: could not parse test report: {exc}")
+                  continue
+              for case in root.iter("testcase"):
+                  result = case.find("failure")
+                  if result is None:
+                      result = case.find("error")
+                  if result is not None:
+                      detail = (result.get("message") or result.text or "").strip().replace("\\n", " ")
+                      failed.append(f"{case.get('classname', '')}.{case.get('name', '')}: {detail[:800]}")
+          if failed:
+              for item in failed[:20]:
+                  print("::error::Android instrumentation test failure: " + item)
+          else:
+              print(f"::warning::No failing JUnit XML test case found (reports discovered: {len(reports)}). See uploaded raw log/report artifact.")
+          PY
             fi
             exit "$test_status"
 
