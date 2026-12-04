@@ -85,6 +85,18 @@ jobs:
             fi
             exit "$test_status"
 
+      - name: Upload emulator test reports and raw log
+        if: always() && steps.compose-device-tests.outcome == 'failure'
+        uses: actions/upload-artifact@v6
+        with:
+          name: emulator-instrumentation-failure-details
+          path: |
+            /tmp/chune-instrumentation.log
+            app/build/outputs/androidTest-results/connected/debug/**
+            app/build/reports/androidTests/connected/debug/**
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Publish emulator instrumentation diagnostics
         if: steps.compose-device-tests.outcome == 'failure'
         run: |
