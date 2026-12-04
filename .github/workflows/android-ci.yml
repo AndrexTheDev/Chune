@@ -94,6 +94,15 @@ jobs:
             tail -n 120 /tmp/chune-instrumentation.log >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
             tail -n 120 /tmp/chune-instrumentation.log
+            python3 - <<'PY'
+          from pathlib import Path
+          lines = Path("/tmp/chune-instrumentation.log").read_text(errors="replace").splitlines()
+          needles = ("FAILURE:", "FAILED", "Exception", "AssertionError", "Caused by:", "Execution failed", "error:")
+          relevant = [line.strip() for line in lines if any(needle in line for needle in needles)]
+          excerpt = " | ".join((relevant or lines[-25:])[-25:])
+          if excerpt:
+              print("::error::Instrumentation diagnostic excerpt: " + excerpt[:5000])
+          PY
           else
             echo "Gradle log was not created; failure occurred before the test command." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
