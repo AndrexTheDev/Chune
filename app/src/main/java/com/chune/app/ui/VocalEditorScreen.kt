@@ -82,6 +82,8 @@ fun VocalEditorScreen(
     previewLoading: Boolean,
     previewPlaying: Boolean,
     previewPositionFrames: Long,
+    exportLoading: Boolean,
+    onExportMixdown: () -> Unit,
     onTogglePreview: (Long) -> Unit,
     onSeekPreview: (Long) -> Unit,
     tuneIntensity: Float,
@@ -191,6 +193,24 @@ fun VocalEditorScreen(
                 Text("These adjust the studio chain. Source audio is never overwritten.",
                     color = ChuneTextSecondary, style = MaterialTheme.typography.bodySmall)
             }
+        }
+
+        Button(
+            onClick = onExportMixdown,
+            enabled = project.instrumentalSourcePath != null && !exportLoading,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = ChuneMagenta,
+                contentColor = ChuneBlack,
+                disabledContainerColor = ChuneCarbonSurface,
+                disabledContentColor = ChuneTextMuted
+            )
+        ) {
+            Text(if (exportLoading) "RENDERING 24-BIT MIX…" else "EXPORT CLIP MIX • 24-BIT WAV")
+        }
+        if (viewMode == StudioViewMode.NORMAL) {
+            Text("Exports the edited vocal with the aligned instrumental. Current studio FX are preview-only and are not printed.",
+                color = ChuneTextMuted, style = MaterialTheme.typography.bodySmall)
         }
 
         Text("CUT & EDIT", color = ChuneTextSecondary, style = MaterialTheme.typography.labelMedium)

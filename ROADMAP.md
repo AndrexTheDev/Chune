@@ -169,7 +169,8 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
   - [x] First preview slice: edited vocal clips render to a disposable PCM16 WAV and use the shared backing transport; playback, seek, and playhead follow the timeline.
   - [x] First fade slice: per-clip linear fade-in/out settings persist with projects and are applied during preview rendering.
   - [x] Add a stereo PCM24 WAV render core for edited vocal clips, separate from the realtime PCM16 preview artifact.
-  - [ ] Expose project export in the editor; include the instrumental and selected project effects in offline renders.
+  - [x] Expose a stereo PCM24 clip-mixdown export that combines non-destructive vocal and instrumental clips, including fades/gain; share through Android FileProvider.
+  - [ ] Print selected project DSP effects into the offline mix and align rendered FX with realtime preview.
   - [ ] Validate preview/export behavior on devices and reach final export parity.
 
 ## Phase 28: Chune Logo Rollout

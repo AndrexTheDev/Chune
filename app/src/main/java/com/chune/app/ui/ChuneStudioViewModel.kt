@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.chune.app.audio.AudioEngineController
 import com.chune.app.audio.AudioRoutingMonitor
+import com.chune.app.audio.EditorBackingPcm
 import com.chune.app.audio.InstrumentalDecoder
 import com.chune.app.audio.NativeAudioBridge
 import com.chune.app.audio.StudioInterruptionEvent
@@ -121,7 +122,8 @@ data class StudioUiState(
     val editorHistory: EditorHistory? = null,
     val editorPreviewLoading: Boolean = false,
     val editorPreviewPlaying: Boolean = false,
-    val editorPreviewPositionFrames: Long = 0L
+    val editorPreviewPositionFrames: Long = 0L,
+    val editorExporting: Boolean = false
 )
 
 class ChuneStudioViewModel(
@@ -2351,6 +2353,39 @@ class ChuneStudioViewModel(
         if (_uiState.value.editorPreviewPlaying) {
             val backingDuration = _uiState.value.instrumentalTrack?.durationSec?.coerceAtLeast(0.01f) ?: 1f
             engine.seekInstrumental((position.toFloat() / project.sampleRateHz / backingDuration).coerceIn(0f, 1f))
+        }
+    }
+
+    fun exportEditorMixdown() {
+        val project = _uiState.value.editorHistory?.project ?: return
+        val sourcePath = project.instrumentalSourcePath
+        if (sourcePath.isNullOrBlank() || !File(sourcePath).isFile) {
+            _uiState.update { it.copy(statusBannerMessage = "Load a valid instrumental source before exporting the two-track mix.") }
+            clearBannerAfterDelay()
+            return
+        }
+        if (_uiState.value.editorExporting) return
+        val context = getApplication<Application>().applicationContext
+        val safeTitle = project.title.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "Chune_Project" }
+        val output = File(context.cacheDir, "exports/${safeTitle}_24bit_mix.wav")
+        _uiState.update { it.copy(editorExporting = true, statusBannerMessage = "Decoding backing and rendering 24-bit clip mix…") }
+        viewModelScope.launch {
+            val rendered = withContext(Dispatchers.IO) {
+                runCatching {
+                    val decoded = InstrumentalDecoder.decodeFromUri(context, Uri.fromFile(File(sourcePath))).getOrThrow()
+                    val backing = EditorBackingPcm(decoded.interleavedSamples, decoded.channels, decoded.sampleRate)
+                    VocalEditorPreviewRenderer.render24BitMix(project, backing, output).getOrThrow()
+                }
+            }
+            _uiState.update { it.copy(editorExporting = false) }
+            rendered.onSuccess { file ->
+                _uiState.update { it.copy(statusBannerMessage = "24-bit stereo clip mix ready. Studio DSP effects are not printed in this export.") }
+                takeRepository.shareExportedFile(file, "audio/wav", "${project.title} • 24-bit Clip Mix")
+                clearBannerAfterDelay()
+            }.onFailure { error ->
+                _uiState.update { it.copy(statusBannerMessage = "Project mix export failed: ${error.message ?: "source or render error"}") }
+                clearBannerAfterDelay()
+            }
         }
     }
 

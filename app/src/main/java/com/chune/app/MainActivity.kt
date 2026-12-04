@@ -152,7 +152,8 @@ class MainActivity : ComponentActivity() {
                     onUndoEditor = studioViewModel::undoEditorChange,
                     onRedoEditor = studioViewModel::redoEditorChange,
                     onToggleEditorPreview = studioViewModel::toggleEditorPreview,
-                    onSeekEditorPreview = studioViewModel::seekEditorPreview
+                    onSeekEditorPreview = studioViewModel::seekEditorPreview,
+                    onExportEditorMixdown = studioViewModel::exportEditorMixdown
                 )
             }
         }

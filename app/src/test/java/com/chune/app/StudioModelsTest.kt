@@ -1,5 +1,6 @@
 package com.chune.app
 
+import com.chune.app.audio.EditorBackingPcm
 import com.chune.app.audio.InstrumentalDecoder
 import com.chune.app.audio.TakeExporter
 import com.chune.app.audio.TakeMetadataCodec
@@ -150,6 +151,35 @@ class StudioModelsTest {
                 val negativeRaw = n0 or (n1 shl 8) or (n2 shl 16)
                 val negative = if (negativeRaw and 0x800000 != 0) negativeRaw or -0x1000000 else negativeRaw
                 assertEquals(-8_388_608, negative)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `editor two track PCM24 mixdown sums aligned vocal and instrumental clips`() {
+        val directory = createTempDir(prefix = "chune-editor-mixdown-")
+        try {
+            val vocal = File(directory, "vocal.wav")
+            val output = File(directory, "mixdown-24bit.wav")
+            writeMono16Wav(vocal, 8_000, shortArrayOf(8_192, -8_192))
+            val project = VocalEditorProject(title = "Two track mixdown", sampleRateHz = 8_000,
+                vocalSourcePath = vocal.absolutePath, instrumentalSourcePath = "/unused/test-beat",
+                vocalClips = listOf(EditorClip(id = "v", sourceStartFrame = 0, sourceEndFrame = 2,
+                    timelineStartFrame = 0, sourceSampleRateHz = 8_000)),
+                instrumentalClips = listOf(EditorClip(id = "b", sourceStartFrame = 0, sourceEndFrame = 2,
+                    timelineStartFrame = 0, sourceSampleRateHz = 8_000)))
+            val backing = EditorBackingPcm(floatArrayOf(0.25f, -0.25f), channels = 1, sampleRateHz = 8_000)
+            assertTrue(VocalEditorPreviewRenderer.render24BitMix(project, backing, output).isSuccess)
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(44L)
+                val left = readSigned24Le(wav)
+                val right = readSigned24Le(wav)
+                assertEquals(4_194_304, left)
+                assertEquals(left, right)
+                val nextLeft = readSigned24Le(wav)
+                assertEquals(-4_194_304, nextLeft)
             }
         } finally {
             directory.deleteRecursively()
@@ -841,6 +871,11 @@ class StudioModelsTest {
             ((bytes[1].toInt() and 0xFF) shl 8) or
             ((bytes[2].toInt() and 0xFF) shl 16) or
             ((bytes[3].toInt() and 0xFF) shl 24)
+    }
+
+    private fun readSigned24Le(file: RandomAccessFile): Int {
+        val raw = file.read() or (file.read() shl 8) or (file.read() shl 16)
+        return if (raw and 0x800000 != 0) raw or -0x1000000 else raw
     }
 
     private fun readShortLe(file: RandomAccessFile): Int {

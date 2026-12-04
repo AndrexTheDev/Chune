@@ -9,6 +9,14 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** Builds a disposable PCM16 preview from non-destructive vocal clips; source audio is read-only. */
+data class EditorBackingPcm(
+    val samples: FloatArray,
+    val channels: Int,
+    val sampleRateHz: Int
+) {
+    val frameCount: Int get() = samples.size / channels
+}
+
 object VocalEditorPreviewRenderer {
     private const val OUTPUT_CHANNELS = 2
     private const val OUTPUT_BITS = 16
@@ -16,17 +24,38 @@ object VocalEditorPreviewRenderer {
     private const val MAX_PREVIEW_SECONDS = 600L
 
     fun render(project: VocalEditorProject, output: File): Result<File> =
-        renderInternal(project, output, OUTPUT_BITS)
+        renderInternal(project, output, OUTPUT_BITS, null)
 
     /** Render the edited vocal to full-resolution PCM24 WAV for project export. */
     fun render24Bit(project: VocalEditorProject, output: File): Result<File> =
-        renderInternal(project, output, 24)
+        renderInternal(project, output, 24, null)
 
-    private fun renderInternal(project: VocalEditorProject, output: File, outputBits: Int): Result<File> = runCatching {
+    /** Render a two-track 24-bit mixdown from pre-decoded backing PCM; DSP effects are not applied. */
+    fun render24BitMix(project: VocalEditorProject, backing: EditorBackingPcm, output: File): Result<File> =
+        renderInternal(project, output, 24, backing)
+
+    private fun renderInternal(
+        project: VocalEditorProject,
+        output: File,
+        outputBits: Int,
+        backing: EditorBackingPcm?
+    ): Result<File> = runCatching {
         require(project.sampleRateHz in 8_000..192_000)
         val outputFrames = project.durationFrames.coerceAtLeast(1L)
         require(outputFrames <= project.sampleRateHz.toLong() * MAX_PREVIEW_SECONDS) {
             "Preview is longer than ten minutes"
+        }
+        if (backing != null) {
+            require(backing.channels in 1..2 && backing.sampleRateHz in 8_000..192_000)
+            require(backing.samples.isNotEmpty() && backing.samples.size % backing.channels == 0)
+            project.instrumentalClips.forEach { clip ->
+                require(clip.sourceSampleRateHz == backing.sampleRateHz) {
+                    "Instrumental clip sample rate does not match decoded backing PCM"
+                }
+                require(clip.sourceEndFrame <= backing.frameCount.toLong()) {
+                    "Instrumental clip extends past decoded backing PCM"
+                }
+            }
         }
         val vocalFile = File(project.vocalSourcePath)
         require(vocalFile.isFile) { "Vocal source file is missing" }
@@ -68,6 +97,18 @@ object VocalEditorPreviewRenderer {
                                 overlapStart, overlapEnd, blockStart, left, right)
                         }
                     }
+                    if (backing != null) {
+                        project.instrumentalClips.filterNot { it.muted }.forEach { clip ->
+                            val clipStart = clip.timelineStartFrame
+                            val clipEnd = clip.timelineEndFrame(project.sampleRateHz)
+                            val overlapStart = maxOf(blockStart, clipStart)
+                            val overlapEnd = minOf(blockEnd, clipEnd)
+                            if (overlapStart < overlapEnd) {
+                                mixBackingBlock(backing, clip, project.sampleRateHz,
+                                    overlapStart, overlapEnd, blockStart, left, right)
+                            }
+                        }
+                    }
 
                     val bytes = ByteArray(count * bytesPerOutputFrame)
                     for (i in 0 until count) {
@@ -86,6 +127,44 @@ object VocalEditorPreviewRenderer {
         }
         output
     }.onFailure { runCatching { output.delete() } }
+
+    private fun mixBackingBlock(
+        backing: EditorBackingPcm,
+        clip: EditorClip,
+        projectRateHz: Int,
+        overlapStart: Long,
+        overlapEnd: Long,
+        blockStart: Long,
+        left: FloatArray,
+        right: FloatArray
+    ) {
+        fun sample(frame: Long, channel: Int): Float {
+            val safeFrame = frame.coerceIn(0L, backing.frameCount.toLong() - 1L).toInt()
+            val sourceChannel = if (backing.channels == 1) 0 else channel
+            return backing.samples[safeFrame * backing.channels + sourceChannel]
+        }
+        val clipEnd = clip.timelineEndFrame(projectRateHz)
+        for (timelineFrame in overlapStart until overlapEnd) {
+            val position = clip.sourceStartFrame + (timelineFrame - clip.timelineStartFrame).toDouble() *
+                clip.sourceSampleRateHz / projectRateHz
+            val lower = floor(position).toLong()
+            val fraction = (position - lower).toFloat()
+            val l = sample(lower, 0) * (1f - fraction) + sample(lower + 1L, 0) * fraction
+            val r = if (backing.channels == 1) l else {
+                sample(lower, 1) * (1f - fraction) + sample(lower + 1L, 1) * fraction
+            }
+            val clipFrame = timelineFrame - clip.timelineStartFrame
+            val remainingFrames = clipEnd - timelineFrame
+            val fadeIn = clip.fadeInFrames.takeIf { it > 0L }
+                ?.let { if (it == 1L) 0f else (clipFrame.toFloat() / (it - 1L)).coerceIn(0f, 1f) } ?: 1f
+            val fadeOut = clip.fadeOutFrames.takeIf { it > 0L }
+                ?.let { if (it == 1L) 0f else ((remainingFrames - 1L).toFloat() / (it - 1L)).coerceIn(0f, 1f) } ?: 1f
+            val envelope = minOf(fadeIn, fadeOut) * clip.gain
+            val index = (timelineFrame - blockStart).toInt()
+            left[index] += l * envelope
+            right[index] += r * envelope
+        }
+    }
 
     private fun mixClipBlock(
         source: RandomAccessFile,
