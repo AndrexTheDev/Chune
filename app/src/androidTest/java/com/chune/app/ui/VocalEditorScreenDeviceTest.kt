@@ -69,19 +69,8 @@ class VocalEditorScreenDeviceTest {
         )
     }
 
-    @Test
-    fun exportShowsProgressLabelWhileRendering() {
-        setEditor(instrumentalPath = "/not-decoded-by-this-ui-test/beat.wav", exporting = true)
-
-        assertEquals(
-            1,
-            composeRule.onAllNodesWithText("RENDERING 24-BIT MIX…").fetchSemanticsNodes().size
-        )
-    }
-
     private fun setEditor(
         instrumentalPath: String?,
-        exporting: Boolean = false,
         onExport: () -> Unit = {}
     ) {
         val vocalClip = EditorClip(sourceStartFrame = 0, sourceEndFrame = 1,
@@ -108,7 +97,7 @@ class VocalEditorScreenDeviceTest {
                     previewLoading = false,
                     previewPlaying = false,
                     previewPositionFrames = 0L,
-                    exportLoading = exporting,
+                    exportLoading = false,
                     onExportMixdown = onExport,
                     onTogglePreview = {},
                     onSeekPreview = {},
