@@ -97,7 +97,7 @@ jobs:
             python3 - <<'PY'
           from pathlib import Path
           lines = Path("/tmp/chune-instrumentation.log").read_text(errors="replace").splitlines()
-          needles = ("FAILURE:", "FAILED", "Exception", "AssertionError", "Caused by:", "Execution failed", "error:")
+          needles = ("e: ", "FAILURE:", "FAILED", "Exception", "AssertionError", "Caused by:", "Execution failed", "error:", "Unresolved reference", "Type mismatch", "Cannot infer a type", "Overload resolution ambiguity")
           relevant = [line.strip() for line in lines if any(needle in line for needle in needles)]
           excerpt = " | ".join((relevant or lines[-25:])[-25:])
           if excerpt:
