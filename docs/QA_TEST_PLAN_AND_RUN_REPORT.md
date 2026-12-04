@@ -1,7 +1,7 @@
 # Chune — systematischer Test-, Beta- und Endnutzertestbericht
 
 **Stand:** 2026-11-30 (UTC)  
-**Geprüfter Branch/Commit:** `arena/dcea2b06-chune` / `42e6273` (`fix(editor): preserve signed PCM full-scale samples`)
+**Geprüfter Branch/Commit:** `arena/dcea2b06-chune` / `f7b6656` (`feat(editor): export aligned PCM24 vocal and backing mix`)
 **PR:** #41  
 **Zweck:** Nachvollziehbar trennen, was automatisiert ausgeführt und bestanden wurde, was nur simuliert ist und was echte Geräte bzw. externe Testpersonen erfordert.
 
@@ -11,14 +11,14 @@
 
 | ID | Ebene | Ausführung / Evidenz | Ergebnis |
 |---|---|---|---|
-| AUTO-01 | Native DSP, ASan + UBSan | `./scripts/run_dsp_tests.sh`, direkter `g++`-Fallback, komplette native Suite | **PASS**, 33 registrierte C++-Testfunktionen, 0 Assertions fehlgeschlagen; keine ASan-/UBSan-Abbrüche |
-| AUTO-02 | Native Concurrency, TSan | Derselbe Runner, eigener `-fsanitize=thread` Build | **PASS**, komplette Suite einschließlich paralleler UI-Control-/Audio-Callback-Prüfung, kein gemeldeter Race |
-| AUTO-03 | Native Optimized / Benchmark | Derselbe Runner, `-O3 -DNDEBUG` | **PASS**; Suite grün. Aktueller Host-Lauf: `33.3635 ms` Rechenzeit pro simuliertem Audiostrom von 1 s (`3.34 %` eines Host-Kerns); dies ist keine Android-Gerätemessung |
-| AUTO-04 | Editor JVM-Regressionen | GitHub Actions Run `47291831876` für `42e6273`: `testDebugUnitTest` erfolgreich | **PASS** laut CI; enthält Modell-, WAV-Preview-, Fade-, PCM24-Full-Scale- und PCM16-Sättigungsregressionen |
-| AUTO-05 | Android Lint | GitHub Actions Run `47291831876` | **PASS** |
-| AUTO-06 | Android Debug/Release Build | GitHub Actions Run `47291831876` | **PASS**; beide APK-Varianten assembliert |
-| AUTO-07 | JNI / 16-KB ELF Alignment | GitHub Actions Run `47291831876`, Schritt „Verify APK Native JNI Libraries & 16KB ELF Alignment“ | **PASS** |
-| AUTO-08 | Native CI | GitHub Actions Run `47291831876` | **PASS** |
+| AUTO-01 | Native DSP, ASan + UBSan | Lokaler `./scripts/run_dsp_tests.sh`-Lauf auf Vorgänger `42e6273`; C++ CI Run `47303575891` auf aktuellem Commit | **PASS**; lokaler Lauf 33 registrierte C++-Testfunktionen; aktueller Commit native CI erfolgreich |
+| AUTO-02 | Native Concurrency, TSan | Lokaler Runner auf `42e6273`, eigener `-fsanitize=thread` Build | **PASS**; keine gemeldete Race im getesteten Host-Lauf. Aktueller Commit wurde zusätzlich durch C++ CI getestet |
+| AUTO-03 | Native Optimized / Benchmark | Lokaler Runner auf `42e6273`, `-O3 -DNDEBUG` | **PASS**; `33.3635 ms` je simuliertem Audiostrom von 1 s (Host-only; keine Android-Gerätemessung) |
+| AUTO-04 | Editor JVM-Regressionen | GitHub Actions Run `47303575891` für `f7b6656`: `testDebugUnitTest` erfolgreich | **PASS**; 32 JVM-Testmethoden einschließlich PCM24 Vocal-/Backing-Mixdown-Test |
+| AUTO-05 | Android Lint | GitHub Actions Run `47303575891` | **PASS** |
+| AUTO-06 | Android Debug/Release Build | GitHub Actions Run `47303575891` | **PASS**; beide APK-Varianten assembliert |
+| AUTO-07 | JNI / 16-KB ELF Alignment | GitHub Actions Run `47303575891`, Schritt „Verify APK Native JNI Libraries & 16KB ELF Alignment“ | **PASS** |
+| AUTO-08 | Native CI | GitHub Actions Run `47303575891` | **PASS** |
 | AUTO-09 | Shell-/Python-Statikchecks | `bash -n scripts/run_dsp_tests.sh scripts/setup_android_toolchain.sh`; `python3 -m py_compile scripts/verify_apk_alignment.py`; `git diff --check` | **PASS** |
 | AUTO-10 | Lokaler Android-Toolchain-Check | `java`, `cmake`, `ninja`, `adb` nicht im PATH; nur `g++` vorhanden | **Eingeschränkt**; lokales JVM/Android-/Geräte-Testing nicht möglich |
 
@@ -34,8 +34,8 @@ Die lokale native Suite meldete außerdem als einzelne DSP-Messpunkte: korrigier
 - MIDI, Beat-Capo, Metronom-/Referenzton-Isolation, neuere Dynamics/FX und Stereo-Width.
 - Simulierte NORMAL-/PRO-Journey, Chaos-Fuzzing mit extremen Signalen/Blockgrößen und parallele Steuerung gegen den Audio-Callback.
 
-### Kotlin/JVM (31 `@Test`-Methoden in `StudioModelsTest.kt`)
-Die Datei deckt u. a. Editor-Split/Trim-/Frame-Mapping, synchronisierte Preview-Offsets, unveränderte Source-Dateien, lineare Fade-Grenzen, PCM24-WAV-Header/Samples einschließlich negativem Full-Scale-Sample, PCM16-Sättigung bei summierten Clips, Undo/Redo, Beat-Lock, WAV-Peaks, Metadaten, Presets, MIDI und Safety-Regeln ab. Die neuen PCM-Grenztests wurden im CI-Lauf `47291831876` für `42e6273` erfolgreich ausgeführt.
+### Kotlin/JVM (32 `@Test`-Methoden in `StudioModelsTest.kt`)
+Die Datei deckt u. a. Editor-Split/Trim-/Frame-Mapping, synchronisierte Preview-Offsets, unveränderte Source-Dateien, lineare Fade-Grenzen, PCM24-WAV-Header/Samples einschließlich negativem Full-Scale-Sample, PCM16-Sättigung, Vocal-plus-Instrumental-PCM24-Mixdown, Undo/Redo, Beat-Lock, WAV-Peaks, Metadaten, Presets, MIDI und Safety-Regeln ab. Der Mixdown-Regressionstest und alle weiteren JVM-Tests bestanden im CI-Lauf `47303575891` für `f7b6656`.
 
 ### Android-Build-/Package-QA
 CI baut Debug und Release, führt Lint aus und prüft native JNI-Bibliotheken und 16-KB-ELF-Alignment. Das bestätigt Build-/Packaging-Integrität, nicht Audioqualität, UX, thermisches Verhalten oder Latenz auf einem bestimmten Telefon.
@@ -50,7 +50,7 @@ Die Szenarien sind ausführbare Abnahmepunkte für einen nächsten Hardware-Beta
 | BETA-02 | NORMAL: Preset und Makros | Preset wählen, Tune/Space/Level ändern, Werte resetten, Aufnahme vergleichen | Begriffe verständlich; Änderung hörbar/konsistent mit DSP; Reset-Ziel eindeutig; keine falsche Effektvisualisierung | **Offen – Nutzertest** |
 | BETA-03 | PRO: vollständiger Mix-Workflow | Beat importieren, Key/Tempo prüfen, Rack bedienen, aufnehmen, Post-Take prüfen/exportieren | Produzent findet Controls ohne Fehlbedienung; Dry/Wet und Export konsistent | **Offen – Gerät + Nutzertest** |
 | BETA-04 | Zwei-Spur Editor | Projekt aus Vocal-Take öffnen, Instrumental laden, clippen/splitten/trimmen/moven, fades setzen, undo/redo, Preview seek/play/stop | Quellen bleiben byte-identisch; beide Spuren zeitlich plausibel; Undo/Redo exakt; Fade hörbar und sichtbar; kein hörbarer Klick | **Offen – Gerät** |
-| BETA-05 | Export-Parität | Projektpreview und 24-bit-Ausgabe rendern; Datei in DAW importieren und A/B vergleichen | Richtige Dauer/Channels/Bit-Tiefe; keine kaputten WAV-Header; Preview/Export-Pegel und Edits stimmen gemäß zugesichertem Umfang überein | **Teilweise automatisiert; Instrumental-/FX-Parität noch nicht implementiert** |
+| BETA-05 | Export-Parität | Projektpreview und 24-bit-Ausgabe rendern; Datei in DAW importieren und A/B vergleichen | Richtige Dauer/Channels/Bit-Tiefe; keine kaputten WAV-Header; Preview/Export-Pegel und Edits stimmen gemäß zugesichertem Umfang überein | **Teilweise automatisiert: Vocal + Instrumental-Clip-Mixdown implementiert; DSP-Effekte nicht gedruckt; Geräte-A/B offen** |
 | BETA-06 | USB-/Bluetooth-/Kopfhörer-Routing | USB-Interface mit 1/2 Eingängen, kabelgebundene Headphones und Bluetooth testen; Route während Aufnahme wechseln | Kein Crash/Hänger; klare Warnung bei ungeeignetem Monitoring; erwartete Aufnahme-/Monitoringquelle; Synchronität nach Reopen | **Offen – Hardware** |
 | BETA-07 | Unterbrechungen | Aufnahme/Preview, dann Telefonanruf, App-Wechsel, Sperrbildschirm, Kopfhörer-Hot-Unplug, Audiofokusverlust | Sichere Pause/Stop-Policy; keine verwaisten/leeren Takes; Status und Wiederaufnahme korrekt | **Offen – Hardware/OS-Versionen** |
 | BETA-08 | Langzeit/Stabilität | 10+ Minuten Aufnahme/Preview, wiederholtes Seek, viele Clip-Edits, Speicherdruck, Prozess-Kill/Neustart | Keine OOM/ANR; Projekt wiederherstellbar; Speicherverbrauch begrenzt; UI bleibt bedienbar | **Offen – Geräteprofiling** |
@@ -66,11 +66,11 @@ Die Szenarien sind ausführbare Abnahmepunkte für einen nächsten Hardware-Beta
 - Die simulierte C++-User-Journey und Chaos-Tests sind automatisiert; sie sind keine echten Endnutzer- oder OEM-Kompatibilitätstests.
 - Lokaler ASan-/TSan-/Release-Lauf lief auf einer Sandbox-Host-CPU. Zahlen sind nicht repräsentativ für Android-ARM oder Audio-Hardware.
 - Compose-Animationsverhalten wurde über JVM-/Android-Build-CI kompiliert, aber nicht visuell auf Geräten, bei 60/90/120 Hz oder mit TalkBack/Reduce Motion validiert.
-- Editor-PCM24-Renderer ist derzeit eine Vocal-Renderbasis; vollständiger Instrumental-Mix und Projekteffekt-/Offline-Export-Parität sind noch nicht implementiert.
+- Editor exportiert einen stereo PCM24 WAV Clip-Mixdown aus den nicht-destruktiven Vocal- und Instrumental-Clips, inklusive Clip-Gain/Fades. Effekt-Rendering/Realtime-Parität ist nicht implementiert; die UI weist darauf hin, dass Studio-FX preview-only sind. Tatsächliche Share-Sheet-/DAW-/Hardware-Abnahme bleibt offen.
 - Echte Preview-/Export-/Mikrofon-/Routing-Latenz, Lautsprecherfeedback, Bluetooth-Wechsel, App-Lifecycle und thermische Grenzen benötigen physische Geräte.
 - Dokument `docs/SYSTEM_AND_BETA_TEST_REPORT_V4_3.md` enthält ältere starke Feldtest-Formulierungen. Diese sind nicht als in diesem Bericht erneut ausgeführte Tests anzusehen; vor Veröffentlichung sollte es entsprechend als automatisierte Simulation/CI oder als belegte historische Feldstudie spezifiziert werden.
 
 ## 5. Gesamturteil
 
-**Automatisierte Software-Gates: bestanden** für `b36efe0` (C++ Sanitizer/TSan/Release, Kotlin/JVM, Lint, Debug/Release-Build und Native-Alignment in GitHub Actions).  
+**Automatisierte Software-Gates: bestanden** für `f7b6656` (Kotlin/JVM, Lint, Debug/Release-Build, Native-Alignment und C++ CI in GitHub Actions; siehe Run `47303575891`). Lokale ASan/TSan/Release-Host-Messwerte beziehen sich ausdrücklich auf den Vorgänger `42e6273`.
 **Beta-/Endnutzertests: nicht abgeschlossen.** Ohne reale Android-Geräte und tatsächliche Teilnehmende kann die Anwendung nicht als gerätevalidiert oder endnutzertest-bestanden bezeichnet werden. Die Matrix oben ist der konkrete nächste Feldtestplan.
