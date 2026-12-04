@@ -1,7 +1,7 @@
 # Chune — systematischer Test-, Beta- und Endnutzertestbericht
 
 **Stand:** 2026-11-30 (UTC)  
-**Geprüfter Branch/Commit:** `arena/dcea2b06-chune` / `f7b6656` (`feat(editor): export aligned PCM24 vocal and backing mix`)
+**Geprüfter Branch/Commit:** `arena/dcea2b06-chune` / `feef357` (`test(editor): cover stereo backing mix and muted clips`)
 **PR:** #41  
 **Zweck:** Nachvollziehbar trennen, was automatisiert ausgeführt und bestanden wurde, was nur simuliert ist und was echte Geräte bzw. externe Testpersonen erfordert.
 
@@ -14,7 +14,7 @@
 | AUTO-01 | Native DSP, ASan + UBSan | Lokaler `./scripts/run_dsp_tests.sh`-Lauf auf Vorgänger `42e6273`; C++ CI Run `47303575891` auf aktuellem Commit | **PASS**; lokaler Lauf 33 registrierte C++-Testfunktionen; aktueller Commit native CI erfolgreich |
 | AUTO-02 | Native Concurrency, TSan | Lokaler Runner auf `42e6273`, eigener `-fsanitize=thread` Build | **PASS**; keine gemeldete Race im getesteten Host-Lauf. Aktueller Commit wurde zusätzlich durch C++ CI getestet |
 | AUTO-03 | Native Optimized / Benchmark | Lokaler Runner auf `42e6273`, `-O3 -DNDEBUG` | **PASS**; `33.3635 ms` je simuliertem Audiostrom von 1 s (Host-only; keine Android-Gerätemessung) |
-| AUTO-04 | Editor JVM-Regressionen | GitHub Actions Run `47303575891` für `f7b6656`: `testDebugUnitTest` erfolgreich | **PASS**; 32 JVM-Testmethoden einschließlich PCM24 Vocal-/Backing-Mixdown-Test |
+| AUTO-04 | Editor JVM-Regressionen | GitHub Actions Run `47303575891` für `f7b6656`: `testDebugUnitTest` erfolgreich | **PASS für f7b6656**; 32 JVM-Testmethoden einschließlich PCM24 Vocal-/Backing-Mixdown-Test. Der zusätzliche Stereo-/Muted-Clip-Test auf `feef357` wartet noch auf CI |
 | AUTO-05 | Android Lint | GitHub Actions Run `47303575891` | **PASS** |
 | AUTO-06 | Android Debug/Release Build | GitHub Actions Run `47303575891` | **PASS**; beide APK-Varianten assembliert |
 | AUTO-07 | JNI / 16-KB ELF Alignment | GitHub Actions Run `47303575891`, Schritt „Verify APK Native JNI Libraries & 16KB ELF Alignment“ | **PASS** |
@@ -72,5 +72,5 @@ Die Szenarien sind ausführbare Abnahmepunkte für einen nächsten Hardware-Beta
 
 ## 5. Gesamturteil
 
-**Automatisierte Software-Gates: bestanden** für `f7b6656` (Kotlin/JVM, Lint, Debug/Release-Build, Native-Alignment und C++ CI in GitHub Actions; siehe Run `47303575891`). Lokale ASan/TSan/Release-Host-Messwerte beziehen sich ausdrücklich auf den Vorgänger `42e6273`.
+**Automatisierte Software-Gates: bestanden** für Feature-Commit `f7b6656` (Kotlin/JVM, Lint, Debug/Release-Build, Native-Alignment und C++ CI in GitHub Actions; siehe Run `47303575891`). Der zusätzliche JVM-Test auf aktuellem `feef357` ist noch nicht durch CI verifiziert; für diesen HEAD liegt noch kein Run vor. Lokale ASan/TSan/Release-Host-Messwerte beziehen sich ausdrücklich auf den Vorgänger `42e6273`.
 **Beta-/Endnutzertests: nicht abgeschlossen.** Ohne reale Android-Geräte und tatsächliche Teilnehmende kann die Anwendung nicht als gerätevalidiert oder endnutzertest-bestanden bezeichnet werden. Die Matrix oben ist der konkrete nächste Feldtestplan.
