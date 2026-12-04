@@ -187,6 +187,34 @@ class StudioModelsTest {
     }
 
     @Test
+    fun `editor mixdown preserves stereo backing channels and ignores muted clips`() {
+        val directory = createTempDir(prefix = "chune-editor-stereo-mix-")
+        try {
+            val vocal = File(directory, "silent-vocal.wav")
+            val output = File(directory, "stereo-mix.wav")
+            writeMono16Wav(vocal, 8_000, shortArrayOf(0, 0))
+            val audible = EditorClip(id = "audible", sourceStartFrame = 0, sourceEndFrame = 2,
+                timelineStartFrame = 0, sourceSampleRateHz = 8_000, gain = 0.5f)
+            val muted = audible.copy(id = "muted", gain = 1f, muted = true)
+            val project = VocalEditorProject(title = "Stereo", sampleRateHz = 8_000,
+                vocalSourcePath = vocal.absolutePath, instrumentalSourcePath = "/unused/test-beat",
+                vocalClips = listOf(EditorClip(id = "v", sourceStartFrame = 0, sourceEndFrame = 2,
+                    timelineStartFrame = 0, sourceSampleRateHz = 8_000)),
+                instrumentalClips = listOf(audible, muted))
+            val backing = EditorBackingPcm(floatArrayOf(0.8f, -0.8f, 0.8f, -0.8f),
+                channels = 2, sampleRateHz = 8_000)
+            assertTrue(VocalEditorPreviewRenderer.render24BitMix(project, backing, output).isSuccess)
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(44L)
+                assertEquals(3_355_443, readSigned24Le(wav))
+                assertEquals(-3_355_443, readSigned24Le(wav))
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `preview saturates summed clips asymmetrically at signed PCM16 limits`() {
         val directory = createTempDir(prefix = "chune-editor-saturation-")
         try {

@@ -34,7 +34,7 @@ Die lokale native Suite meldete außerdem als einzelne DSP-Messpunkte: korrigier
 - MIDI, Beat-Capo, Metronom-/Referenzton-Isolation, neuere Dynamics/FX und Stereo-Width.
 - Simulierte NORMAL-/PRO-Journey, Chaos-Fuzzing mit extremen Signalen/Blockgrößen und parallele Steuerung gegen den Audio-Callback.
 
-### Kotlin/JVM (32 `@Test`-Methoden in `StudioModelsTest.kt`)
+### Kotlin/JVM (33 `@Test`-Methoden in `StudioModelsTest.kt`)
 Die Datei deckt u. a. Editor-Split/Trim-/Frame-Mapping, synchronisierte Preview-Offsets, unveränderte Source-Dateien, lineare Fade-Grenzen, PCM24-WAV-Header/Samples einschließlich negativem Full-Scale-Sample, PCM16-Sättigung, Vocal-plus-Instrumental-PCM24-Mixdown, Undo/Redo, Beat-Lock, WAV-Peaks, Metadaten, Presets, MIDI und Safety-Regeln ab. Der Mixdown-Regressionstest und alle weiteren JVM-Tests bestanden im CI-Lauf `47303575891` für `f7b6656`.
 
 ### Android-Build-/Package-QA
