@@ -11,10 +11,10 @@
 
 | ID | Ebene | Ausführung / Evidenz | Ergebnis |
 |---|---|---|---|
-| AUTO-01 | Native DSP, ASan + UBSan | Lokaler `./scripts/run_dsp_tests.sh`-Lauf auf Vorgänger `42e6273`; C++ CI Run `47303575891` auf aktuellem Commit | **PASS**; lokaler Lauf 33 registrierte C++-Testfunktionen; aktueller Commit native CI erfolgreich |
+| AUTO-01 | Native DSP, ASan + UBSan | Lokaler `./scripts/run_dsp_tests.sh`-Lauf auf Vorgänger `42e6273`; C++ CI Run `47303575891` auf Feature-Commit `f7b6656` | **PASS**; lokaler Lauf 33 registrierte C++-Testfunktionen; C++ CI auf `f7b6656` erfolgreich |
 | AUTO-02 | Native Concurrency, TSan | Lokaler Runner auf `42e6273`, eigener `-fsanitize=thread` Build | **PASS**; keine gemeldete Race im getesteten Host-Lauf. Aktueller Commit wurde zusätzlich durch C++ CI getestet |
 | AUTO-03 | Native Optimized / Benchmark | Lokaler Runner auf `42e6273`, `-O3 -DNDEBUG` | **PASS**; `33.3635 ms` je simuliertem Audiostrom von 1 s (Host-only; keine Android-Gerätemessung) |
-| AUTO-04 | Editor JVM-Regressionen | GitHub Actions Run `47303575891` für `f7b6656`: `testDebugUnitTest` erfolgreich | **PASS für f7b6656**; 32 JVM-Testmethoden einschließlich PCM24 Vocal-/Backing-Mixdown-Test. Der zusätzliche Stereo-/Muted-Clip-Test auf `feef357` wartet noch auf CI |
+| AUTO-04 | Editor JVM-Regressionen | GitHub Actions Run `47310573271` für `feef357`: Kotlin JVM-Testschritt erfolgreich; Gesamtjob läuft bei letzter Abfrage noch | **JVM PASS**; 33 JVM-Testmethoden einschließlich PCM24 Vocal-/Backing-Mixdown und Stereo-/Muted-Clip-Test. Lint und APK-Build/Packaging noch ausstehend |
 | AUTO-05 | Android Lint | GitHub Actions Run `47303575891` | **PASS** |
 | AUTO-06 | Android Debug/Release Build | GitHub Actions Run `47303575891` | **PASS**; beide APK-Varianten assembliert |
 | AUTO-07 | JNI / 16-KB ELF Alignment | GitHub Actions Run `47303575891`, Schritt „Verify APK Native JNI Libraries & 16KB ELF Alignment“ | **PASS** |
@@ -35,7 +35,7 @@ Die lokale native Suite meldete außerdem als einzelne DSP-Messpunkte: korrigier
 - Simulierte NORMAL-/PRO-Journey, Chaos-Fuzzing mit extremen Signalen/Blockgrößen und parallele Steuerung gegen den Audio-Callback.
 
 ### Kotlin/JVM (33 `@Test`-Methoden in `StudioModelsTest.kt`)
-Die Datei deckt u. a. Editor-Split/Trim-/Frame-Mapping, synchronisierte Preview-Offsets, unveränderte Source-Dateien, lineare Fade-Grenzen, PCM24-WAV-Header/Samples einschließlich negativem Full-Scale-Sample, PCM16-Sättigung, Vocal-plus-Instrumental-PCM24-Mixdown, Undo/Redo, Beat-Lock, WAV-Peaks, Metadaten, Presets, MIDI und Safety-Regeln ab. Der Mixdown-Regressionstest und alle weiteren JVM-Tests bestanden im CI-Lauf `47303575891` für `f7b6656`.
+Die Datei deckt u. a. Editor-Split/Trim-/Frame-Mapping, synchronisierte Preview-Offsets, unveränderte Source-Dateien, lineare Fade-Grenzen, PCM24-WAV-Header/Samples einschließlich negativem Full-Scale-Sample, PCM16-Sättigung, Vocal-plus-Instrumental-PCM24-Mixdown, Stereo-Kanaltrennung und stummgeschaltete Clip-Behandlung, Undo/Redo, Beat-Lock, WAV-Peaks, Metadaten, Presets, MIDI und Safety-Regeln ab. Die ursprünglichen 32 JVM-Tests bestanden im CI-Lauf `47303575891` für `f7b6656`; der neue 33. Regressionstest wurde im Kotlin-Testschritt des laufenden Runs `47310573271` für `feef357` ebenfalls als erfolgreich gemeldet. Der Gesamtjob (Lint/APK-Checks) war bei letzter Abfrage noch in Arbeit.
 
 ### Android-Build-/Package-QA
 CI baut Debug und Release, führt Lint aus und prüft native JNI-Bibliotheken und 16-KB-ELF-Alignment. Das bestätigt Build-/Packaging-Integrität, nicht Audioqualität, UX, thermisches Verhalten oder Latenz auf einem bestimmten Telefon.
@@ -72,5 +72,5 @@ Die Szenarien sind ausführbare Abnahmepunkte für einen nächsten Hardware-Beta
 
 ## 5. Gesamturteil
 
-**Automatisierte Software-Gates: bestanden** für Feature-Commit `f7b6656` (Kotlin/JVM, Lint, Debug/Release-Build, Native-Alignment und C++ CI in GitHub Actions; siehe Run `47303575891`). Der zusätzliche JVM-Test auf aktuellem `feef357` ist noch nicht durch CI verifiziert; für diesen HEAD liegt noch kein Run vor. Lokale ASan/TSan/Release-Host-Messwerte beziehen sich ausdrücklich auf den Vorgänger `42e6273`.
+**Automatisierte Software-Gates:** vollständig bestanden für Feature-Commit `f7b6656` (Kotlin/JVM, Lint, Debug/Release-Build, Native-Alignment und C++ CI; Run `47303575891`). Auf Regressionstest-Commit `feef357` ist der JVM-Testschritt mit 33 Tests bestanden; der vollständige Android-Job lief bei letzter Abfrage noch. Für Dokumentations-HEAD `2a0a760` lag noch kein eigener Run vor. Lokale ASan/TSan/Release-Host-Messwerte beziehen sich ausdrücklich auf Vorgänger `42e6273`.
 **Beta-/Endnutzertests: nicht abgeschlossen.** Ohne reale Android-Geräte und tatsächliche Teilnehmende kann die Anwendung nicht als gerätevalidiert oder endnutzertest-bestanden bezeichnet werden. Die Matrix oben ist der konkrete nächste Feldtestplan.
