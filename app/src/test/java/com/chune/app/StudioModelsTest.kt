@@ -128,7 +128,7 @@ class StudioModelsTest {
         try {
             val source = File(directory, "source.wav")
             val output = File(directory, "project-24bit.wav")
-            writeMono16Wav(source, 8_000, shortArrayOf(16_384, -16_384))
+            writeMono16Wav(source, 8_000, shortArrayOf(16_384, -32_768))
             val project = VocalEditorProject(title = "24-bit export", sampleRateHz = 8_000,
                 vocalSourcePath = source.absolutePath, instrumentalSourcePath = null,
                 vocalClips = listOf(EditorClip(sourceStartFrame = 0, sourceEndFrame = 2,
@@ -141,8 +141,41 @@ class StudioModelsTest {
                 val b0 = wav.read()
                 val b1 = wav.read()
                 val b2 = wav.read()
-                val left = b0 or (b1 shl 8) or (b2 shl 16)
-                assertEquals(4_194_304, left)
+                val positive = b0 or (b1 shl 8) or (b2 shl 16)
+                assertEquals(4_194_304, positive)
+                repeat(3) { wav.read() } // Skip the first frame's right channel.
+                val n0 = wav.read()
+                val n1 = wav.read()
+                val n2 = wav.read()
+                val negativeRaw = n0 or (n1 shl 8) or (n2 shl 16)
+                val negative = if (negativeRaw and 0x800000 != 0) negativeRaw or -0x1000000 else negativeRaw
+                assertEquals(-8_388_608, negative)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `preview saturates summed clips asymmetrically at signed PCM16 limits`() {
+        val directory = createTempDir(prefix = "chune-editor-saturation-")
+        try {
+            val source = File(directory, "source.wav")
+            val output = File(directory, "preview.wav")
+            writeMono16Wav(source, 8_000, shortArrayOf(16_384, -16_384))
+            val first = EditorClip(id = "first", sourceStartFrame = 0, sourceEndFrame = 2,
+                timelineStartFrame = 0, sourceSampleRateHz = 8_000, gain = 2f)
+            val second = first.copy(id = "second")
+            val project = VocalEditorProject(title = "Saturation test", sampleRateHz = 8_000,
+                vocalSourcePath = source.absolutePath, instrumentalSourcePath = null,
+                vocalClips = listOf(first, second))
+            assertTrue(VocalEditorPreviewRenderer.render(project, output).isSuccess)
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(44L)
+                assertEquals(Short.MAX_VALUE.toInt(), readShortLe(wav))
+                assertEquals(Short.MAX_VALUE.toInt(), readShortLe(wav))
+                assertEquals(Short.MIN_VALUE.toInt(), readShortLe(wav))
+                assertEquals(Short.MIN_VALUE.toInt(), readShortLe(wav))
             }
         } finally {
             directory.deleteRecursively()

@@ -35,7 +35,7 @@ Die lokale native Suite meldete außerdem als einzelne DSP-Messpunkte: korrigier
 - Simulierte NORMAL-/PRO-Journey, Chaos-Fuzzing mit extremen Signalen/Blockgrößen und parallele Steuerung gegen den Audio-Callback.
 
 ### Kotlin/JVM (30 `@Test`-Methoden in `StudioModelsTest.kt`)
-Die Datei deckt u. a. Editor-Split/Trim-/Frame-Mapping, synchronisierte Preview-Offets, unveränderte Source-Dateien, lineare Fade-Grenzen, PCM24-WAV-Header/Samples, Undo/Redo, Beat-Lock, WAV-Peaks, Metadaten, Presets, MIDI und Safety-Regeln ab. Die CI führte die JVM-Suite aus und meldete Erfolg.
+Die Datei deckt u. a. Editor-Split/Trim-/Frame-Mapping, synchronisierte Preview-Offets, unveränderte Source-Dateien, lineare Fade-Grenzen, PCM24-WAV-Header/Samples einschließlich negativem Full-Scale-Sample, PCM16-Sättigung bei summierten Clips, Undo/Redo, Beat-Lock, WAV-Peaks, Metadaten, Presets, MIDI und Safety-Regeln ab. Die PCM-Grenztests wurden nach dem CI-Lauf für `b36efe0` ergänzt; sie werden mit dem neuen Commit in CI ausgeführt und sind bis dahin **noch nicht als bestanden bestätigt**.
 
 ### Android-Build-/Package-QA
 CI baut Debug und Release, führt Lint aus und prüft native JNI-Bibliotheken und 16-KB-ELF-Alignment. Das bestätigt Build-/Packaging-Integrität, nicht Audioqualität, UX, thermisches Verhalten oder Latenz auf einem bestimmten Telefon.

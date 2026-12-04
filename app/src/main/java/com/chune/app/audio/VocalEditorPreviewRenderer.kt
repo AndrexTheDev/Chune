@@ -71,9 +71,8 @@ object VocalEditorPreviewRenderer {
 
                     val bytes = ByteArray(count * bytesPerOutputFrame)
                     for (i in 0 until count) {
-                        val maxPcm = if (outputBits == 16) Short.MAX_VALUE.toInt() else 8_388_607
-                        val l = (left[i].coerceIn(-1f, 1f) * maxPcm).roundToInt()
-                        val r = (right[i].coerceIn(-1f, 1f) * maxPcm).roundToInt()
+                        val l = quantizeSignedPcm(left[i], outputBits)
+                        val r = quantizeSignedPcm(right[i], outputBits)
                         val offset = i * bytesPerOutputFrame
                         repeat(bytesPerSample) { byte ->
                             bytes[offset + byte] = (l shr (byte * 8)).toByte()
@@ -192,6 +191,13 @@ object VocalEditorPreviewRenderer {
         val frameCount = dataBytes / bytesPerFrame
         require(dataOffset >= 0L && frameCount > 0L)
         return WavInfo(channels, sampleRate, bytesPerFrame, dataOffset, frameCount)
+    }
+
+    private fun quantizeSignedPcm(sample: Float, bits: Int): Int {
+        require(bits == 16 || bits == 24)
+        val clamped = sample.coerceIn(-1f, 1f).toDouble()
+        val scale = if (clamped < 0.0) 1 shl (bits - 1) else (1 shl (bits - 1)) - 1
+        return (clamped * scale).roundToInt()
     }
 
     private fun writePcmStereoHeader(file: RandomAccessFile, sampleRateHz: Int, frames: Int, bits: Int) {
