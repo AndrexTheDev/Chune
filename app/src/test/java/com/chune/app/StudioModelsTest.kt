@@ -1,11 +1,18 @@
 package com.chune.app
 
+import com.chune.app.audio.EditorBackingPcm
 import com.chune.app.audio.InstrumentalDecoder
 import com.chune.app.audio.TakeExporter
 import com.chune.app.audio.TakeMetadataCodec
 import com.chune.app.audio.TakeMetadataSnapshot
+import com.chune.app.audio.VocalEditorPreviewRenderer
 import com.chune.app.data.StudioPreferencesStore
 import com.chune.app.model.AudioRouteState
+import com.chune.app.model.EditorClip
+import com.chune.app.model.EditorHistory
+import com.chune.app.model.EditorTrack
+import com.chune.app.model.VocalEditorProject
+import com.chune.app.model.convertAudioFrames
 import com.chune.app.model.BuiltInPresets
 import com.chune.app.model.CustomUserPreset
 import com.chune.app.model.DelaySubdivisionUi
@@ -17,11 +24,252 @@ import com.chune.app.model.RecordedTake
 import com.chune.app.ui.components.formatDuration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import java.io.File
+import java.io.RandomAccessFile
 import org.junit.Test
 import kotlin.math.sin
 
 class StudioModelsTest {
+
+    @Test
+    fun `editor split and trim preserve exact source frame mapping`() {
+        val source = EditorClip(id = "v1", sourceStartFrame = 100, sourceEndFrame = 1_100, timelineStartFrame = 0)
+        val project = VocalEditorProject(title = "Song", sampleRateHz = 48_000,
+            vocalSourcePath = "/takes/vocal.wav", instrumentalSourcePath = null,
+            vocalClips = listOf(source))
+        val split = project.split(EditorTrack.VOCAL, "v1", 400)
+        assertEquals(2, split.vocalClips.size)
+        assertEquals(100L, split.vocalClips[0].sourceStartFrame)
+        assertEquals(500L, split.vocalClips[0].sourceEndFrame)
+        assertEquals(500L, split.vocalClips[1].sourceStartFrame)
+        assertEquals(400L, split.vocalClips[1].timelineStartFrame)
+        val trimmed = split.trimStart(EditorTrack.VOCAL, "v1", 100)
+        assertEquals(200L, trimmed.vocalClips[0].sourceStartFrame)
+        assertEquals(100L, trimmed.vocalClips[0].timelineStartFrame)
+    }
+
+    @Test
+    fun `editor maps source frames to project timeline across sample rates`() {
+        val clip = EditorClip(id = "v44", sourceStartFrame = 0, sourceEndFrame = 44_100,
+            timelineStartFrame = 0, sourceSampleRateHz = 44_100)
+        assertEquals(48_000L, clip.durationFrames(48_000))
+        assertEquals(22_050L, clip.sourceFrameAtTimelineFrame(24_000, 48_000))
+    }
+
+    @Test
+    fun `editor preview renders non destructive clips at timeline offsets without changing source`() {
+        val directory = createTempDir(prefix = "chune-editor-preview-")
+        try {
+            val source = File(directory, "source.wav")
+            val output = File(directory, "preview.wav")
+            writeMono16Wav(source, 8_000, shortArrayOf(8_192, 16_384, 0, -8_192))
+            val originalBytes = source.readBytes()
+            val project = VocalEditorProject(
+                title = "Preview test", sampleRateHz = 8_000, vocalSourcePath = source.absolutePath,
+                instrumentalSourcePath = null,
+                vocalClips = listOf(EditorClip(sourceStartFrame = 0, sourceEndFrame = 4, timelineStartFrame = 2,
+                    sourceSampleRateHz = 8_000))
+            )
+
+            assertTrue(VocalEditorPreviewRenderer.render(project, output).isSuccess)
+            assertTrue(originalBytes.contentEquals(source.readBytes()))
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(40L)
+                assertEquals(24, readIntLe(wav))
+                wav.seek(44L)
+                val firstFrameLeft = readShortLe(wav)
+                val firstFrameRight = readShortLe(wav)
+                val secondFrameLeft = readShortLe(wav)
+                val secondFrameRight = readShortLe(wav)
+                val renderedFrames = List(4) { readShortLe(wav) to readShortLe(wav) }
+                assertEquals(0, firstFrameLeft)
+                assertEquals(0, firstFrameRight)
+                assertEquals(0, secondFrameLeft)
+                assertEquals(0, secondFrameRight)
+                assertTrue("The vocal clip should produce non-silent audio: $renderedFrames",
+                    renderedFrames.any { it.first != 0 })
+                assertTrue(renderedFrames.all { it.first == it.second })
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `editor preview applies persisted linear fades at clip boundaries`() {
+        val directory = createTempDir(prefix = "chune-editor-fades-")
+        try {
+            val source = File(directory, "source.wav")
+            val output = File(directory, "preview.wav")
+            writeMono16Wav(source, 8_000, shortArrayOf(16_384, 16_384, 16_384, 16_384))
+            val clip = EditorClip(id = "fade", sourceStartFrame = 0, sourceEndFrame = 4,
+                timelineStartFrame = 0, sourceSampleRateHz = 8_000)
+            val project = VocalEditorProject(title = "Fade test", sampleRateHz = 8_000,
+                vocalSourcePath = source.absolutePath, instrumentalSourcePath = null,
+                vocalClips = listOf(clip)).setClipFades(EditorTrack.VOCAL, "fade", 4, 4)
+            assertTrue(VocalEditorPreviewRenderer.render(project, output).isSuccess)
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(44L)
+                val frames = List(4) { readShortLe(wav) to readShortLe(wav) }
+                assertEquals(0, frames.first().first)
+                assertTrue(frames[1].first in 5_400..5_500)
+                assertTrue(frames[2].first in 5_400..5_500)
+                assertEquals(0, frames.last().first)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `editor project export renders stereo PCM24 without quantizing to preview PCM16`() {
+        val directory = createTempDir(prefix = "chune-editor-pcm24-")
+        try {
+            val source = File(directory, "source.wav")
+            val output = File(directory, "project-24bit.wav")
+            writeMono16Wav(source, 8_000, shortArrayOf(16_384, -32_768))
+            val project = VocalEditorProject(title = "24-bit export", sampleRateHz = 8_000,
+                vocalSourcePath = source.absolutePath, instrumentalSourcePath = null,
+                vocalClips = listOf(EditorClip(sourceStartFrame = 0, sourceEndFrame = 2,
+                    timelineStartFrame = 0, sourceSampleRateHz = 8_000)))
+            assertTrue(VocalEditorPreviewRenderer.render24Bit(project, output).isSuccess)
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(34L)
+                assertEquals(24, readShortLe(wav))
+                wav.seek(44L)
+                val b0 = wav.read()
+                val b1 = wav.read()
+                val b2 = wav.read()
+                val positive = b0 or (b1 shl 8) or (b2 shl 16)
+                assertEquals(4_194_304, positive)
+                repeat(3) { wav.read() } // Skip the first frame's right channel.
+                val n0 = wav.read()
+                val n1 = wav.read()
+                val n2 = wav.read()
+                val negativeRaw = n0 or (n1 shl 8) or (n2 shl 16)
+                val negative = if (negativeRaw and 0x800000 != 0) negativeRaw or -0x1000000 else negativeRaw
+                assertEquals(-8_388_608, negative)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `editor two track PCM24 mixdown sums aligned vocal and instrumental clips`() {
+        val directory = createTempDir(prefix = "chune-editor-mixdown-")
+        try {
+            val vocal = File(directory, "vocal.wav")
+            val output = File(directory, "mixdown-24bit.wav")
+            writeMono16Wav(vocal, 8_000, shortArrayOf(8_192, -8_192))
+            val project = VocalEditorProject(title = "Two track mixdown", sampleRateHz = 8_000,
+                vocalSourcePath = vocal.absolutePath, instrumentalSourcePath = "/unused/test-beat",
+                vocalClips = listOf(EditorClip(id = "v", sourceStartFrame = 0, sourceEndFrame = 2,
+                    timelineStartFrame = 0, sourceSampleRateHz = 8_000)),
+                instrumentalClips = listOf(EditorClip(id = "b", sourceStartFrame = 0, sourceEndFrame = 2,
+                    timelineStartFrame = 0, sourceSampleRateHz = 8_000)))
+            val backing = EditorBackingPcm(floatArrayOf(0.25f, -0.25f), channels = 1, sampleRateHz = 8_000)
+            assertTrue(VocalEditorPreviewRenderer.render24BitMix(project, backing, output).isSuccess)
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(44L)
+                val left = readSigned24Le(wav)
+                val right = readSigned24Le(wav)
+                assertEquals(4_194_304, left)
+                assertEquals(left, right)
+                val nextLeft = readSigned24Le(wav)
+                assertEquals(-4_194_304, nextLeft)
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `editor mixdown preserves stereo backing channels and ignores muted clips`() {
+        val directory = createTempDir(prefix = "chune-editor-stereo-mix-")
+        try {
+            val vocal = File(directory, "silent-vocal.wav")
+            val output = File(directory, "stereo-mix.wav")
+            writeMono16Wav(vocal, 8_000, shortArrayOf(0, 0))
+            val audible = EditorClip(id = "audible", sourceStartFrame = 0, sourceEndFrame = 2,
+                timelineStartFrame = 0, sourceSampleRateHz = 8_000, gain = 0.5f)
+            val muted = audible.copy(id = "muted", gain = 1f, muted = true)
+            val project = VocalEditorProject(title = "Stereo", sampleRateHz = 8_000,
+                vocalSourcePath = vocal.absolutePath, instrumentalSourcePath = "/unused/test-beat",
+                vocalClips = listOf(EditorClip(id = "v", sourceStartFrame = 0, sourceEndFrame = 2,
+                    timelineStartFrame = 0, sourceSampleRateHz = 8_000)),
+                instrumentalClips = listOf(audible, muted))
+            val backing = EditorBackingPcm(floatArrayOf(0.8f, -0.8f, 0.8f, -0.8f),
+                channels = 2, sampleRateHz = 8_000)
+            assertTrue(VocalEditorPreviewRenderer.render24BitMix(project, backing, output).isSuccess)
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(44L)
+                assertEquals(3_355_443, readSigned24Le(wav))
+                assertEquals(-3_355_443, readSigned24Le(wav))
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `preview saturates summed clips asymmetrically at signed PCM16 limits`() {
+        val directory = createTempDir(prefix = "chune-editor-saturation-")
+        try {
+            val source = File(directory, "source.wav")
+            val output = File(directory, "preview.wav")
+            writeMono16Wav(source, 8_000, shortArrayOf(16_384, -16_384))
+            val first = EditorClip(id = "first", sourceStartFrame = 0, sourceEndFrame = 2,
+                timelineStartFrame = 0, sourceSampleRateHz = 8_000, gain = 2f)
+            val second = first.copy(id = "second")
+            val project = VocalEditorProject(title = "Saturation test", sampleRateHz = 8_000,
+                vocalSourcePath = source.absolutePath, instrumentalSourcePath = null,
+                vocalClips = listOf(first, second))
+            assertTrue(VocalEditorPreviewRenderer.render(project, output).isSuccess)
+            RandomAccessFile(output, "r").use { wav ->
+                wav.seek(44L)
+                assertEquals(Short.MAX_VALUE.toInt(), readShortLe(wav))
+                assertEquals(Short.MAX_VALUE.toInt(), readShortLe(wav))
+                assertEquals(Short.MIN_VALUE.toInt(), readShortLe(wav))
+                assertEquals(Short.MIN_VALUE.toInt(), readShortLe(wav))
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `backing timeline offset converts from beat sample rate not vocal sample rate`() {
+        assertEquals(24_000L, convertAudioFrames(22_050L, 44_100, 48_000))
+        assertEquals(22_050L, convertAudioFrames(24_000L, 48_000, 44_100))
+    }
+
+    @Test
+    fun `editor locked beat prevents accidental edits and unlock enables operations`() {
+        val beat = EditorClip(id = "b1", sourceStartFrame = 0, sourceEndFrame = 2_000, timelineStartFrame = 0)
+        val project = VocalEditorProject(title = "Song", sampleRateHz = 48_000,
+            vocalSourcePath = "/takes/vocal.wav", instrumentalSourcePath = "/beats/beat.wav",
+            vocalClips = listOf(EditorClip(sourceStartFrame = 0, sourceEndFrame = 500, timelineStartFrame = 0)),
+            instrumentalClips = listOf(beat))
+        assertThrows(IllegalArgumentException::class.java) {
+            project.split(EditorTrack.INSTRUMENTAL, "b1", 1_000)
+        }
+        val unlocked = project.copy(instrumentalLocked = false)
+        assertEquals(2, unlocked.split(EditorTrack.INSTRUMENTAL, "b1", 1_000).instrumentalClips.size)
+    }
+
+    @Test
+    fun `editor undo redo restores immutable project revisions`() {
+        val project = VocalEditorProject(title = "Song", sampleRateHz = 48_000,
+            vocalSourcePath = "/takes/vocal.wav", instrumentalSourcePath = null,
+            vocalClips = listOf(EditorClip(id = "v1", sourceStartFrame = 0, sourceEndFrame = 1000, timelineStartFrame = 0)))
+        val history = EditorHistory(project).apply(project.trimEnd(EditorTrack.VOCAL, "v1", 750))
+        assertEquals(750L, history.project.vocalClips.single().sourceEndFrame)
+        assertEquals(1000L, history.undo().project.vocalClips.single().sourceEndFrame)
+        assertEquals(750L, history.undo().redo().project.vocalClips.single().sourceEndFrame)
+    }
 
     @Test
     fun `phone microphone without headphones requires headphone safety gate`() {
@@ -614,5 +862,53 @@ class StudioModelsTest {
         val legacyDecoded = TakeMetadataCodec.decodeJson(legacyJson)
         assertEquals(0, legacyDecoded.delaySubdivision)
         assertEquals(0f, legacyDecoded.beatDuckingAmount, 0.001f)
+    }
+
+    private fun writeMono16Wav(file: File, sampleRate: Int, samples: ShortArray) {
+        RandomAccessFile(file, "rw").use { wav ->
+            val dataBytes = samples.size * 2
+            wav.writeBytes("RIFF")
+            writeIntLe(wav, 36 + dataBytes)
+            wav.writeBytes("WAVEfmt ")
+            writeIntLe(wav, 16)
+            writeShortLe(wav, 1)
+            writeShortLe(wav, 1)
+            writeIntLe(wav, sampleRate)
+            writeIntLe(wav, sampleRate * 2)
+            writeShortLe(wav, 2)
+            writeShortLe(wav, 16)
+            wav.writeBytes("data")
+            writeIntLe(wav, dataBytes)
+            samples.forEach { writeShortLe(wav, it.toInt()) }
+        }
+    }
+
+    private fun writeIntLe(file: RandomAccessFile, value: Int) {
+        repeat(4) { shift -> file.write(value ushr (shift * 8) and 0xFF) }
+    }
+
+    private fun writeShortLe(file: RandomAccessFile, value: Int) {
+        file.write(value and 0xFF)
+        file.write(value ushr 8 and 0xFF)
+    }
+
+    private fun readIntLe(file: RandomAccessFile): Int {
+        val bytes = ByteArray(4)
+        file.readFully(bytes)
+        return bytes[0].toInt() and 0xFF or
+            ((bytes[1].toInt() and 0xFF) shl 8) or
+            ((bytes[2].toInt() and 0xFF) shl 16) or
+            ((bytes[3].toInt() and 0xFF) shl 24)
+    }
+
+    private fun readSigned24Le(file: RandomAccessFile): Int {
+        val raw = file.read() or (file.read() shl 8) or (file.read() shl 16)
+        return if (raw and 0x800000 != 0) raw or -0x1000000 else raw
+    }
+
+    private fun readShortLe(file: RandomAccessFile): Int {
+        val low = file.read()
+        val high = file.read()
+        return (low or (high shl 8)).toShort().toInt()
     }
 }

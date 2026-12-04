@@ -64,13 +64,13 @@ import com.chune.app.model.VocalPresetUi
 import com.chune.app.ui.theme.ChuneBlack
 import com.chune.app.ui.theme.ChuneCardBorder
 import com.chune.app.ui.theme.ChuneCarbonSurface
-import com.chune.app.ui.theme.ChuneCyberYellow
+import com.chune.app.ui.theme.ChuneChrome
 import com.chune.app.ui.theme.ChuneElevatedCard
-import com.chune.app.ui.theme.ChuneGreenGlow
-import com.chune.app.ui.theme.ChuneNeonGreen
+import com.chune.app.ui.theme.ChuneMagentaGlow
+import com.chune.app.ui.theme.ChuneMagenta
 import com.chune.app.ui.theme.ChuneTextPrimary
 import com.chune.app.ui.theme.ChuneTextSecondary
-import com.chune.app.ui.theme.ChuneYellowGlow
+import com.chune.app.ui.theme.ChuneChromeGlow
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -96,7 +96,8 @@ fun TakesBottomSheet(
     onDuplicateTake: (RecordedTake) -> Unit,
     onExportTake: (RecordedTake, ExportFormat) -> Unit,
     onRename: (RecordedTake, String) -> Unit,
-    onDelete: (RecordedTake) -> Unit
+    onDelete: (RecordedTake) -> Unit,
+    onEdit: (RecordedTake) -> Unit = {}
 ) {
     var expandedRemixId by remember { mutableStateOf<String?>(null) }
     var retuneUseStudioKey by remember { mutableStateOf(false) }
@@ -124,7 +125,7 @@ fun TakesBottomSheet(
                     Text(
                         text = "Studio Takes & Post-Remix",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = ChuneNeonGreen
+                        color = ChuneMagenta
                     )
                     Text(
                         text = "Non-destructive re-tuning • Overdub • WAV / M4A / MP4 Export",
@@ -135,7 +136,7 @@ fun TakesBottomSheet(
                 Text(
                     text = "${takes.size} TAKES",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ChuneCyberYellow
+                    color = ChuneChrome
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -167,8 +168,8 @@ fun TakesBottomSheet(
                                 .border(
                                     width = 1.dp,
                                     color = when {
-                                        isPlaying -> ChuneNeonGreen
-                                        isPlayingDry || isOverdub -> ChuneCyberYellow
+                                        isPlaying -> ChuneMagenta
+                                        isPlayingDry || isOverdub -> ChuneChrome
                                         else -> ChuneCardBorder
                                     },
                                     shape = RoundedCornerShape(16.dp)
@@ -191,7 +192,7 @@ fun TakesBottomSheet(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             CircularProgressIndicator(
-                                                color = ChuneCyberYellow,
+                                                color = ChuneChrome,
                                                 strokeWidth = 2.5.dp,
                                                 modifier = Modifier.size(26.dp)
                                             )
@@ -202,7 +203,7 @@ fun TakesBottomSheet(
                                             modifier = Modifier
                                                 .size(38.dp)
                                                 .clip(CircleShape)
-                                                .background(if (isPlaying) ChuneCyberYellow else ChuneNeonGreen)
+                                                .background(if (isPlaying) ChuneChrome else ChuneMagenta)
                                         ) {
                                             Icon(
                                                 imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -225,7 +226,7 @@ fun TakesBottomSheet(
                                         Text(
                                             text = "${formatDuration(take.durationSec)} • $presetName • ${take.keyBadgeLabel} • ${String.format(Locale.US, "%.1f MB", mb)}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = ChuneCyberYellow
+                                            color = ChuneChrome
                                         )
                                     }
                                 }
@@ -240,7 +241,7 @@ fun TakesBottomSheet(
                                         Icon(
                                             imageVector = Icons.Default.Edit,
                                             contentDescription = "Rename Take",
-                                            tint = ChuneNeonGreen
+                                            tint = ChuneMagenta
                                         )
                                     }
                                     IconButton(onClick = { onDelete(take) }) {
@@ -259,6 +260,13 @@ fun TakesBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 if (take.hasNonDestructiveStem) {
+                                    ActionChipPill(
+                                        label = "EDIT VOCALS",
+                                        active = false,
+                                        accentYellow = false,
+                                        icon = Icons.Default.Edit,
+                                        onClick = { onEdit(take) }
+                                    )
                                     ActionChipPill(
                                         label = if (isPlayingDry) "STOP DRY" else "PLAY DRY",
                                         active = isPlayingDry,
@@ -373,7 +381,7 @@ fun TakesBottomSheet(
                                         text = "RE-RENDER VOCAL STEM:",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = ChuneCyberYellow
+                                        color = ChuneChrome
                                     )
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -382,10 +390,10 @@ fun TakesBottomSheet(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(if (retuneUseStudioKey) ChuneYellowGlow else ChuneCarbonSurface)
+                                                .background(if (retuneUseStudioKey) ChuneChromeGlow else ChuneCarbonSurface)
                                                 .border(
                                                     1.dp,
-                                                    if (retuneUseStudioKey) ChuneCyberYellow else ChuneCardBorder,
+                                                    if (retuneUseStudioKey) ChuneChrome else ChuneCardBorder,
                                                     RoundedCornerShape(8.dp)
                                                 )
                                                 .clickable { retuneUseStudioKey = !retuneUseStudioKey }
@@ -399,17 +407,17 @@ fun TakesBottomSheet(
                                                 },
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (retuneUseStudioKey) ChuneCyberYellow else ChuneNeonGreen
+                                                color = if (retuneUseStudioKey) ChuneChrome else ChuneMagenta
                                             )
                                         }
                                         if (hasInstrumentalLoaded) {
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .background(if (retuneIncludeBeat) ChuneGreenGlow else ChuneYellowGlow)
+                                                    .background(if (retuneIncludeBeat) ChuneMagentaGlow else ChuneChromeGlow)
                                                     .border(
                                                         1.dp,
-                                                        if (retuneIncludeBeat) ChuneNeonGreen else ChuneCyberYellow,
+                                                        if (retuneIncludeBeat) ChuneMagenta else ChuneChrome,
                                                         RoundedCornerShape(8.dp)
                                                     )
                                                     .clickable { retuneIncludeBeat = !retuneIncludeBeat }
@@ -419,17 +427,17 @@ fun TakesBottomSheet(
                                                     text = if (retuneIncludeBeat) "MIX: + BEAT" else "MIX: VOCAL ONLY",
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (retuneIncludeBeat) ChuneNeonGreen else ChuneCyberYellow
+                                                    color = if (retuneIncludeBeat) ChuneMagenta else ChuneChrome
                                                 )
                                             }
                                         }
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(if (retuneCleanDenoise) ChuneGreenGlow else ChuneCarbonSurface)
+                                                .background(if (retuneCleanDenoise) ChuneMagentaGlow else ChuneCarbonSurface)
                                                 .border(
                                                     1.dp,
-                                                    if (retuneCleanDenoise) ChuneNeonGreen else ChuneCardBorder,
+                                                    if (retuneCleanDenoise) ChuneMagenta else ChuneCardBorder,
                                                     RoundedCornerShape(8.dp)
                                                 )
                                                 .clickable { retuneCleanDenoise = !retuneCleanDenoise }
@@ -439,7 +447,7 @@ fun TakesBottomSheet(
                                                 text = if (retuneCleanDenoise) "NR CLEAN: ON" else "NR CLEAN: OFF",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (retuneCleanDenoise) ChuneNeonGreen else ChuneTextSecondary
+                                                color = if (retuneCleanDenoise) ChuneMagenta else ChuneTextSecondary
                                             )
                                         }
                                     }
@@ -448,10 +456,10 @@ fun TakesBottomSheet(
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(10.dp))
-                                                    .background(ChuneYellowGlow)
+                                                    .background(ChuneChromeGlow)
                                                     .border(
                                                         1.dp,
-                                                        ChuneCyberYellow,
+                                                        ChuneChrome,
                                                         RoundedCornerShape(10.dp)
                                                     )
                                                     .clickable(enabled = !isProcessing) {
@@ -468,7 +476,7 @@ fun TakesBottomSheet(
                                                     text = "⚡ LIVE STUDIO SLIDERS",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = ChuneCyberYellow
+                                                    color = ChuneChrome
                                                 )
                                             }
                                         }
@@ -477,10 +485,10 @@ fun TakesBottomSheet(
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(10.dp))
-                                                    .background(if (curCustom) ChuneCyberYellow else ChuneCarbonSurface)
+                                                    .background(if (curCustom) ChuneChrome else ChuneCarbonSurface)
                                                     .border(
                                                         1.dp,
-                                                        if (curCustom) ChuneCyberYellow else ChuneCardBorder,
+                                                        if (curCustom) ChuneChrome else ChuneCardBorder,
                                                         RoundedCornerShape(10.dp)
                                                     )
                                                     .clickable(enabled = !isProcessing) {
@@ -498,7 +506,7 @@ fun TakesBottomSheet(
                                                     text = "★ ${custom.name}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (curCustom) ChuneBlack else ChuneCyberYellow
+                                                    color = if (curCustom) ChuneBlack else ChuneChrome
                                                 )
                                             }
                                         }
@@ -507,10 +515,10 @@ fun TakesBottomSheet(
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(10.dp))
-                                                    .background(if (cur) ChuneNeonGreen else ChuneCarbonSurface)
+                                                    .background(if (cur) ChuneMagenta else ChuneCarbonSurface)
                                                     .border(
                                                         1.dp,
-                                                        if (cur) ChuneNeonGreen else ChuneCardBorder,
+                                                        if (cur) ChuneMagenta else ChuneCardBorder,
                                                         RoundedCornerShape(10.dp)
                                                     )
                                                     .clickable(enabled = !isProcessing) {
@@ -550,7 +558,7 @@ fun TakesBottomSheet(
                     Text(
                         text = "Rename Vocal Take",
                         style = MaterialTheme.typography.titleMedium,
-                        color = ChuneNeonGreen
+                        color = ChuneMagenta
                     )
                 },
                 text = {
@@ -560,11 +568,11 @@ fun TakesBottomSheet(
                         singleLine = true,
                         label = { Text("Take Title", color = ChuneTextSecondary) },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ChuneNeonGreen,
+                            focusedBorderColor = ChuneMagenta,
                             unfocusedBorderColor = ChuneCardBorder,
                             focusedTextColor = ChuneTextPrimary,
                             unfocusedTextColor = ChuneTextPrimary,
-                            cursorColor = ChuneNeonGreen
+                            cursorColor = ChuneMagenta
                         )
                     )
                 },
@@ -575,7 +583,7 @@ fun TakesBottomSheet(
                             renamingTake = null
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ChuneNeonGreen,
+                            containerColor = ChuneMagenta,
                             contentColor = ChuneBlack
                         )
                     ) {
@@ -600,10 +608,10 @@ private fun ActionChipPill(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit
 ) {
-    val accent = if (accentYellow) ChuneCyberYellow else ChuneNeonGreen
+    val accent = if (accentYellow) ChuneChrome else ChuneMagenta
     val bg = when {
-        active && accentYellow -> ChuneYellowGlow
-        active -> ChuneGreenGlow
+        active && accentYellow -> ChuneChromeGlow
+        active -> ChuneMagentaGlow
         else -> ChuneBlack
     }
     Row(

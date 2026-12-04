@@ -162,7 +162,26 @@ This roadmap tracks the end-to-end engineering, DSP verification, Android applic
 - [x] **26.2** Verify unity-gain reconstruction with latency alignment at zero suppression.
 - [x] **26.3** Pass sanitizer/benchmark and Android CI; merge via PR #39.
 
-## Phase 27: On-the-Go Two-Track Vocal Editor Research
-- [x] **27.1** Audit Chune's existing take, dry-stem, instrumental, offline DSP, and export paths.
-- [x] **27.2** Specify a two-track, non-destructive editor with shared timeline, synchronized preview, quick effects, high-quality export, and NORMAL-only contextual guidance.
-- [ ] **27.3** Review the design and begin staged implementation.
+## Phase 27: On-the-Go Two-Track Vocal Editor
+- [x] **27.1** Audit existing take, dry-stem, instrumental, offline DSP, and export paths; document architecture and staged implementation in `docs/RESEARCH_ON_THE_GO_VOCAL_EDITOR.md` (PR #40).
+- [x] **27.2** Implement a first editor slice: frame-addressed non-destructive clips, source-rate and beat-offset mapping, split/trim/delete/nudge, undo/redo, versioned project persistence, saved instrumental source copy, waveform overview, and two-track NORMAL/PRO screen entry from eligible takes.
+- [ ] **27.3** Add shared sample-synchronous preview transport, project-level effect state/render parity, remaining contextual NORMAL-only guidance, ripple/fade editing, and high-quality project export.
+  - [x] First preview slice: edited vocal clips render to a disposable PCM16 WAV and use the shared backing transport; playback, seek, and playhead follow the timeline.
+  - [x] First fade slice: per-clip linear fade-in/out settings persist with projects and are applied during preview rendering.
+  - [x] Add a stereo PCM24 WAV render core for edited vocal clips, separate from the realtime PCM16 preview artifact.
+  - [x] Expose a stereo PCM24 clip-mixdown export that combines non-destructive vocal and instrumental clips, including fades/gain; share through Android FileProvider.
+  - [ ] Print selected project DSP effects into the offline mix and align rendered FX with realtime preview.
+  - [ ] Validate preview/export behavior on devices and reach final export parity.
+
+## Phase 28: Chune Logo Rollout
+- [x] **28.1** Integrate the supplied un-redrawn logo into the studio header, adaptive launcher icons, and project README.
+- [x] **28.2** Produce a compact WebP asset and adaptive-safe padded variant; retain a monochrome notification glyph for Android status-bar requirements.
+- [x] **28.3** Document shared asset usage and verify JVM tests, lint, debug/release APK builds, and native APK checks in CI.
+- [x] **28.4** Retheme Compose surfaces, accents, typography colors, system bars, pitch-meter traces, and branded visualizer rendering to the logo's midnight-navy / magenta / silver-lilac palette.
+
+## Phase 29: Prism Pulse Motion & Visual FX
+- [x] **29.1** Research and document a restrained, accessible motion system and staged visual-FX direction in `docs/MOTION_AND_VISUAL_FX.md`.
+- [x] **29.2** Add a spring-tracked, layered playhead halo, active-clip highlight, play/stop fade-through, and restrained edit-button press feedback to the vocal editor.
+- [x] **29.3** Extend the motion tokens to NORMAL/PRO view-mode transitions and effect-macro value feedback; platform profiling and reduced-motion device validation remain follow-ups.
+- [x] **29.4** Visualize persisted clip fade envelopes in the timeline; do not add reactive FX without effect-specific telemetry.
+- [ ] **29.5** Profile on low-end devices and verify reduced-motion/accessibility behavior; add telemetry-driven FX only when tied to actual DSP state.

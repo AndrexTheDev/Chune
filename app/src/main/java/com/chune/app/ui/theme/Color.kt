@@ -2,22 +2,23 @@ package com.chune.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Chune Obsidian Black + Neon Studio Green + Cyber Solar Yellow Palette
-val ChuneBlack = Color(0xFF070907)
-val ChuneCarbonSurface = Color(0xFF101511)
-val ChuneElevatedCard = Color(0xFF161E18)
-val ChuneCardBorder = Color(0xFF233026)
+/** Chune's logo-matched midnight navy foundation. */
+val ChuneBlack = Color(0xFF050817)
+val ChuneCarbonSurface = Color(0xFF0B1022)
+val ChuneElevatedCard = Color(0xFF121A32)
+val ChuneCardBorder = Color(0xFF29334F)
 
-val ChuneNeonGreen = Color(0xFF00E676)
-val ChuneNeonGreenDim = Color(0xFF00A854)
-val ChuneGreenGlow = Color(0x3300E676)
+/** Glossy magenta from the logo's microphone shell; primary action and active-state color. */
+val ChuneMagenta = Color(0xFFF13A91)
+val ChuneMagentaDim = Color(0xFFB32969)
+val ChuneMagentaGlow = Color(0x40F13A91)
 
-val ChuneCyberYellow = Color(0xFFFFD600)
-val ChuneYellowDim = Color(0xFFC7A600)
-val ChuneYellowGlow = Color(0x33FFD600)
+/** Cool silver-lilac from the logo lettering, used as the secondary/highlight accent. */
+val ChuneChrome = Color(0xFFC7C9E2)
+val ChuneChromeDim = Color(0xFF9298B8)
+val ChuneChromeGlow = Color(0x38C7C9E2)
 
-val ChuneTextPrimary = Color(0xFFF3F7F4)
-val ChuneTextSecondary = Color(0xFF8C9E90)
-val ChuneTextMuted = Color(0xFF56665A)
-
-val ChuneRecordPulse = Color(0xFFFFEA00)
+val ChuneTextPrimary = Color(0xFFF5F3FA)
+val ChuneTextSecondary = Color(0xFFA8ADC4)
+val ChuneTextMuted = Color(0xFF747C9A)
+val ChuneRecordPulse = Color(0xFFFF5B83)

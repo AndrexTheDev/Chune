@@ -99,7 +99,7 @@ class ChuneAudioForegroundService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_audio)
             .setContentTitle("Chune Vocal Studio Active")
             .setContentText("Recording real-time Auto-Tune vocal take")
             .setOngoing(true)

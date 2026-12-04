@@ -5,15 +5,15 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
 private val ChuneDarkColors = darkColorScheme(
-    primary = ChuneNeonGreen,
+    primary = ChuneMagenta,
     onPrimary = ChuneBlack,
     primaryContainer = ChuneElevatedCard,
-    onPrimaryContainer = ChuneNeonGreen,
-    secondary = ChuneCyberYellow,
+    onPrimaryContainer = ChuneMagenta,
+    secondary = ChuneChrome,
     onSecondary = ChuneBlack,
     secondaryContainer = ChuneElevatedCard,
-    onSecondaryContainer = ChuneCyberYellow,
-    tertiary = ChuneCyberYellow,
+    onSecondaryContainer = ChuneChrome,
+    tertiary = ChuneChrome,
     background = ChuneBlack,
     onBackground = ChuneTextPrimary,
     surface = ChuneCarbonSurface,

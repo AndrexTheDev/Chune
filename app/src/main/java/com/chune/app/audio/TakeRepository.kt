@@ -306,6 +306,30 @@ class TakeRepository(private val context: Context) {
         context.startActivity(chooser)
     }
 
+    fun readWavSampleRate(filePath: String): Int {
+        return runCatching {
+            RandomAccessFile(File(filePath), "r").use { raf ->
+                if (raf.length() < 44L) return 48_000
+                raf.seek(12L)
+                val chunkHdr = ByteArray(8)
+                while (raf.filePointer + 8L <= raf.length()) {
+                    raf.readFully(chunkHdr)
+                    val id = String(chunkHdr, 0, 4, Charsets.US_ASCII)
+                    val size = ByteBuffer.wrap(chunkHdr, 4, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL
+                    if (id == "fmt " && size >= 16L) {
+                        raf.seek(raf.filePointer + 4L)
+                        val sampleRate = ByteArray(4)
+                        raf.readFully(sampleRate)
+                        return ByteBuffer.wrap(sampleRate).order(ByteOrder.LITTLE_ENDIAN).int
+                            .takeIf { it in 8_000..192_000 } ?: 48_000
+                    }
+                    raf.seek(raf.filePointer + size + (size and 1L))
+                }
+                48_000
+            }
+        }.getOrDefault(48_000)
+    }
+
     private fun readWavDurationSeconds(file: File): Float {
         return runCatching {
             RandomAccessFile(file, "r").use { raf ->

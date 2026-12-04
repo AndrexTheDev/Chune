@@ -27,7 +27,7 @@ import kotlin.math.sin
  * Hardware-accelerated Android MediaCodec + MediaMuxer studio exporter:
  *   1. High-bitrate 256 kbps AAC (.m4a) audio export (~10x smaller than WAV for instant messaging)
  *   2. 1-Tap Neon Visualizer Video (.mp4, 720x1280 vertical H.264 + AAC) featuring Chune's
- *      signature Black/Green/Yellow aesthetic, reactive circular waveform & track badge for
+ *      signature midnight-navy/magenta/chrome aesthetic, reactive circular waveform & track badge for
  *      TikTok / Instagram Reels / YouTube Shorts!
  */
 object TakeExporter {
@@ -490,9 +490,8 @@ object TakeExporter {
     }
 
     /**
-     * Direct zero-GC YUV420 Image renderer drawing Chune's Black (#070907) background,
-     * Neon Green (#00FF66 -> Y=173, U=73, V=42) pulsing pitch ring, and Cyber Yellow
-     * (#FFE600 -> Y=226, U=16, V=146) inner harmonic core!
+     * Direct zero-GC YUV420 Image renderer using Chune's midnight-navy background,
+     * logo magenta pulse ring (limited-range YUV 121/139/202) and silver-lilac core (190/139/126).
      */
     private fun renderNeonYuvFrame(
         image: android.media.Image,
@@ -521,23 +520,23 @@ object TakeExporter {
         val innerR = 72f + envelope * 36f
         val phase = frameIdx * 0.14f
 
-        // Fill subtle dark carbon studio background (Y=12, neutral UV=128)
+        // Fill midnight navy studio background (Y=10, U=134, V=125).
         for (y in 0 until height) {
             val rowPos = y * yRowStride
             for (x in 0 until width) {
-                yBuf.put(rowPos + x, 12.toByte())
+                yBuf.put(rowPos + x, 10.toByte())
             }
         }
         for (uvY in 0 until height / 2) {
             val rowPos = uvY * uvRowStride
             for (uvX in 0 until width / 2) {
                 val idx = rowPos + uvX * uvPixelStride
-                if (idx < uBuf.limit()) uBuf.put(idx, 128.toByte())
-                if (idx < vBuf.limit()) vBuf.put(idx, 128.toByte())
+                if (idx < uBuf.limit()) uBuf.put(idx, 134.toByte())
+                if (idx < vBuf.limit()) vBuf.put(idx, 125.toByte())
             }
         }
 
-        // Draw 360-degree reactive Neon Green & Cyber Yellow vocal ring
+        // Draw 360-degree reactive magenta and silver-lilac vocal rings.
         val minY = max(0, (cy - outerR - 24).toInt())
         val maxY = min(height - 1, (cy + outerR + 24).toInt())
         val minX = max(0, (cx - outerR - 24).toInt())
@@ -555,9 +554,9 @@ object TakeExporter {
                 val isInnerCore = abs(dist - innerR) < 7f
 
                 if (isOuterRing || isInnerCore) {
-                    val luma = if (isOuterRing) 176 else 224
-                    val cb = if (isOuterRing) 74 else 22
-                    val cr = if (isOuterRing) 44 else 148
+                    val luma = if (isOuterRing) 121 else 190
+                    val cb = if (isOuterRing) 139 else 139
+                    val cr = if (isOuterRing) 202 else 126
 
                     for (sy in 0..1) {
                         for (sx in 0..1) {
@@ -579,7 +578,7 @@ object TakeExporter {
         drawCenteredTextOnImage(
             yBuf, uBuf, vBuf, yRowStride, uvRowStride, uvPixelStride,
             width, height, topY = 148, scale = 6, text = "CHUNE STUDIO",
-            luma = 176, cb = 74, cr = 44 // Neon Green
+            luma = 121, cb = 139, cr = 202 // Logo magenta
         )
         if (hudTitle.isNotEmpty()) {
             drawCenteredTextOnImage(
@@ -592,7 +591,7 @@ object TakeExporter {
             drawCenteredTextOnImage(
                 yBuf, uBuf, vBuf, yRowStride, uvRowStride, uvPixelStride,
                 width, height, topY = height - 196, scale = 3, text = hudSubBadge,
-                luma = 224, cb = 22, cr = 148 // Cyber Yellow
+                luma = 190, cb = 139, cr = 126 // Silver-lilac logo highlight
             )
         }
     }
@@ -607,8 +606,11 @@ object TakeExporter {
         hudSubBadge: String
     ) {
         val ySize = width * height
-        java.util.Arrays.fill(raw, 0, ySize, 12.toByte())
-        java.util.Arrays.fill(raw, ySize, raw.size, 128.toByte())
+        java.util.Arrays.fill(raw, 0, ySize, 10.toByte())
+        for (i in ySize until raw.size step 2) {
+            raw[i] = 134.toByte()
+            if (i + 1 < raw.size) raw[i + 1] = 125.toByte()
+        }
         val r = (140f + env * 70f + sin(frameIdx * 0.2f) * 8f).toInt()
         val cx = width / 2
         val cy = height / 2
@@ -616,20 +618,20 @@ object TakeExporter {
             val rad = Math.toRadians(deg.toDouble())
             val x = (cx + r * cos(rad)).toInt().coerceIn(0, width - 2)
             val y = (cy + r * sin(rad)).toInt().coerceIn(0, height - 2)
-            raw[y * width + x] = 176.toByte()
-            raw[y * width + x + 1] = 176.toByte()
+            raw[y * width + x] = 121.toByte()
+            raw[y * width + x + 1] = 121.toByte()
             val uvBase = ySize + (y / 2) * width + (x / 2) * 2
             if (uvBase + 1 < raw.size) {
-                raw[uvBase] = 74.toByte()
-                raw[uvBase + 1] = 44.toByte()
+                raw[uvBase] = 139.toByte()
+                raw[uvBase + 1] = 202.toByte()
             }
         }
-        drawCenteredTextOnNv12(raw, width, height, 148, 6, "CHUNE STUDIO", 176, 74, 44)
+        drawCenteredTextOnNv12(raw, width, height, 148, 6, "CHUNE STUDIO", 121, 139, 202)
         if (hudTitle.isNotEmpty()) {
             drawCenteredTextOnNv12(raw, width, height, height - 252, 4, hudTitle, 235, 128, 128)
         }
         if (hudSubBadge.isNotEmpty()) {
-            drawCenteredTextOnNv12(raw, width, height, height - 196, 3, hudSubBadge, 224, 22, 148)
+            drawCenteredTextOnNv12(raw, width, height, height - 196, 3, hudSubBadge, 190, 139, 126)
         }
     }
 
