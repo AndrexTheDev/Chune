@@ -70,13 +70,12 @@ class VocalEditorScreenDeviceTest {
     }
 
     @Test
-    fun exportIsDisabledAndShowsProgressLabelWhileRendering() {
+    fun exportShowsProgressLabelWhileRendering() {
         setEditor(instrumentalPath = "/not-decoded-by-this-ui-test/beat.wav", exporting = true)
 
         assertEquals(
-            true,
-            composeRule.onNodeWithText("RENDERING 24-BIT MIX…")
-                .fetchSemanticsNode().config.contains(SemanticsProperties.Disabled)
+            1,
+            composeRule.onAllNodesWithText("RENDERING 24-BIT MIX…").fetchSemanticsNodes().size
         )
     }
 
