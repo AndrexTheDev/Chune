@@ -56,6 +56,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Run Compose instrumentation tests on API 35 emulator
+        id: compose-device-tests
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -82,6 +84,19 @@ jobs:
               done
             fi
             exit "$test_status"
+
+      - name: Publish emulator instrumentation diagnostics
+        if: steps.compose-device-tests.outcome == 'failure'
+        run: |
+          echo "## Emulator instrumentation diagnostics" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f /tmp/chune-instrumentation.log ]; then
+            echo '```text' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 120 /tmp/chune-instrumentation.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 120 /tmp/chune-instrumentation.log
+          else
+            echo "Gradle log was not created; failure occurred before the test command." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Run Kotlin JVM Unit Tests
         run: |
@@ -133,3 +148,11 @@ jobs:
           name: Chune-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      - name: Fail job if emulator instrumentation failed
+        if: always()
+        run: |
+          if [ "${{ steps.compose-device-tests.outcome }}" = "failure" ]; then
+            echo "API 35 emulator instrumentation tests failed; see the diagnostics above."
+            exit 1
+          fi
