@@ -63,7 +63,22 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: ./gradlew connectedDebugAndroidTest --stacktrace
+          script: |
+            set +e
+            ./gradlew connectedDebugAndroidTest --stacktrace --info 2>&1 | tee /tmp/chune-instrumentation.log
+            test_status=${PIPESTATUS[0]}
+            if [ "$test_status" -ne 0 ]; then
+              {
+                echo "## Android instrumentation failure details"
+                echo '```text'
+                tail -n 100 /tmp/chune-instrumentation.log
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              while IFS= read -r line; do
+                echo "::error::$line"
+              done < <(grep -E '(^e: |FAILURE:|FAILED|Exception|AssertionError|Caused by:|Error:)' /tmp/chune-instrumentation.log | tail -n 40)
+            fi
+            exit "$test_status"
 
       - name: Run Kotlin JVM Unit Tests
         run: |
