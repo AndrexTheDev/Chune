@@ -65,18 +65,21 @@ jobs:
           disable-animations: true
           script: |
             set +e
-            ./gradlew connectedDebugAndroidTest --stacktrace --info 2>&1 | tee /tmp/chune-instrumentation.log
-            test_status=${PIPESTATUS[0]}
-            if [ "$test_status" -ne 0 ]; then
+            ./gradlew connectedDebugAndroidTest --stacktrace --info > /tmp/chune-instrumentation.log 2>&1
+            test_status=$?
+            if [ "$test_status" -eq 0 ]; then
+              tail -n 60 /tmp/chune-instrumentation.log
+            else
               {
                 echo "## Android instrumentation failure details"
                 echo '```text'
-                tail -n 100 /tmp/chune-instrumentation.log
+                tail -n 120 /tmp/chune-instrumentation.log
                 echo '```'
               } >> "$GITHUB_STEP_SUMMARY"
-              while IFS= read -r line; do
+              tail -n 120 /tmp/chune-instrumentation.log
+              grep -E '(^e: |FAILURE:|FAILED|Exception|AssertionError|Caused by:|Error:)' /tmp/chune-instrumentation.log | tail -n 40 | while IFS= read -r line; do
                 echo "::error::$line"
-              done < <(grep -E '(^e: |FAILURE:|FAILED|Exception|AssertionError|Caused by:|Error:)' /tmp/chune-instrumentation.log | tail -n 40)
+              done
             fi
             exit "$test_status"
 
