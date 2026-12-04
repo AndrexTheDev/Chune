@@ -1,7 +1,7 @@
 # Chune — systematischer Test-, Beta- und Endnutzertestbericht
 
 **Stand:** 2026-11-30 (UTC)  
-**Geprüfter Branch/Commit:** `arena/dcea2b06-chune` / `b36efe0` (`feat(ui): visualize vocal clip fade envelopes`)  
+**Geprüfter Branch/Commit:** `arena/dcea2b06-chune` / `42e6273` (`fix(editor): preserve signed PCM full-scale samples`)
 **PR:** #41  
 **Zweck:** Nachvollziehbar trennen, was automatisiert ausgeführt und bestanden wurde, was nur simuliert ist und was echte Geräte bzw. externe Testpersonen erfordert.
 
@@ -13,16 +13,16 @@
 |---|---|---|---|
 | AUTO-01 | Native DSP, ASan + UBSan | `./scripts/run_dsp_tests.sh`, direkter `g++`-Fallback, komplette native Suite | **PASS**, 33 registrierte C++-Testfunktionen, 0 Assertions fehlgeschlagen; keine ASan-/UBSan-Abbrüche |
 | AUTO-02 | Native Concurrency, TSan | Derselbe Runner, eigener `-fsanitize=thread` Build | **PASS**, komplette Suite einschließlich paralleler UI-Control-/Audio-Callback-Prüfung, kein gemeldeter Race |
-| AUTO-03 | Native Optimized / Benchmark | Derselbe Runner, `-O3 -DNDEBUG` | **PASS**; Suite grün. Host-Messung `34.0955 ms` Rechenzeit pro simuliertem Audiostrom von 1 s (`3.41 %` eines Host-Kerns); dies ist keine Android-Gerätemessung |
-| AUTO-04 | Editor JVM-Regressionen | GitHub Actions Run `47229853276` für `b36efe0`: `testDebugUnitTest` erfolgreich | **PASS** laut CI; enthält Modell-, WAV-Preview-, Fade- und PCM24-Render-Regressionen |
-| AUTO-05 | Android Lint | GitHub Actions Run `47229853276` | **PASS** |
-| AUTO-06 | Android Debug/Release Build | GitHub Actions Run `47229853276` | **PASS**; beide APK-Varianten assembliert |
-| AUTO-07 | JNI / 16-KB ELF Alignment | GitHub Actions Workflow-Schritt „Verify APK Native JNI Libraries & 16KB ELF Alignment“ | **PASS** |
-| AUTO-08 | Native CI | GitHub Actions Run `47229853276` | **PASS** |
+| AUTO-03 | Native Optimized / Benchmark | Derselbe Runner, `-O3 -DNDEBUG` | **PASS**; Suite grün. Aktueller Host-Lauf: `33.3635 ms` Rechenzeit pro simuliertem Audiostrom von 1 s (`3.34 %` eines Host-Kerns); dies ist keine Android-Gerätemessung |
+| AUTO-04 | Editor JVM-Regressionen | GitHub Actions Run `47291831876` für `42e6273`: `testDebugUnitTest` erfolgreich | **PASS** laut CI; enthält Modell-, WAV-Preview-, Fade-, PCM24-Full-Scale- und PCM16-Sättigungsregressionen |
+| AUTO-05 | Android Lint | GitHub Actions Run `47291831876` | **PASS** |
+| AUTO-06 | Android Debug/Release Build | GitHub Actions Run `47291831876` | **PASS**; beide APK-Varianten assembliert |
+| AUTO-07 | JNI / 16-KB ELF Alignment | GitHub Actions Run `47291831876`, Schritt „Verify APK Native JNI Libraries & 16KB ELF Alignment“ | **PASS** |
+| AUTO-08 | Native CI | GitHub Actions Run `47291831876` | **PASS** |
 | AUTO-09 | Shell-/Python-Statikchecks | `bash -n scripts/run_dsp_tests.sh scripts/setup_android_toolchain.sh`; `python3 -m py_compile scripts/verify_apk_alignment.py`; `git diff --check` | **PASS** |
 | AUTO-10 | Lokaler Android-Toolchain-Check | `java`, `cmake`, `ninja`, `adb` nicht im PATH; nur `g++` vorhanden | **Eingeschränkt**; lokales JVM/Android-/Geräte-Testing nicht möglich |
 
-Die lokale native Suite meldete außerdem als einzelne DSP-Messpunkte: korrigierter Testton `450.2 Hz → 440.862 Hz` (3.39017 cents Abstand zu A4), ASan-Lauf für den End-to-End-Block `341.575 ms` pro 1 s simuliertem Audio und TSan-Lauf `1526.07 ms`. Sanitizer-Zeiten sind nicht als Echtzeit-Latenzwerte zu interpretieren.
+Die lokale native Suite meldete außerdem als einzelne DSP-Messpunkte: korrigierter Testton `450.2 Hz → 440.862 Hz` (3.39017 cents Abstand zu A4), ASan-Lauf für den End-to-End-Block `342.509 ms` pro 1 s simuliertem Audio und TSan-Lauf `1549.34 ms`. Sanitizer-Zeiten sind nicht als Echtzeit-Latenzwerte zu interpretieren.
 
 ## 2. Abgedeckte automatische Szenarien
 
@@ -34,8 +34,8 @@ Die lokale native Suite meldete außerdem als einzelne DSP-Messpunkte: korrigier
 - MIDI, Beat-Capo, Metronom-/Referenzton-Isolation, neuere Dynamics/FX und Stereo-Width.
 - Simulierte NORMAL-/PRO-Journey, Chaos-Fuzzing mit extremen Signalen/Blockgrößen und parallele Steuerung gegen den Audio-Callback.
 
-### Kotlin/JVM (30 `@Test`-Methoden in `StudioModelsTest.kt`)
-Die Datei deckt u. a. Editor-Split/Trim-/Frame-Mapping, synchronisierte Preview-Offets, unveränderte Source-Dateien, lineare Fade-Grenzen, PCM24-WAV-Header/Samples einschließlich negativem Full-Scale-Sample, PCM16-Sättigung bei summierten Clips, Undo/Redo, Beat-Lock, WAV-Peaks, Metadaten, Presets, MIDI und Safety-Regeln ab. Die PCM-Grenztests wurden nach dem CI-Lauf für `b36efe0` ergänzt; sie werden mit dem neuen Commit in CI ausgeführt und sind bis dahin **noch nicht als bestanden bestätigt**.
+### Kotlin/JVM (31 `@Test`-Methoden in `StudioModelsTest.kt`)
+Die Datei deckt u. a. Editor-Split/Trim-/Frame-Mapping, synchronisierte Preview-Offsets, unveränderte Source-Dateien, lineare Fade-Grenzen, PCM24-WAV-Header/Samples einschließlich negativem Full-Scale-Sample, PCM16-Sättigung bei summierten Clips, Undo/Redo, Beat-Lock, WAV-Peaks, Metadaten, Presets, MIDI und Safety-Regeln ab. Die neuen PCM-Grenztests wurden im CI-Lauf `47291831876` für `42e6273` erfolgreich ausgeführt.
 
 ### Android-Build-/Package-QA
 CI baut Debug und Release, führt Lint aus und prüft native JNI-Bibliotheken und 16-KB-ELF-Alignment. Das bestätigt Build-/Packaging-Integrität, nicht Audioqualität, UX, thermisches Verhalten oder Latenz auf einem bestimmten Telefon.
