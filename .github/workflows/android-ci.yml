@@ -67,7 +67,7 @@ jobs:
           disable-animations: true
           script: |
             set +e
-            ./gradlew connectedDebugAndroidTest --stacktrace --info > /tmp/chune-instrumentation.log 2>&1
+            timeout --signal=TERM --kill-after=30s 10m ./gradlew connectedDebugAndroidTest --stacktrace --info > /tmp/chune-instrumentation.log 2>&1
             test_status=$?
             if [ "$test_status" -eq 0 ]; then
               tail -n 60 /tmp/chune-instrumentation.log
