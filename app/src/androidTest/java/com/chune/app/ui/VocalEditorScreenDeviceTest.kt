@@ -1,9 +1,8 @@
 package com.chune.app.ui
 
-import androidx.compose.ui.test.assertExists
-import androidx.compose.ui.test.assertIsDisabled
-import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.platform.app.InstrumentationRegistry
@@ -47,12 +46,15 @@ class VocalEditorScreenDeviceTest {
             exportRequests++
         }
 
-        composeRule.onNodeWithText("EXPORT CLIP MIX • 24-BIT WAV")
-            .assertIsEnabled()
-            .performClick()
-        composeRule.onNodeWithText(
-            "Exports the edited vocal with the aligned instrumental. Current studio FX are preview-only and are not printed."
-        ).assertExists()
+        val exportButton = composeRule.onNodeWithText("EXPORT CLIP MIX • 24-BIT WAV")
+        assertEquals(false, exportButton.fetchSemanticsNode().config.contains(SemanticsProperties.Disabled))
+        exportButton.performClick()
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithText(
+                "Exports the edited vocal with the aligned instrumental. Current studio FX are preview-only and are not printed."
+            ).fetchSemanticsNodes().size
+        )
         assertEquals(1, exportRequests)
     }
 
@@ -60,14 +62,22 @@ class VocalEditorScreenDeviceTest {
     fun exportIsDisabledWhenProjectHasNoInstrumentalSource() {
         setEditor(instrumentalPath = null)
 
-        composeRule.onNodeWithText("EXPORT CLIP MIX • 24-BIT WAV").assertIsDisabled()
+        assertEquals(
+            true,
+            composeRule.onNodeWithText("EXPORT CLIP MIX • 24-BIT WAV")
+                .fetchSemanticsNode().config.contains(SemanticsProperties.Disabled)
+        )
     }
 
     @Test
     fun exportIsDisabledAndShowsProgressLabelWhileRendering() {
         setEditor(instrumentalPath = "/not-decoded-by-this-ui-test/beat.wav", exporting = true)
 
-        composeRule.onNodeWithText("RENDERING 24-BIT MIX…").assertIsDisabled()
+        assertEquals(
+            true,
+            composeRule.onNodeWithText("RENDERING 24-BIT MIX…")
+                .fetchSemanticsNode().config.contains(SemanticsProperties.Disabled)
+        )
     }
 
     private fun setEditor(
