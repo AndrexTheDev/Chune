@@ -65,7 +65,8 @@ Chune/
 │   ├── RESEARCH_AND_ARCHITECTURE.md            # Deep-dive Android audio & DSP engineering specification (v1.0)
 │   ├── IMPROVEMENT_ROADMAP_V2.md               # Systematic research & detailed engineering roadmap for Chune v2.0
 │   ├── RESEARCH_BEST_AUTOTUNE_DUAL_VIEW_V4_0.md # Benchmark & systematic NORMAL | PRO Dual-View architecture (v4.0)
-│   └── SYSTEM_AND_BETA_TEST_REPORT_V4_3.md     # Full German System, User-Persona & Beta Chaos Test Report
+│   ├── SYSTEM_AND_BETA_TEST_REPORT_V4_3.md     # Full German System, User-Persona & Beta Chaos Test Report
+│   └── PHYSICAL_DEVICE_TEST_AUTOMATION_RESEARCH.md # Free tools and plan for real Android-device tests
 ├── ROADMAP.md                         # Project roadmap & completed milestone tracker
 ├── scripts/
 │   ├── run_dsp_tests.sh               # CMake/Ninja OR direct g++/clang++ fallback runner (ASan/UBSan + TSan + -O3 Bench)
