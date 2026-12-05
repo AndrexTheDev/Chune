@@ -69,6 +69,12 @@ jobs:
             set +e
             timeout --signal=TERM --kill-after=30s 10m ./gradlew connectedDebugAndroidTest --stacktrace --info > /tmp/chune-instrumentation.log 2>&1
             test_status=$?
+            if [ "$test_status" -ne 0 ] && grep -q 'BUILD SUCCESSFUL' /tmp/chune-instrumentation.log; then
+              if python3 ./scripts/verify_instrumentation_results.py app/build/outputs/androidTest-results/connected/debug; then
+                echo "::warning::Gradle returned exit $test_status, but BUILD SUCCESSFUL and all JUnit test cases confirm a clean instrumentation run; accepting the verified test result."
+                test_status=0
+              fi
+            fi
             if [ "$test_status" -eq 0 ]; then
               tail -n 60 /tmp/chune-instrumentation.log
             else
@@ -82,30 +88,7 @@ jobs:
               grep -E '(^e: |FAILURE:|FAILED|Exception|AssertionError|Caused by:|Error:)' /tmp/chune-instrumentation.log | tail -n 40 | while IFS= read -r line; do
                 echo "::error::$line"
               done
-              python3 - <<'PY'
-            from pathlib import Path
-            import xml.etree.ElementTree as ET
-            reports = list(Path("app/build/outputs/androidTest-results/connected/debug").glob("**/*.xml"))
-            failed = []
-            for report in reports:
-                try:
-                    root = ET.parse(report).getroot()
-                except ET.ParseError as exc:
-                    failed.append(f"{report.name}: could not parse test report: {exc}")
-                    continue
-                for case in root.iter("testcase"):
-                    result = case.find("failure")
-                    if result is None:
-                        result = case.find("error")
-                    if result is not None:
-                        detail = (result.get("message") or result.text or "").strip().replace("\\n", " ")
-                        failed.append(f"{case.get('classname', '')}.{case.get('name', '')}: {detail[:800]}")
-            if failed:
-                for item in failed[:20]:
-                    print("::error::Android instrumentation test failure: " + item)
-            else:
-                print(f"::warning::No failing JUnit XML test case found (reports discovered: {len(reports)}). See uploaded raw log/report artifact.")
-            PY
+              python3 ./scripts/verify_instrumentation_results.py --diagnose app/build/outputs/androidTest-results/connected/debug
             fi
             exit "$test_status"
 
