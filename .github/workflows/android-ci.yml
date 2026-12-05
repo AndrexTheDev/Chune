@@ -76,15 +76,17 @@ jobs:
               verification_status=$?
               cat /tmp/chune-instrumentation-verification.log
             fi
+            result_file="$GITHUB_WORKSPACE/app/build/outputs/instrumentation-test-result.txt"
+            mkdir -p "$(dirname "$result_file")"
             if [ "$verification_status" -eq 0 ]; then
-              echo "test_result=passed" >> "$GITHUB_OUTPUT"
+              printf 'passed\n' > "$result_file"
               if [ "$original_test_status" -ne 0 ]; then
                 echo "::warning::Gradle returned exit $original_test_status, but BUILD SUCCESSFUL and all JUnit test cases confirm a clean instrumentation run; accepting the verified test result."
               fi
               tail -n 60 /tmp/chune-instrumentation.log
               exit 0
             fi
-            echo "test_result=failed" >> "$GITHUB_OUTPUT"
+            printf 'failed\n' > "$result_file"
             if [ "$original_test_status" -eq 0 ]; then
               test_status=1
             fi
@@ -103,20 +105,21 @@ jobs:
             exit "$test_status"
 
       - name: Upload emulator test reports and raw log
-        if: always() && steps.compose-device-tests.outputs.test_result != 'passed'
+        if: always() && steps.compose-device-tests.outcome == 'failure'
         uses: actions/upload-artifact@v6
         with:
           name: emulator-instrumentation-failure-details
           path: |
             /tmp/chune-instrumentation.log
             /tmp/chune-instrumentation-verification.log
+            app/build/outputs/instrumentation-test-result.txt
             app/build/outputs/androidTest-results/connected/debug/**
             app/build/reports/androidTests/connected/debug/**
           if-no-files-found: warn
           retention-days: 7
 
       - name: Publish emulator instrumentation diagnostics
-        if: steps.compose-device-tests.outputs.test_result != 'passed'
+        if: steps.compose-device-tests.outcome == 'failure'
         run: |
           echo "## Emulator instrumentation diagnostics" >> "$GITHUB_STEP_SUMMARY"
           if [ -f /tmp/chune-instrumentation.log ]; then
@@ -191,7 +194,8 @@ jobs:
       - name: Fail job if emulator instrumentation failed
         if: always()
         run: |
-          if [ "${{ steps.compose-device-tests.outputs.test_result }}" != "passed" ]; then
+          result_file="app/build/outputs/instrumentation-test-result.txt"
+          if [ ! -f "$result_file" ] || [ "$(cat "$result_file")" != "passed" ]; then
             echo "API 35 emulator instrumentation tests did not produce a verified passing JUnit report; see the diagnostics above."
             exit 1
           fi
