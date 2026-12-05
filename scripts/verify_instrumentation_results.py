@@ -35,16 +35,15 @@ def verify(directory: Path) -> int:
         skipped += int(root.get("skipped", "0"))
 
     for error in errors:
-        print(error, file=sys.stderr)
+        print(f"::error::JUnit report verification could not read a report: {error}")
     if reports and total > 0 and not errors and failures == 0 and test_errors == 0 and skipped == 0:
         print(f"Verified {total} instrumentation tests passed in {len(reports)} JUnit report(s).")
         return 0
 
     print(
-        "JUnit reports do not confirm a clean run: "
+        "::error::JUnit reports do not confirm a clean run: "
         f"reports={len(reports)}, tests={total}, failures={failures}, "
-        f"errors={test_errors}, skipped={skipped}.",
-        file=sys.stderr,
+        f"errors={test_errors}, skipped={skipped}."
     )
     return 1
 
